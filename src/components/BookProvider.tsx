@@ -160,7 +160,7 @@ export function BookProvider({ children }: { children: ReactNode }) {
     const onFocus = () => triggerPost();
     const onOnline = () => triggerPost();
 
-    window.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
 
@@ -176,7 +176,7 @@ export function BookProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
-      window.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
       unsubSync();

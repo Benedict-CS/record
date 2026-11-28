@@ -18,6 +18,13 @@ import {
   undoReimbursementReceived,
   unsettleAllSplits,
 } from "@/lib/db/crud";
+import {
+  borrowedAmount,
+  borrowedPayer,
+  isBorrowed,
+  isBorrowedPending,
+  isBorrowedSettled,
+} from "@/lib/borrowed";
 import { compareSameDayTransactions } from "@/lib/day-order";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import {
@@ -354,8 +361,8 @@ export function TransactionList({
   }
 
   async function onMarkBorrowed(tx: Transaction) {
-    const person = tx.borrowed_from ?? "對方";
-    const amt = tx.borrowed_amount ?? tx.amount;
+    const person = borrowedPayer(tx);
+    const amt = borrowedAmount(tx);
     const ok = await confirm({
       title: `標記已還款給「${person}」？`,
       message: `確認已將 ${formatMoney(amt, currency)} 還給 ${person}。`,
@@ -372,7 +379,7 @@ export function TransactionList({
   }
 
   async function onUndoBorrowed(tx: Transaction) {
-    const person = tx.borrowed_from ?? "對方";
+    const person = borrowedPayer(tx);
     const ok = await confirm({
       title: "取消已還款？",
       message: `會改回「待還給 ${person}」。`,
@@ -533,14 +540,11 @@ export function TransactionList({
                 const splitPendingRows = isSplit
                   ? tx.splits!.filter((s) => !s.settled && s.amount > 0)
                   : [];
-                const isBorrowedTx =
-                  tx.type === "expense" && Boolean(tx.borrowed_from?.trim());
-                const borrowedPending = isBorrowedTx && !tx.borrowed_settled;
-                const borrowedSettled = isBorrowedTx && Boolean(tx.borrowed_settled);
-                const borrowedAmt = isBorrowedTx
-                  ? (tx.borrowed_amount ?? tx.amount)
-                  : 0;
-                const borrowedPayerName = tx.borrowed_from?.trim() || "他人";
+                const isBorrowedTx = isBorrowed(tx);
+                const borrowedPending = isBorrowedPending(tx);
+                const borrowedSettled = isBorrowedSettled(tx);
+                const borrowedAmt = isBorrowedTx ? borrowedAmount(tx) : 0;
+                const borrowedPayerName = borrowedPayer(tx);
                 // Pending: full cash. After 銷帳 / 分帳還款: self-pay.
                 const displayAmount = expenseDisplayAmount(tx);
                 const sign =

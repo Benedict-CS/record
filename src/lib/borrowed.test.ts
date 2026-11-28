@@ -13,6 +13,10 @@ function assert(condition: unknown, label: string): asserts condition {
 
 assert(normalizeBorrowedName("  小明  ") === "小明", "trims name");
 assert(
+  normalizeBorrowedName("Alex Lin") === "Alex Lin",
+  "preserves internal spaces",
+);
+assert(
   normalizeBorrowedName("abcdefghijklmnopqrstuvwxyz") ===
     "abcdefghijklmnopqrst",
   "limits name length",
@@ -84,6 +88,14 @@ assert(
 assert(
   borrowedAmount({ amount: 500, borrowed_amount: null }) === 500,
   "falls back to amount when borrowed_amount is null",
+);
+assert(
+  borrowedAmount({ amount: 500, borrowed_amount: 0 }) === 500,
+  "falls back to amount when borrowed_amount is zero",
+);
+assert(
+  isBorrowed({ type: "expense", borrowed_from: "他人" }),
+  "default 他人 payer counts as borrowed",
 );
 assert(
   borrowedPayer({ borrowed_from: "媽媽" }) === "媽媽",

@@ -95,6 +95,8 @@ export function BudgetsPage() {
     const params = new URLSearchParams(window.location.search);
     const s = params.get("scope");
     if (s === "month" || s === "year") {
+      // The query string exists only in the browser; keep initial render matching SSR.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setScope(s);
     }
   }, []);

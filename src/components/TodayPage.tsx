@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
 import { monthSummary } from "@/lib/db/crud";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
+import { expenseDisplayAmount } from "@/lib/reimbursement";
 import {
   useCategories,
   useCategoriesMap,
@@ -119,7 +120,12 @@ export function TodayPage() {
                       ].join(" ")}
                     >
                       {income ? "" : "−"}
-                      {formatMoney(tx.amount, currency)}
+                      {formatMoney(
+                        tx.type === "expense"
+                          ? expenseDisplayAmount(tx)
+                          : tx.amount,
+                        currency,
+                      )}
                     </span>
                   </li>
                 );

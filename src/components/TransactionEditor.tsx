@@ -82,7 +82,9 @@ export function TransactionEditor({
     transaction.borrowed_from ?? "",
   );
   const [borrowedAmount, setBorrowedAmount] = useState<number | null>(
-    transaction.borrowed_amount != null && Number.isFinite(transaction.borrowed_amount)
+    transaction.borrowed_amount != null &&
+      Number.isFinite(transaction.borrowed_amount) &&
+      transaction.borrowed_amount !== transaction.amount
       ? transaction.borrowed_amount
       : null,
   );
@@ -146,7 +148,8 @@ export function TransactionEditor({
     setBorrowedFrom(transaction.borrowed_from ?? "");
     setBorrowedAmount(
       transaction.borrowed_amount != null &&
-        Number.isFinite(transaction.borrowed_amount)
+        Number.isFinite(transaction.borrowed_amount) &&
+        transaction.borrowed_amount !== transaction.amount
         ? transaction.borrowed_amount
         : null,
     );
@@ -430,18 +433,18 @@ export function TransactionEditor({
         holding_id: bankMove && holdingId ? holdingId : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
         borrowed_from:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? borrowedFrom.trim()
+          type === "expense" && borrowedEnabled
+            ? borrowedFrom.trim() || "他人"
             : null,
         borrowed_amount:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? (borrowedAmount != null && borrowedAmount > 0
-                ? borrowedAmount
-                : amount)
+          type === "expense" && borrowedEnabled
+            ? borrowedAmount != null && borrowedAmount > 0
+              ? borrowedAmount
+              : amount
             : null,
         borrowed_settled:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? borrowedSettled
+          type === "expense" && borrowedEnabled
+            ? Boolean(borrowedSettled)
             : null,
       });
       rememberTxType(type);
@@ -697,6 +700,7 @@ export function TransactionEditor({
                   <div className="mt-2.5 space-y-2">
                     <TreatTagField checked={treat} onChange={setTreat} />
                     <BorrowedField
+                      key={`borrowed-${transaction.id}`}
                       amount={amount}
                       currency={book?.currency}
                       enabled={borrowedEnabled}
@@ -710,6 +714,7 @@ export function TransactionEditor({
                       isEdit
                     />
                     <SplitField
+                      key={`split-${transaction.id}`}
                       amount={amount}
                       currency={book?.currency}
                       value={splits}

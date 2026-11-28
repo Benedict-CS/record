@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { TransactionEditor } from "@/components/TransactionEditor";
+import { borrowedPayer, isBorrowed, isBorrowedPending } from "@/lib/borrowed";
 import { compareSameDayTransactions } from "@/lib/day-order";
 import { formatMoney, type MoneyCurrency } from "@/lib/format";
 import {
@@ -185,14 +186,14 @@ export function CategoryDetailSheet({
                             請客
                           </span>
                         ) : null}
-                        {tx.borrowed_from ? (
-                          !tx.borrowed_settled ? (
+                        {isBorrowed(tx) ? (
+                          isBorrowedPending(tx) ? (
                             <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
-                              待還 · {tx.borrowed_from}
+                              待還 · {borrowedPayer(tx)}
                             </span>
                           ) : (
                             <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
-                              已還 · {tx.borrowed_from}
+                              已還 · {borrowedPayer(tx)}
                             </span>
                           )
                         ) : null}

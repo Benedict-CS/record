@@ -38,13 +38,7 @@ import {
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
-import {
-  borrowedAmount,
-  borrowedPayer,
-  isBorrowedPending,
-  isBorrowedSettled,
-  normalizeBorrowedName,
-} from "@/lib/borrowed";
+import { normalizeBorrowedName } from "@/lib/borrowed";
 import type {
   Account,
   AccountBalance,
@@ -466,12 +460,16 @@ export async function searchTransactions(
       const borrowedKeywords = row.borrowed_from
         ? (row.borrowed_settled ? "他人代墊 已還款" : "他人代墊 待還款 欠款")
         : "";
+      const splitNames = row.splits?.length
+        ? row.splits.map((s) => s.name.toLowerCase()).join(" ")
+        : "";
       return (
         note.includes(q) ||
         cat.includes(q) ||
         tag.includes(q) ||
         borrowed.includes(q) ||
         borrowedKeywords.includes(q) ||
+        splitNames.includes(q) ||
         String(row.amount).includes(q) ||
         row.date.includes(q)
       );
@@ -1052,12 +1050,18 @@ export async function duplicateTransaction(
         : null,
     holding_id: existing.holding_id,
     tag: existing.tag,
-    splits: existing.type === "expense" ? existing.splits : null,
+    splits:
+      existing.type === "expense" && existing.splits?.length
+        ? existing.splits.map((s) => ({ name: s.name, amount: s.amount }))
+        : null,
     borrowed_from:
       existing.type === "expense" ? existing.borrowed_from : null,
     borrowed_amount:
       existing.type === "expense" ? existing.borrowed_amount : null,
-    borrowed_settled: false,
+    borrowed_settled:
+      existing.type === "expense" && existing.borrowed_from?.trim()
+        ? false
+        : null,
   });
 }
 
@@ -1106,7 +1110,7 @@ export async function markBorrowedSettled(id: string): Promise<void> {
   if (
     !existing ||
     existing.type !== "expense" ||
-    !existing.borrowed_from ||
+    !existing.borrowed_from?.trim() ||
     existing.borrowed_settled === true
   ) {
     return;
@@ -1125,7 +1129,7 @@ export async function undoBorrowedSettled(id: string): Promise<void> {
   if (
     !existing ||
     existing.type !== "expense" ||
-    !existing.borrowed_from ||
+    !existing.borrowed_from?.trim() ||
     !existing.borrowed_settled
   ) {
     return;

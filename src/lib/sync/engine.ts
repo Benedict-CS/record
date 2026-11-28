@@ -947,7 +947,7 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
     for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
       let payload = rows.slice(i, i + UPSERT_CHUNK);
       let strippedValue = false;
-      for (let attempt = 0; attempt < 6; attempt += 1) {
+      for (let attempt = 0; attempt < 16; attempt += 1) {
         const { error } = await supabase.from(table).upsert(payload);
         if (!error) {
           payload = [];

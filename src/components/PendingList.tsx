@@ -13,6 +13,7 @@ import {
   releaseHold,
   settleSplitShare,
 } from "@/lib/db/crud";
+import { borrowedAmount } from "@/lib/borrowed";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import { useAccounts, useCategories, useOpenItems } from "@/lib/hooks/useLedgerData";
 import { groupOpenItems, type OpenGroup } from "@/lib/open-items";
@@ -140,7 +141,7 @@ function OpenItemList() {
     const person = group.borrowedPerson ?? "對方";
     const rows = targetRows ?? group.items;
     const total = rows.reduce(
-      (sum, tx) => sum + (tx.borrowed_amount ?? tx.amount),
+      (sum, tx) => sum + borrowedAmount(tx),
       0,
     );
 
@@ -291,7 +292,7 @@ function GroupCard({
   function itemAmount(tx: Transaction): number {
     if (group.kind === "hold") return tx.amount;
     if (group.kind === "reimbursement") return tx.reimbursable_amount ?? tx.amount;
-    if (group.kind === "borrowed") return tx.borrowed_amount ?? tx.amount;
+    if (group.kind === "borrowed") return borrowedAmount(tx);
     const share = tx.splits?.find(
       (s) => s.name === group.splitPerson && !s.settled,
     );

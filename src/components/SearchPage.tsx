@@ -19,7 +19,11 @@ import {
   type SoftDeleteResult,
 } from "@/lib/db/crud";
 import { runSync } from "@/lib/sync/engine";
-import { expenseDisplayAmount } from "@/lib/reimbursement";
+import {
+  expenseDisplayAmount,
+  holdRefundIncomeIds,
+  isHoldRefundIncome,
+} from "@/lib/reimbursement";
 import {
   compareMonthTransactions,
   compareSameDayTransactions,
@@ -186,16 +190,40 @@ export function SearchPage() {
   ]);
 
   const totals = useMemo(() => {
+    const refundIds = holdRefundIncomeIds(results);
     let income = 0;
     let expense = 0;
     let held = 0;
     for (const tx of results) {
-      if (tx.type === "income") income += tx.amount;
+      if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
+        income += tx.amount;
+      }
       if (tx.type === "expense") expense += expenseDisplayAmount(tx);
       if (tx.type === "hold") held += tx.amount;
     }
     return { income, expense, held };
   }, [results]);
+
+  const visibleSelectedRows = useMemo(
+    () => results.filter((r) => selectedIds.has(r.id)),
+    [results, selectedIds],
+  );
+  const visibleSelectedIds = useMemo(
+    () => new Set(visibleSelectedRows.map((r) => r.id)),
+    [visibleSelectedRows],
+  );
+  const batchCategories = useMemo(() => {
+    const hasExpense = visibleSelectedRows.some((r) => r.type === "expense");
+    const hasIncome = visibleSelectedRows.some((r) => r.type === "income");
+    if (hasExpense && !hasIncome) {
+      return categories.filter((c) => c.kind === "expense");
+    }
+    if (hasIncome && !hasExpense) {
+      return categories.filter((c) => c.kind === "income");
+    }
+    if (!hasExpense && !hasIncome) return [];
+    return categories;
+  }, [categories, visibleSelectedRows]);
 
   function clearFilters() {
     setType("all");
@@ -208,7 +236,7 @@ export function SearchPage() {
   }
 
   function handleSelectAll() {
-    if (selectedIds.size === results.length) {
+    if (visibleSelectedIds.size === results.length) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(results.map((r) => r.id)));
@@ -216,8 +244,9 @@ export function SearchPage() {
   }
 
   async function handleBatchDelete() {
-    if (selectedIds.size === 0) return;
-    const count = selectedIds.size;
+    if (visibleSelectedRows.length === 0) return;
+    const targetIds = visibleSelectedRows.map((r) => r.id);
+    const count = targetIds.length;
     const ok = await confirm({
       title: `刪除選取的 ${count} 筆紀錄？`,
       message: "刪除後幾秒內可按「復原」，之後會同步到其他裝置。",
@@ -228,7 +257,7 @@ export function SearchPage() {
 
     try {
       const deletedPairs: SoftDeleteResult[] = [];
-      for (const id of selectedIds) {
+      for (const id of targetIds) {
         const deleted = await softDeleteTransaction(id);
         deletedPairs.push(deleted);
       }
@@ -241,15 +270,16 @@ export function SearchPage() {
         action: {
           label: "復原",
           onClick: () => {
-            void Promise.all(
-              deletedPairs.map((pair) => restoreDeletedPair(pair)),
-            )
-              .then(() => runSync())
-              .catch((err: unknown) => {
-                show(err instanceof Error ? err.message : "復原失敗", {
-                  variant: "error",
-                });
+            void (async () => {
+              for (const pair of deletedPairs) {
+                await restoreDeletedPair(pair);
+              }
+              void runSync();
+            })().catch((err: unknown) => {
+              show(err instanceof Error ? err.message : "復原失敗", {
+                variant: "error",
               });
+            });
           },
         },
       });
@@ -261,21 +291,35 @@ export function SearchPage() {
   }
 
   async function handleBatchCategoryChange(categoryId: string) {
-    if (selectedIds.size === 0 || !categoryId) return;
+    if (visibleSelectedRows.length === 0 || !categoryId) return;
     const targetCat = categories.find((c) => c.id === categoryId);
+    const eligibleRows = targetCat
+      ? visibleSelectedRows.filter((row) => row.type === targetCat.kind)
+      : visibleSelectedRows.filter(
+          (row) => row.type === "expense" || row.type === "income",
+        );
+    if (eligibleRows.length === 0) {
+      show("選取的紀錄類型與此分類不符", { variant: "error" });
+      return;
+    }
     setBatchUpdating(true);
     try {
-      for (const id of selectedIds) {
-        await updateTransaction(id, { category_id: categoryId });
+      for (const row of eligibleRows) {
+        await updateTransaction(row.id, { category_id: categoryId });
       }
       void runSync();
-      const count = selectedIds.size;
+      const count = eligibleRows.length;
+      const skipped = visibleSelectedRows.length - count;
       setSelectedIds(new Set());
       setSelecting(false);
+      setBatchTargetCategory("");
       setCategorySheetOpen(false);
-      show(`已將 ${count} 筆紀錄修改為「${targetCat?.name ?? "新分類"}」`, {
-        variant: "success",
-      });
+      show(
+        skipped > 0
+          ? `已將 ${count} 筆紀錄修改為「${targetCat?.name ?? "新分類"}」（略過 ${skipped} 筆不同類型）`
+          : `已將 ${count} 筆紀錄修改為「${targetCat?.name ?? "新分類"}」`,
+        { variant: "success" },
+      );
     } catch (err) {
       show(err instanceof Error ? err.message : "修改分類失敗", {
         variant: "error",
@@ -545,7 +589,7 @@ export function SearchPage() {
                         onClick={handleSelectAll}
                         className="rounded-lg px-2 py-1 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
                       >
-                        {selectedIds.size === results.length
+                        {visibleSelectedIds.size === results.length
                           ? "取消全選"
                           : "全選"}
                       </button>
@@ -619,7 +663,7 @@ export function SearchPage() {
                 categories={categories}
                 onEdit={setEditing}
                 selectable={selecting}
-                selectedIds={selectedIds}
+                selectedIds={visibleSelectedIds}
                 onToggleSelect={toggleSelect}
                 emptyMessage="找不到符合的紀錄"
               />
@@ -636,24 +680,26 @@ export function SearchPage() {
         />
       ) : null}
 
-      {selecting && selectedIds.size > 0 ? (
+      {selecting && visibleSelectedIds.size > 0 ? (
         <div className="fixed inset-x-0 bottom-16 z-40 mx-auto max-w-lg px-4">
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/95 p-2.5 shadow-xl backdrop-blur-md">
             <span className="pl-1.5 text-xs font-medium text-[var(--ink)]">
               已選{" "}
               <strong className="tabular-nums text-[var(--accent)]">
-                {selectedIds.size}
+                {visibleSelectedIds.size}
               </strong>{" "}
               筆
             </span>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCategorySheetOpen(true)}
-                className="inline-flex min-h-9 items-center rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-white shadow-sm transition active:scale-95"
-              >
-                批次改分類
-              </button>
+              {batchCategories.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setCategorySheetOpen(true)}
+                  className="inline-flex min-h-9 items-center rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-white shadow-sm transition active:scale-95"
+                >
+                  批次改分類
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => void handleBatchDelete()}
@@ -669,14 +715,14 @@ export function SearchPage() {
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
-        title={`批次修改分類（${selectedIds.size} 筆）`}
+        title={`批次修改分類（${visibleSelectedIds.size} 筆）`}
       >
         <div className="space-y-3 pb-2">
           <p className="text-xs text-[var(--muted)]">
-            請點選要套用給這 {selectedIds.size} 筆紀錄的新分類：
+            請點選要套用給這 {visibleSelectedIds.size} 筆紀錄的新分類：
           </p>
           <CategoryPickerGrid
-            categories={categories}
+            categories={batchCategories}
             value={batchTargetCategory}
             onChange={(catId) => {
               setBatchTargetCategory(catId);

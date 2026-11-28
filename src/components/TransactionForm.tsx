@@ -110,7 +110,9 @@ export function TransactionForm({
     initial?.borrowed_from ?? "",
   );
   const [borrowedAmount, setBorrowedAmount] = useState<number | null>(
-    initial?.borrowed_amount != null && Number.isFinite(initial.borrowed_amount)
+    initial?.borrowed_amount != null &&
+      Number.isFinite(initial.borrowed_amount) &&
+      initial.borrowed_amount !== initial.amount
       ? initial.borrowed_amount
       : null,
   );
@@ -120,6 +122,7 @@ export function TransactionForm({
   const [splits, setSplits] = useState<SplitShare[] | null>(
     parseSplits(initial?.splits),
   );
+  const [formResetKey, setFormResetKey] = useState(0);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [clearReceipt, setClearReceipt] = useState(false);
@@ -131,6 +134,7 @@ export function TransactionForm({
 
   if (seededFrom !== initial) {
     setSeededFrom(initial);
+    setFormResetKey((k) => k + 1);
     if (initial) {
       setTypeChoice(toFormType(initial.type));
       setAmount(Number.isFinite(initial.amount) ? initial.amount : null);
@@ -150,7 +154,9 @@ export function TransactionForm({
       setBorrowedEnabled(Boolean(initial.borrowed_from));
       setBorrowedFrom(initial.borrowed_from ?? "");
       setBorrowedAmount(
-        initial.borrowed_amount != null && Number.isFinite(initial.borrowed_amount)
+        initial.borrowed_amount != null &&
+          Number.isFinite(initial.borrowed_amount) &&
+          initial.borrowed_amount !== initial.amount
           ? initial.borrowed_amount
           : null,
       );
@@ -342,18 +348,18 @@ export function TransactionForm({
         holding_id: bankMove && effectiveHoldingId ? effectiveHoldingId : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
         borrowed_from:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? borrowedFrom.trim()
+          type === "expense" && borrowedEnabled
+            ? borrowedFrom.trim() || "他人"
             : null,
         borrowed_amount:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? (borrowedAmount != null && borrowedAmount > 0
-                ? borrowedAmount
-                : amount)
+          type === "expense" && borrowedEnabled
+            ? borrowedAmount != null && borrowedAmount > 0
+              ? borrowedAmount
+              : amount
             : null,
         borrowed_settled:
-          type === "expense" && borrowedEnabled && borrowedFrom.trim()
-            ? borrowedSettled
+          type === "expense" && borrowedEnabled
+            ? Boolean(borrowedSettled)
             : null,
         receipt_path,
         splits: type === "expense" ? splits : null,
@@ -372,6 +378,7 @@ export function TransactionForm({
         setBorrowedAmount(null);
         setBorrowedSettled(false);
         setSplits(null);
+        setFormResetKey((k) => k + 1);
         setReceiptFile(null);
         setReceiptPreview(null);
         setClearReceipt(false);
@@ -550,6 +557,7 @@ export function TransactionForm({
               <div className="mt-2.5 space-y-2">
                 <TreatTagField checked={treat} onChange={setTreat} />
                 <BorrowedField
+                  key={`borrowed-${initial?.id ?? "new"}-${formResetKey}`}
                   amount={amount}
                   currency={book?.currency}
                   enabled={borrowedEnabled}
@@ -563,6 +571,7 @@ export function TransactionForm({
                   isEdit={isEdit}
                 />
                 <SplitField
+                  key={`split-${initial?.id ?? "new"}-${formResetKey}`}
                   amount={amount}
                   currency={book?.currency}
                   value={splits}

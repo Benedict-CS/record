@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { formatMoney } from "@/lib/format";
-import { BORROWED_NAME_MAX, normalizeBorrowedName } from "@/lib/borrowed";
+import { BORROWED_NAME_MAX } from "@/lib/borrowed";
 
 export function BorrowedField({
   amount,
@@ -30,16 +30,19 @@ export function BorrowedField({
   isEdit?: boolean;
 }) {
   const [customAmount, setCustomAmount] = useState(
-    borrowedAmount != null && amount != null && borrowedAmount !== amount,
+    borrowedAmount != null && (amount == null || borrowedAmount !== amount),
+  );
+  const [amountStr, setAmountStr] = useState<string>(() =>
+    borrowedAmount != null && (amount == null || borrowedAmount !== amount)
+      ? String(borrowedAmount)
+      : "",
   );
 
-  useEffect(() => {
-    if (enabled && !customAmount && amount != null && amount > 0) {
-      onBorrowedAmountChange(amount);
-    }
-  }, [enabled, customAmount, amount, onBorrowedAmountChange]);
-
-  const effectiveAmt = borrowedAmount != null ? borrowedAmount : amount || 0;
+  const displayedAmount = customAmount
+    ? amountStr
+    : amount != null && amount > 0
+      ? String(amount)
+      : "";
 
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3">
@@ -50,8 +53,10 @@ export function BorrowedField({
           onChange={(e) => {
             const next = e.target.checked;
             onEnabledChange(next);
-            if (next && amount != null && amount > 0 && borrowedAmount == null) {
-              onBorrowedAmountChange(amount);
+            if (next) {
+              setCustomAmount(false);
+              setAmountStr("");
+              onBorrowedAmountChange(null);
             }
           }}
           className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
@@ -89,9 +94,9 @@ export function BorrowedField({
               type="text"
               value={borrowedFrom}
               maxLength={BORROWED_NAME_MAX}
-              placeholder="例：小明、媽媽、同事"
+              placeholder="例：小明、媽媽、同事（可留空預設「他人」）"
               onChange={(e) =>
-                onBorrowedFromChange(normalizeBorrowedName(e.target.value))
+                onBorrowedFromChange(e.target.value.slice(0, BORROWED_NAME_MAX))
               }
               className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
@@ -105,7 +110,8 @@ export function BorrowedField({
                   type="button"
                   onClick={() => {
                     setCustomAmount(false);
-                    onBorrowedAmountChange(amount);
+                    setAmountStr("");
+                    onBorrowedAmountChange(null);
                   }}
                   className="text-[var(--accent)] hover:underline"
                 >
@@ -117,7 +123,7 @@ export function BorrowedField({
               type="number"
               step="any"
               min="0"
-              value={effectiveAmt > 0 ? effectiveAmt : ""}
+              value={displayedAmount}
               placeholder={
                 amount != null && amount > 0
                   ? String(amount)
@@ -125,8 +131,12 @@ export function BorrowedField({
               }
               onChange={(e) => {
                 setCustomAmount(true);
-                const val = parseFloat(e.target.value);
-                onBorrowedAmountChange(Number.isFinite(val) && val > 0 ? val : null);
+                const text = e.target.value;
+                setAmountStr(text);
+                const val = parseFloat(text);
+                onBorrowedAmountChange(
+                  Number.isFinite(val) && val > 0 ? val : null,
+                );
               }}
               className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
@@ -144,7 +154,7 @@ export function BorrowedField({
                     : "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7]"
                 }`}
               >
-                {borrowedSettled ? "✓ 標記為待還款" : "✓ 標記為已還款"}
+                {borrowedSettled ? "改回待還款" : "✓ 標記為已還款"}
               </button>
             </div>
           ) : null}
