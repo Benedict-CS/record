@@ -8,15 +8,18 @@ import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
 import { NoteSuggest } from "@/components/NoteSuggest";
 import { SplitField } from "@/components/SplitField";
 import { TreatTagField } from "@/components/TreatTagField";
+import { BorrowedField } from "@/components/BorrowedField";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { formatCalcNumber } from "@/lib/calculator";
 import {
   duplicateTransaction,
+  markBorrowedSettled,
   markReimbursementReceived,
   releaseHold,
   restoreDeletedPair,
   softDeleteTransaction,
+  undoBorrowedSettled,
   undoReimbursementReceived,
   listRecentNotes,
   updateTransaction,
@@ -72,6 +75,20 @@ export function TransactionEditor({
   const [holdingId, setHoldingId] = useState(transaction.holding_id ?? "");
   const [categoryId, setCategoryId] = useState(transaction.category_id ?? "");
   const [treat, setTreat] = useState(transaction.tag === TREAT_TAG);
+  const [borrowedEnabled, setBorrowedEnabled] = useState(
+    Boolean(transaction.borrowed_from),
+  );
+  const [borrowedFrom, setBorrowedFrom] = useState(
+    transaction.borrowed_from ?? "",
+  );
+  const [borrowedAmount, setBorrowedAmount] = useState<number | null>(
+    transaction.borrowed_amount != null && Number.isFinite(transaction.borrowed_amount)
+      ? transaction.borrowed_amount
+      : null,
+  );
+  const [borrowedSettled, setBorrowedSettled] = useState(
+    Boolean(transaction.borrowed_settled),
+  );
   const [splits, setSplits] = useState<SplitShare[] | null>(
     parseSplits(transaction.splits),
   );
@@ -99,6 +116,14 @@ export function TransactionEditor({
   const isReimbursed =
     transaction.type === "expense" &&
     transaction.reimbursement_status === "received";
+  const canMarkBorrowedSettled =
+    transaction.type === "expense" &&
+    Boolean(transaction.borrowed_from?.trim()) &&
+    !transaction.borrowed_settled;
+  const isBorrowedSettledTx =
+    transaction.type === "expense" &&
+    Boolean(transaction.borrowed_from?.trim()) &&
+    Boolean(transaction.borrowed_settled);
 
   if (seededFrom !== transaction) {
     setSeededFrom(transaction);
@@ -117,6 +142,15 @@ export function TransactionEditor({
     setCategoryId(transaction.category_id ?? "");
     setHoldingId(transaction.holding_id ?? "");
     setTreat(transaction.tag === TREAT_TAG);
+    setBorrowedEnabled(Boolean(transaction.borrowed_from));
+    setBorrowedFrom(transaction.borrowed_from ?? "");
+    setBorrowedAmount(
+      transaction.borrowed_amount != null &&
+        Number.isFinite(transaction.borrowed_amount)
+        ? transaction.borrowed_amount
+        : null,
+    );
+    setBorrowedSettled(Boolean(transaction.borrowed_settled));
     setSplits(parseSplits(transaction.splits));
     setError(null);
   }
@@ -206,6 +240,36 @@ export function TransactionEditor({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "銷帳失敗");
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  async function onMarkBorrowedSettled() {
+    setError(null);
+    setMarking(true);
+    try {
+      await markBorrowedSettled(transaction.id);
+      void runSync();
+      show("已標記還款", { variant: "success" });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "標記還款失敗");
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  async function onUndoBorrowedSettled() {
+    setError(null);
+    setMarking(true);
+    try {
+      await undoBorrowedSettled(transaction.id);
+      void runSync();
+      show("已改回待還款", { variant: "info" });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "取消失敗");
     } finally {
       setMarking(false);
     }
@@ -365,6 +429,20 @@ export function TransactionEditor({
             : null,
         holding_id: bankMove && holdingId ? holdingId : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
+        borrowed_from:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? borrowedFrom.trim()
+            : null,
+        borrowed_amount:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? (borrowedAmount != null && borrowedAmount > 0
+                ? borrowedAmount
+                : amount)
+            : null,
+        borrowed_settled:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? borrowedSettled
+            : null,
       });
       rememberTxType(type);
       if ((type === "expense" || type === "income") && effectiveCategoryId) {
@@ -618,6 +696,19 @@ export function TransactionEditor({
                 {type === "expense" ? (
                   <div className="mt-2.5 space-y-2">
                     <TreatTagField checked={treat} onChange={setTreat} />
+                    <BorrowedField
+                      amount={amount}
+                      currency={book?.currency}
+                      enabled={borrowedEnabled}
+                      onEnabledChange={setBorrowedEnabled}
+                      borrowedFrom={borrowedFrom}
+                      onBorrowedFromChange={setBorrowedFrom}
+                      borrowedAmount={borrowedAmount}
+                      onBorrowedAmountChange={setBorrowedAmount}
+                      borrowedSettled={borrowedSettled}
+                      onBorrowedSettledChange={setBorrowedSettled}
+                      isEdit
+                    />
                     <SplitField
                       amount={amount}
                       currency={book?.currency}
@@ -663,6 +754,28 @@ export function TransactionEditor({
                 className="min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-4 py-2.5 text-sm font-medium text-[var(--ink)] disabled:opacity-60"
               >
                 {marking ? "處理中…" : "取消銷帳（改回待報銷）"}
+              </button>
+            ) : null}
+
+            {canMarkBorrowedSettled ? (
+              <button
+                type="button"
+                disabled={marking}
+                onClick={() => void onMarkBorrowedSettled()}
+                className="min-h-12 w-full rounded-xl bg-[#F0FDF4] text-[#16A34A] border border-[#BBF7D0] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#DCFCE7] active:scale-95 disabled:opacity-60 transition"
+              >
+                {marking ? "處理中…" : `標記已還款給 ${transaction.borrowed_from ?? "對方"}`}
+              </button>
+            ) : null}
+
+            {isBorrowedSettledTx ? (
+              <button
+                type="button"
+                disabled={marking}
+                onClick={() => void onUndoBorrowedSettled()}
+                className="min-h-12 w-full rounded-xl bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#FEF3C7] active:scale-95 disabled:opacity-60 transition"
+              >
+                {marking ? "處理中…" : "改回待還款"}
               </button>
             ) : null}
 

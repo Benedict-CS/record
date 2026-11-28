@@ -11,6 +11,7 @@ import { ReceiptField } from "@/components/ReceiptField";
 import { SplitField } from "@/components/SplitField";
 import { useToast } from "@/components/ToastProvider";
 import { TreatTagField } from "@/components/TreatTagField";
+import { BorrowedField } from "@/components/BorrowedField";
 import { createTransaction, listRecentNotes, updateTransaction } from "@/lib/db/crud";
 import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
 import { compressReceiptFile } from "@/lib/receipt";
@@ -102,6 +103,20 @@ export function TransactionForm({
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
   const [treat, setTreat] = useState(initial?.tag === TREAT_TAG);
+  const [borrowedEnabled, setBorrowedEnabled] = useState(
+    Boolean(initial?.borrowed_from),
+  );
+  const [borrowedFrom, setBorrowedFrom] = useState(
+    initial?.borrowed_from ?? "",
+  );
+  const [borrowedAmount, setBorrowedAmount] = useState<number | null>(
+    initial?.borrowed_amount != null && Number.isFinite(initial.borrowed_amount)
+      ? initial.borrowed_amount
+      : null,
+  );
+  const [borrowedSettled, setBorrowedSettled] = useState(
+    Boolean(initial?.borrowed_settled),
+  );
   const [splits, setSplits] = useState<SplitShare[] | null>(
     parseSplits(initial?.splits),
   );
@@ -132,11 +147,23 @@ export function TransactionForm({
       setCategoryId(initial.category_id ?? "");
       setHoldingId(initial.holding_id ?? "");
       setTreat(initial.tag === TREAT_TAG);
+      setBorrowedEnabled(Boolean(initial.borrowed_from));
+      setBorrowedFrom(initial.borrowed_from ?? "");
+      setBorrowedAmount(
+        initial.borrowed_amount != null && Number.isFinite(initial.borrowed_amount)
+          ? initial.borrowed_amount
+          : null,
+      );
+      setBorrowedSettled(Boolean(initial.borrowed_settled));
       setSplits(parseSplits(initial.splits));
       setReceiptFile(null);
       setClearReceipt(false);
     } else {
       setSplits(null);
+      setBorrowedEnabled(false);
+      setBorrowedFrom("");
+      setBorrowedAmount(null);
+      setBorrowedSettled(false);
       setReceiptPreview(null);
       setReceiptFile(null);
       setClearReceipt(false);
@@ -314,6 +341,20 @@ export function TransactionForm({
             : null,
         holding_id: bankMove && effectiveHoldingId ? effectiveHoldingId : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
+        borrowed_from:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? borrowedFrom.trim()
+            : null,
+        borrowed_amount:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? (borrowedAmount != null && borrowedAmount > 0
+                ? borrowedAmount
+                : amount)
+            : null,
+        borrowed_settled:
+          type === "expense" && borrowedEnabled && borrowedFrom.trim()
+            ? borrowedSettled
+            : null,
         receipt_path,
         splits: type === "expense" ? splits : null,
       };
@@ -326,6 +367,10 @@ export function TransactionForm({
         setReimbursable(null);
         setNote("");
         setTreat(false);
+        setBorrowedEnabled(false);
+        setBorrowedFrom("");
+        setBorrowedAmount(null);
+        setBorrowedSettled(false);
         setSplits(null);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -504,6 +549,19 @@ export function TransactionForm({
             {type === "expense" ? (
               <div className="mt-2.5 space-y-2">
                 <TreatTagField checked={treat} onChange={setTreat} />
+                <BorrowedField
+                  amount={amount}
+                  currency={book?.currency}
+                  enabled={borrowedEnabled}
+                  onEnabledChange={setBorrowedEnabled}
+                  borrowedFrom={borrowedFrom}
+                  onBorrowedFromChange={setBorrowedFrom}
+                  borrowedAmount={borrowedAmount}
+                  onBorrowedAmountChange={setBorrowedAmount}
+                  borrowedSettled={borrowedSettled}
+                  onBorrowedSettledChange={setBorrowedSettled}
+                  isEdit={isEdit}
+                />
                 <SplitField
                   amount={amount}
                   currency={book?.currency}

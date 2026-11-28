@@ -78,6 +78,28 @@ assert(
   }),
   "pending split stays on open items list",
 );
+assert(
+  isOpenItem({
+    type: "expense",
+    hold_status: null,
+    reimbursable_amount: null,
+    reimbursement_status: null,
+    borrowed_from: "小明",
+    borrowed_settled: false,
+  }),
+  "pending borrowed item stays on open items list",
+);
+assert(
+  !isOpenItem({
+    type: "expense",
+    hold_status: null,
+    reimbursable_amount: null,
+    reimbursement_status: null,
+    borrowed_from: "小明",
+    borrowed_settled: true,
+  }),
+  "settled borrowed item leaves open items list",
+);
 
 const grouped = groupOpenItems([
   {
@@ -139,12 +161,31 @@ const grouped = groupOpenItems([
       { name: "小華", amount: 300, settled: true },
     ],
   },
+  {
+    id: "b1",
+    type: "expense",
+    date: "2026-10-25",
+    note: "午餐",
+    amount: 150,
+    category_id: null,
+    hold_status: null,
+    reimbursable_amount: null,
+    reimbursement_status: null,
+    borrowed_from: "小明",
+    borrowed_amount: 150,
+    borrowed_settled: false,
+  },
 ]);
-assert(grouped.length === 3, "hold, gym, and split group");
+assert(grouped.length === 4, "hold, gym, split, and borrowed group");
 const splitGroup = grouped.find((g) => g.kind === "split");
 assert(
   splitGroup?.title === "小明 待還款" && splitGroup?.amount === 300,
   "only unsettled share is in open items",
+);
+const borrowedGroup = grouped.find((g) => g.kind === "borrowed");
+assert(
+  borrowedGroup?.title === "待還給 小明" && borrowedGroup?.amount === 150,
+  "borrowed group created with correct title and amount",
 );
 assert(grouped[0].title === "健身房" && grouped[0].amount === 400, "gym stays its own reimbursement");
 assert(

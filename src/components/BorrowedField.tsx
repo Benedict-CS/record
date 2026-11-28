@@ -1,0 +1,155 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { formatMoney } from "@/lib/format";
+import { BORROWED_NAME_MAX, normalizeBorrowedName } from "@/lib/borrowed";
+
+export function BorrowedField({
+  amount,
+  currency,
+  enabled,
+  onEnabledChange,
+  borrowedFrom,
+  onBorrowedFromChange,
+  borrowedAmount,
+  onBorrowedAmountChange,
+  borrowedSettled,
+  onBorrowedSettledChange,
+  isEdit = false,
+}: {
+  amount: number | null;
+  currency?: string;
+  enabled: boolean;
+  onEnabledChange: (enabled: boolean) => void;
+  borrowedFrom: string;
+  onBorrowedFromChange: (name: string) => void;
+  borrowedAmount: number | null;
+  onBorrowedAmountChange: (amount: number | null) => void;
+  borrowedSettled?: boolean;
+  onBorrowedSettledChange?: (settled: boolean) => void;
+  isEdit?: boolean;
+}) {
+  const [customAmount, setCustomAmount] = useState(
+    borrowedAmount != null && amount != null && borrowedAmount !== amount,
+  );
+
+  useEffect(() => {
+    if (enabled && !customAmount && amount != null && amount > 0) {
+      onBorrowedAmountChange(amount);
+    }
+  }, [enabled, customAmount, amount, onBorrowedAmountChange]);
+
+  const effectiveAmt = borrowedAmount != null ? borrowedAmount : amount || 0;
+
+  return (
+    <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3">
+      <label className="flex items-start gap-2.5 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            const next = e.target.checked;
+            onEnabledChange(next);
+            if (next && amount != null && amount > 0 && borrowedAmount == null) {
+              onBorrowedAmountChange(amount);
+            }
+          }}
+          className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-medium text-[var(--ink)]">
+              他人先墊（待還款）
+            </span>
+            {isEdit && enabled ? (
+              borrowedSettled ? (
+                <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#16A34A]">
+                  已還款
+                </span>
+              ) : (
+                <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
+                  待還款
+                </span>
+              )
+            ) : null}
+          </div>
+          <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted)]">
+            由朋友或同事代付，出現在首頁「待處理事項」提醒你歸還。
+          </span>
+        </div>
+      </label>
+
+      {enabled ? (
+        <div className="mt-3 space-y-2.5 border-t border-[var(--line)] pt-3">
+          <div>
+            <label className="mb-1 block text-xs text-[var(--muted)]">
+              誰先代墊的？
+            </label>
+            <input
+              type="text"
+              value={borrowedFrom}
+              maxLength={BORROWED_NAME_MAX}
+              placeholder="例：小明、媽媽、同事"
+              onChange={(e) =>
+                onBorrowedFromChange(normalizeBorrowedName(e.target.value))
+              }
+              className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-[var(--muted)]">
+              <span>代墊金額</span>
+              {amount != null && amount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomAmount(false);
+                    onBorrowedAmountChange(amount);
+                  }}
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  同總額 ({formatMoney(amount, currency)})
+                </button>
+              ) : null}
+            </div>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              value={effectiveAmt > 0 ? effectiveAmt : ""}
+              placeholder={
+                amount != null && amount > 0
+                  ? String(amount)
+                  : "輸入代墊金額"
+              }
+              onChange={(e) => {
+                setCustomAmount(true);
+                const val = parseFloat(e.target.value);
+                onBorrowedAmountChange(Number.isFinite(val) && val > 0 ? val : null);
+              }}
+              className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          {isEdit && onBorrowedSettledChange ? (
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs text-[var(--muted)]">還款狀態</span>
+              <button
+                type="button"
+                onClick={() => onBorrowedSettledChange(!borrowedSettled)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold shadow-2xs transition active:scale-95 border ${
+                  borrowedSettled
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A] hover:bg-[#DCFCE7]"
+                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7]"
+                }`}
+              >
+                {borrowedSettled ? "✓ 標記為待還款" : "✓ 標記為已還款"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

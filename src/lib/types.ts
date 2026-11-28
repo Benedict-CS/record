@@ -84,6 +84,12 @@ export interface Transaction extends SyncMeta {
   receipt_path?: string | null;
   /** Who else is on this bill. Null / empty means not split. */
   splits?: SplitShare[] | null;
+  /** Expense only: someone paid on my behalf and I owe them (payer name). */
+  borrowed_from?: string | null;
+  /** Amount borrowed/advanced by someone else. If null, equals amount. */
+  borrowed_amount?: number | null;
+  /** True once this debt has been repaid to the payer. False/null = pending. */
+  borrowed_settled?: boolean | null;
 }
 
 /** One person on a split expense. Amounts are that person's share. */

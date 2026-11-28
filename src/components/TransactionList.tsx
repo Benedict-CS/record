@@ -7,12 +7,14 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   duplicateTransaction,
+  markBorrowedSettled,
   markReimbursementReceived,
   releaseHold,
   restoreDeletedPair,
   settleAllSplits,
   settleSplitShare,
   softDeleteTransaction,
+  undoBorrowedSettled,
   undoReimbursementReceived,
   unsettleAllSplits,
 } from "@/lib/db/crud";
@@ -351,6 +353,41 @@ export function TransactionList({
     }
   }
 
+  async function onMarkBorrowed(tx: Transaction) {
+    const person = tx.borrowed_from ?? "對方";
+    const amt = tx.borrowed_amount ?? tx.amount;
+    const ok = await confirm({
+      title: `標記已還款給「${person}」？`,
+      message: `確認已將 ${formatMoney(amt, currency)} 還給 ${person}。`,
+      confirmLabel: "已還款",
+    });
+    if (!ok) return;
+    try {
+      await markBorrowedSettled(tx.id);
+      void runSync();
+      show(`已標記還款給「${person}」`, { variant: "success" });
+    } catch (err) {
+      show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
+    }
+  }
+
+  async function onUndoBorrowed(tx: Transaction) {
+    const person = tx.borrowed_from ?? "對方";
+    const ok = await confirm({
+      title: "取消已還款？",
+      message: `會改回「待還給 ${person}」。`,
+      confirmLabel: "取消已還款",
+    });
+    if (!ok) return;
+    try {
+      await undoBorrowedSettled(tx.id);
+      void runSync();
+      show("已改回待還款", { variant: "info" });
+    } catch (err) {
+      show(err instanceof Error ? err.message : "取消失敗", { variant: "error" });
+    }
+  }
+
   async function onDelete(tx: Transaction) {
     const isRefund =
       tx.type === "income" && tx.note.startsWith(HOLD_REFUND_NOTE_PREFIX);
@@ -496,6 +533,14 @@ export function TransactionList({
                 const splitPendingRows = isSplit
                   ? tx.splits!.filter((s) => !s.settled && s.amount > 0)
                   : [];
+                const isBorrowedTx =
+                  tx.type === "expense" && Boolean(tx.borrowed_from?.trim());
+                const borrowedPending = isBorrowedTx && !tx.borrowed_settled;
+                const borrowedSettled = isBorrowedTx && Boolean(tx.borrowed_settled);
+                const borrowedAmt = isBorrowedTx
+                  ? (tx.borrowed_amount ?? tx.amount)
+                  : 0;
+                const borrowedPayerName = tx.borrowed_from?.trim() || "他人";
                 // Pending: full cash. After 銷帳 / 分帳還款: self-pay.
                 const displayAmount = expenseDisplayAmount(tx);
                 const sign =
@@ -546,6 +591,12 @@ export function TransactionList({
                     : null,
                   reimbReceived && reimbAmount != null
                     ? `已報銷 ${formatMoney(reimbAmount, currency)}`
+                    : null,
+                  borrowedPending
+                    ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
+                    : null,
+                  borrowedSettled
+                    ? `已還款給 ${borrowedPayerName}`
                     : null,
                   tx.type === "invest" ? null : note || null,
                   splitsSummary(tx.amount, tx.splits ?? null),
@@ -673,6 +724,15 @@ export function TransactionList({
                             請客
                           </span>
                         ) : null}
+                        {borrowedPending ? (
+                          <span className="shrink-0 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
+                            待還 · {borrowedPayerName}
+                          </span>
+                        ) : borrowedSettled ? (
+                          <span className="shrink-0 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                            已還 · {borrowedPayerName}
+                          </span>
+                        ) : null}
                       </span>
                       <span
                         className={`flex w-full flex-col items-end text-right ${color}`}
@@ -759,6 +819,28 @@ export function TransactionList({
                             aria-label="重設分帳為待還"
                             title="重設分帳為待還"
                             onClick={() => void onResetAllSplits(tx)}
+                          >
+                            撤銷
+                          </button>
+                        ) : null}
+                        {borrowedPending ? (
+                          <button
+                            type="button"
+                            className="mr-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            aria-label={`已還款給 ${borrowedPayerName}`}
+                            title={`標記已還款給 ${borrowedPayerName}`}
+                            onClick={() => void onMarkBorrowed(tx)}
+                          >
+                            已還
+                          </button>
+                        ) : null}
+                        {borrowedSettled ? (
+                          <button
+                            type="button"
+                            className="mr-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
+                            aria-label="改回待還款"
+                            title="改回待還款"
+                            onClick={() => void onUndoBorrowed(tx)}
                           >
                             撤銷
                           </button>

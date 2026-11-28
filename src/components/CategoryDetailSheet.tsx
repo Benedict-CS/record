@@ -185,6 +185,17 @@ export function CategoryDetailSheet({
                             請客
                           </span>
                         ) : null}
+                        {tx.borrowed_from ? (
+                          !tx.borrowed_settled ? (
+                            <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
+                              待還 · {tx.borrowed_from}
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                              已還 · {tx.borrowed_from}
+                            </span>
+                          )
+                        ) : null}
                       </p>
                       {tx.note ? (
                         <p className="mt-0.5 truncate text-xs text-[var(--muted)]">

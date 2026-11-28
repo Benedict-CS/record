@@ -459,6 +459,18 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       "receipt_path",
     );
     const remoteHasSplits = Object.prototype.hasOwnProperty.call(remote, "splits");
+    const remoteHasBorrowedFrom = Object.prototype.hasOwnProperty.call(
+      remote,
+      "borrowed_from",
+    );
+    const remoteHasBorrowedAmount = Object.prototype.hasOwnProperty.call(
+      remote,
+      "borrowed_amount",
+    );
+    const remoteHasBorrowedSettled = Object.prototype.hasOwnProperty.call(
+      remote,
+      "borrowed_settled",
+    );
     const fieldTimes = {
       remoteUpdatedAt: remote.updated_at,
       localUpdatedAt: local?.updated_at,
@@ -493,12 +505,45 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       localValue: local?.splits ? JSON.stringify(local.splits) : null,
       ...fieldTimes,
     });
+    const borrowedFromField = preserveUnsyncedField({
+      remoteHasKey: remoteHasBorrowedFrom,
+      remoteValue: remote.borrowed_from,
+      localValue: local?.borrowed_from,
+      ...fieldTimes,
+    });
+    const borrowedAmountField = preserveUnsyncedField({
+      remoteHasKey: remoteHasBorrowedAmount,
+      remoteValue:
+        remote.borrowed_amount != null
+          ? String(remote.borrowed_amount)
+          : null,
+      localValue:
+        local?.borrowed_amount != null
+          ? String(local.borrowed_amount)
+          : null,
+      ...fieldTimes,
+    });
+    const borrowedSettledField = preserveUnsyncedField({
+      remoteHasKey: remoteHasBorrowedSettled,
+      remoteValue:
+        remote.borrowed_settled != null
+          ? String(remote.borrowed_settled)
+          : null,
+      localValue:
+        local?.borrowed_settled != null
+          ? String(local.borrowed_settled)
+          : null,
+      ...fieldTimes,
+    });
     const needsUpload =
       holding.needsUpload ||
       tag.needsUpload ||
       target.needsUpload ||
       receipt.needsUpload ||
-      splitField.needsUpload;
+      splitField.needsUpload ||
+      borrowedFromField.needsUpload ||
+      borrowedAmountField.needsUpload ||
+      borrowedSettledField.needsUpload;
     const normalised: CloudTransaction & { sync_status: SyncStatus } = {
       ...remote,
       amount: Number(remote.amount),
@@ -516,6 +561,15 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       target_holding_id: target.value,
       receipt_path: receipt.value,
       splits: parseSplits(splitField.value),
+      borrowed_from: borrowedFromField.value,
+      borrowed_amount:
+        borrowedAmountField.value != null
+          ? Number(borrowedAmountField.value)
+          : null,
+      borrowed_settled:
+        borrowedSettledField.value != null
+          ? borrowedSettledField.value === "true"
+          : null,
       sync_status: needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -855,6 +909,9 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       target_holding_id: row.target_holding_id ?? null,
       receipt_path: row.receipt_path ?? null,
       splits: parseSplits(row.splits),
+      borrowed_from: row.borrowed_from ?? null,
+      borrowed_amount: row.borrowed_amount ?? null,
+      borrowed_settled: row.borrowed_settled ?? null,
     }));
   const ownedBudgets = budgets
     .filter((row) => row.user_id === userId)

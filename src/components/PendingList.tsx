@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import {
+  markBorrowedSettled,
   markReimbursementReceived,
   releaseHold,
   settleSplitShare,
@@ -132,6 +133,39 @@ function OpenItemList() {
     );
   }
 
+  async function settleBorrowedGroup(
+    group: OpenGroup<Transaction>,
+    targetRows?: Transaction[],
+  ) {
+    const person = group.borrowedPerson ?? "對方";
+    const rows = targetRows ?? group.items;
+    const total = rows.reduce(
+      (sum, tx) => sum + (tx.borrowed_amount ?? tx.amount),
+      0,
+    );
+
+    const ok = await confirm({
+      title:
+        rows.length > 1
+          ? `標記還給「${person}」這 ${rows.length} 筆已還款？`
+          : `標記已還款給「${person}」？`,
+      message: `確認已將 ${formatMoney(total, currency)} 還給 ${person}。只標記狀態，銷除待處理事項。`,
+      confirmLabel: "已還款",
+    });
+    if (!ok) return;
+
+    for (const tx of rows) {
+      await markBorrowedSettled(tx.id);
+    }
+    void runSync();
+    show(
+      rows.length > 1
+        ? `已標記還給「${person}」${rows.length} 筆已還款`
+        : `已標記還款給「${person}」`,
+      { variant: "success" },
+    );
+  }
+
   if (groups.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
@@ -162,9 +196,11 @@ function OpenItemList() {
             onRelease={() => void releaseAll(group.items)}
             onReimburse={() => void reimburseAll(group.items)}
             onSettleSplit={() => void settleSplitGroup(group)}
+            onSettleBorrowed={() => void settleBorrowedGroup(group)}
             onReleaseOne={(tx) => void releaseAll([tx])}
             onReimburseOne={(tx) => void reimburseAll([tx])}
             onSettleSplitOne={(tx) => void settleSplitGroup(group, [tx])}
+            onSettleBorrowedOne={(tx) => void settleBorrowedGroup(group, [tx])}
           />
         ))}
       </ul>
@@ -190,9 +226,11 @@ function GroupCard({
   onRelease,
   onReimburse,
   onSettleSplit,
+  onSettleBorrowed,
   onReleaseOne,
   onReimburseOne,
   onSettleSplitOne,
+  onSettleBorrowedOne,
 }: {
   group: OpenGroup<Transaction>;
   currency: string | undefined;
@@ -202,17 +240,25 @@ function GroupCard({
   onRelease: () => void;
   onReimburse: () => void;
   onSettleSplit?: () => void;
+  onSettleBorrowed?: () => void;
   onReleaseOne: (tx: Transaction) => void;
   onReimburseOne: (tx: Transaction) => void;
   onSettleSplitOne?: (tx: Transaction) => void;
+  onSettleBorrowedOne?: (tx: Transaction) => void;
 }) {
   const many = group.items.length > 1;
   const actionLabel =
-    group.kind === "hold" ? "退回" : group.kind === "split" ? "已還錢" : "銷帳";
+    group.kind === "hold"
+      ? "退回"
+      : group.kind === "split"
+        ? "已還錢"
+        : group.kind === "borrowed"
+          ? "已還款"
+          : "銷帳";
   const actionColor =
     group.kind === "hold"
       ? "bg-[#F0F7FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] active:scale-95 shadow-2xs"
-      : group.kind === "split"
+      : group.kind === "split" || group.kind === "borrowed"
         ? "bg-[#F0FDF4] text-[#16A34A] border border-[#BBF7D0] hover:bg-[#DCFCE7] active:scale-95 shadow-2xs"
         : "bg-[#F0F9FF] text-[#0284C7] border border-[#BAE6FD] hover:bg-[#E0F2FE] active:scale-95 shadow-2xs";
 
@@ -226,13 +272,17 @@ function GroupCard({
       ? "暫時扣住"
       : group.kind === "split"
         ? "待還款"
-        : "待核銷";
+        : group.kind === "borrowed"
+          ? "他人代墊"
+          : "待核銷";
   const badgeColor =
     group.kind === "hold"
       ? "bg-blue-50 text-blue-700 border-blue-200"
       : group.kind === "split"
         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-        : "bg-sky-50 text-sky-700 border-sky-200";
+        : group.kind === "borrowed"
+          ? "bg-amber-50 text-amber-700 border-amber-200"
+          : "bg-sky-50 text-sky-700 border-sky-200";
 
   const singleSubtitle = singleTx
     ? `${formatDayHeading(singleTx.date)}`
@@ -241,6 +291,7 @@ function GroupCard({
   function itemAmount(tx: Transaction): number {
     if (group.kind === "hold") return tx.amount;
     if (group.kind === "reimbursement") return tx.reimbursable_amount ?? tx.amount;
+    if (group.kind === "borrowed") return tx.borrowed_amount ?? tx.amount;
     const share = tx.splits?.find(
       (s) => s.name === group.splitPerson && !s.settled,
     );
@@ -250,12 +301,14 @@ function GroupCard({
   function handleAction() {
     if (group.kind === "hold") onRelease();
     else if (group.kind === "split") onSettleSplit?.();
+    else if (group.kind === "borrowed") onSettleBorrowed?.();
     else onReimburse();
   }
 
   function handleActionOne(tx: Transaction) {
     if (group.kind === "hold") onReleaseOne(tx);
     else if (group.kind === "split") onSettleSplitOne?.(tx);
+    else if (group.kind === "borrowed") onSettleBorrowedOne?.(tx);
     else onReimburseOne(tx);
   }
 
@@ -269,7 +322,9 @@ function GroupCard({
               ? "bg-blue-600"
               : group.kind === "split"
                 ? "bg-emerald-600"
-                : "bg-sky-600",
+                : group.kind === "borrowed"
+                  ? "bg-amber-600"
+                  : "bg-sky-600",
           ].join(" ")}
           aria-hidden
         >
@@ -297,6 +352,15 @@ function GroupCard({
                 strokeLinejoin="round"
                 d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
               />
+            </svg>
+          ) : group.kind === "borrowed" ? (
+            <svg
+              className="h-4 w-4 stroke-current stroke-2"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <line x1="2" y1="10" x2="22" y2="10" />
             </svg>
           ) : (
             <svg

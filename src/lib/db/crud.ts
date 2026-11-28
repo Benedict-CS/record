@@ -38,6 +38,13 @@ import {
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
+import {
+  borrowedAmount,
+  borrowedPayer,
+  isBorrowedPending,
+  isBorrowedSettled,
+  normalizeBorrowedName,
+} from "@/lib/borrowed";
 import type {
   Account,
   AccountBalance,
@@ -455,10 +462,16 @@ export async function searchTransactions(
         ? (categoryMap.get(row.category_id) ?? "")
         : "";
       const tag = tagSearchText(row.tag).toLowerCase();
+      const borrowed = row.borrowed_from ? row.borrowed_from.toLowerCase() : "";
+      const borrowedKeywords = row.borrowed_from
+        ? (row.borrowed_settled ? "他人代墊 已還款" : "他人代墊 待還款 欠款")
+        : "";
       return (
         note.includes(q) ||
         cat.includes(q) ||
         tag.includes(q) ||
+        borrowed.includes(q) ||
+        borrowedKeywords.includes(q) ||
         String(row.amount).includes(q) ||
         row.date.includes(q)
       );
@@ -604,6 +617,9 @@ export async function createTransaction(
     tag?: string | null;
     receipt_path?: string | null;
     splits?: Transaction["splits"];
+    borrowed_from?: string | null;
+    borrowed_amount?: number | null;
+    borrowed_settled?: boolean | null;
     id?: string;
   },
 ): Promise<Transaction> {
@@ -646,6 +662,20 @@ export async function createTransaction(
     target_holding_id: null,
     receipt_path: input.receipt_path ?? null,
     splits: input.type === "expense" ? parseSplits(input.splits) : null,
+    borrowed_from:
+      input.type === "expense" && input.borrowed_from?.trim()
+        ? normalizeBorrowedName(input.borrowed_from)
+        : null,
+    borrowed_amount:
+      input.type === "expense" && input.borrowed_from?.trim()
+        ? input.borrowed_amount != null && input.borrowed_amount > 0
+          ? roundMoney(input.borrowed_amount)
+          : roundMoney(Math.abs(input.amount))
+        : null,
+    borrowed_settled:
+      input.type === "expense" && input.borrowed_from?.trim()
+        ? Boolean(input.borrowed_settled)
+        : null,
   };
   await db.transaction(
     "rw",
@@ -712,6 +742,9 @@ export async function updateTransaction(
       | "tag"
       | "receipt_path"
       | "splits"
+      | "borrowed_from"
+      | "borrowed_amount"
+      | "borrowed_settled"
     >
   >,
 ): Promise<void> {
@@ -747,6 +780,31 @@ export async function updateTransaction(
             patch.reimbursement_status !== undefined
               ? patch.reimbursement_status
               : (existing.reimbursement_status ?? "pending");
+        }
+      }
+
+      let borrowed_from: string | null = null;
+      let borrowed_amount: number | null = null;
+      let borrowed_settled: boolean | null = null;
+      if (isExpense) {
+        const rawFrom =
+          patch.borrowed_from !== undefined
+            ? patch.borrowed_from
+            : existing.borrowed_from;
+        if (rawFrom?.trim()) {
+          borrowed_from = normalizeBorrowedName(rawFrom);
+          const rawAmt =
+            patch.borrowed_amount !== undefined
+              ? patch.borrowed_amount
+              : existing.borrowed_amount;
+          borrowed_amount =
+            rawAmt != null && rawAmt > 0
+              ? roundMoney(rawAmt)
+              : nextAmount;
+          borrowed_settled =
+            patch.borrowed_settled !== undefined
+              ? Boolean(patch.borrowed_settled)
+              : Boolean(existing.borrowed_settled);
         }
       }
 
@@ -789,6 +847,9 @@ export async function updateTransaction(
                 patch.splits !== undefined ? patch.splits : existing.splits,
               )
             : null,
+        borrowed_from,
+        borrowed_amount,
+        borrowed_settled,
         updated_at: nowIso(),
         client_id: getClientId(),
         sync_status: "pending",
@@ -992,6 +1053,11 @@ export async function duplicateTransaction(
     holding_id: existing.holding_id,
     tag: existing.tag,
     splits: existing.type === "expense" ? existing.splits : null,
+    borrowed_from:
+      existing.type === "expense" ? existing.borrowed_from : null,
+    borrowed_amount:
+      existing.type === "expense" ? existing.borrowed_amount : null,
+    borrowed_settled: false,
   });
 }
 
@@ -1028,6 +1094,44 @@ export async function undoReimbursementReceived(id: string): Promise<void> {
   }
   await db.transactions.update(id, {
     reimbursement_status: "pending",
+    ...touchMeta(),
+  });
+}
+
+/**
+ * Mark a borrowed/advanced expense as settled (repaid to payer).
+ */
+export async function markBorrowedSettled(id: string): Promise<void> {
+  const existing = await getTransaction(id);
+  if (
+    !existing ||
+    existing.type !== "expense" ||
+    !existing.borrowed_from ||
+    existing.borrowed_settled === true
+  ) {
+    return;
+  }
+  await db.transactions.update(id, {
+    borrowed_settled: true,
+    ...touchMeta(),
+  });
+}
+
+/**
+ * Undo mark borrowed settled: back to pending repayment.
+ */
+export async function undoBorrowedSettled(id: string): Promise<void> {
+  const existing = await getTransaction(id);
+  if (
+    !existing ||
+    existing.type !== "expense" ||
+    !existing.borrowed_from ||
+    !existing.borrowed_settled
+  ) {
+    return;
+  }
+  await db.transactions.update(id, {
+    borrowed_settled: false,
     ...touchMeta(),
   });
 }
@@ -1870,6 +1974,9 @@ export function transactionsToCsv(
     "reimbursable_amount",
     "reimbursement_status",
     "tag",
+    "borrowed_from",
+    "borrowed_amount",
+    "borrowed_settled",
   ];
   const lines = transactions.map((tx) =>
     [
@@ -1886,6 +1993,9 @@ export function transactionsToCsv(
       csvCell(tx.reimbursable_amount),
       csvCell(tx.reimbursement_status),
       csvCell(tx.tag),
+      csvCell(tx.borrowed_from),
+      csvCell(tx.borrowed_amount),
+      csvCell(tx.borrowed_settled != null ? String(tx.borrowed_settled) : ""),
     ].join(","),
   );
   return [header.map(csvCell).join(","), ...lines].join("\n");

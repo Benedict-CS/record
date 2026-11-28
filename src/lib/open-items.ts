@@ -1,4 +1,9 @@
 import { isReimbursementPending } from "@/lib/reimbursement";
+import {
+  borrowedAmount,
+  borrowedPayer,
+  isBorrowedPending,
+} from "@/lib/borrowed";
 import type { SplitShare, Transaction } from "@/lib/types";
 
 /** A hold still sitting in the account, waiting for 退回. */
@@ -20,10 +25,20 @@ export function isSplitPending(
 export function isOpenItem(
   tx: Pick<
     Transaction,
-    "type" | "hold_status" | "reimbursable_amount" | "reimbursement_status"
+    | "type"
+    | "hold_status"
+    | "reimbursable_amount"
+    | "reimbursement_status"
+    | "borrowed_from"
+    | "borrowed_settled"
   > & { splits?: SplitShare[] | null },
 ): boolean {
-  return isReimbursementPending(tx) || isUnreleasedHold(tx) || isSplitPending(tx);
+  return (
+    isReimbursementPending(tx) ||
+    isUnreleasedHold(tx) ||
+    isSplitPending(tx) ||
+    isBorrowedPending(tx)
+  );
 }
 
 type OpenRow = Pick<
@@ -38,15 +53,19 @@ type OpenRow = Pick<
   | "reimbursable_amount"
   | "reimbursement_status"
   | "splits"
+  | "borrowed_from"
+  | "borrowed_amount"
+  | "borrowed_settled"
 >;
 
 export type OpenGroup<T extends OpenRow = OpenRow> = {
   key: string;
-  kind: "hold" | "reimbursement" | "split";
+  kind: "hold" | "reimbursement" | "split" | "borrowed";
   title: string;
   amount: number;
   items: T[];
   splitPerson?: string;
+  borrowedPerson?: string;
 };
 
 function openTitle(
@@ -64,6 +83,7 @@ function openTitle(
 
 function openAmount(tx: OpenRow): number {
   if (isReimbursementPending(tx)) return tx.reimbursable_amount ?? tx.amount;
+  if (isBorrowedPending(tx)) return borrowedAmount(tx);
   return tx.amount;
 }
 
@@ -137,6 +157,28 @@ export function groupOpenItems<T extends OpenRow>(
             });
           }
         }
+      }
+    }
+
+    if (isBorrowedPending(tx)) {
+      const kind = "borrowed";
+      const person = borrowedPayer(tx);
+      const title = `待還給 ${person}`;
+      const key = `borrowed:${person}`;
+      const bAmt = borrowedAmount(tx);
+      const group = groups.get(key);
+      if (group) {
+        group.items.push(tx);
+        group.amount += bAmt;
+      } else {
+        groups.set(key, {
+          key,
+          kind,
+          title,
+          amount: bAmt,
+          items: [tx],
+          borrowedPerson: person,
+        });
       }
     }
   }
