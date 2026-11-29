@@ -119,7 +119,7 @@ export function TodayPage() {
                             : "text-rose-700 dark:text-rose-400",
                       ].join(" ")}
                     >
-                      {income ? "" : "−"}
+                      {income ? "+" : "−"}
                       {formatMoney(
                         tx.type === "expense"
                           ? expenseDisplayAmount(tx)

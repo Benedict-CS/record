@@ -14,12 +14,10 @@ import { useToast } from "@/components/ToastProvider";
 import { formatCalcNumber } from "@/lib/calculator";
 import {
   duplicateTransaction,
-  markBorrowedSettled,
   markReimbursementReceived,
   releaseHold,
   restoreDeletedPair,
   softDeleteTransaction,
-  undoBorrowedSettled,
   undoReimbursementReceived,
   listRecentNotes,
   updateTransaction,
@@ -118,14 +116,6 @@ export function TransactionEditor({
   const isReimbursed =
     transaction.type === "expense" &&
     transaction.reimbursement_status === "received";
-  const canMarkBorrowedSettled =
-    transaction.type === "expense" &&
-    Boolean(transaction.borrowed_from?.trim()) &&
-    !transaction.borrowed_settled;
-  const isBorrowedSettledTx =
-    transaction.type === "expense" &&
-    Boolean(transaction.borrowed_from?.trim()) &&
-    Boolean(transaction.borrowed_settled);
 
   if (seededFrom !== transaction) {
     setSeededFrom(transaction);
@@ -248,35 +238,6 @@ export function TransactionEditor({
     }
   }
 
-  async function onMarkBorrowedSettled() {
-    setError(null);
-    setMarking(true);
-    try {
-      await markBorrowedSettled(transaction.id);
-      void runSync();
-      show("已標記還款", { variant: "success" });
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "標記還款失敗");
-    } finally {
-      setMarking(false);
-    }
-  }
-
-  async function onUndoBorrowedSettled() {
-    setError(null);
-    setMarking(true);
-    try {
-      await undoBorrowedSettled(transaction.id);
-      void runSync();
-      show("已改回待還款", { variant: "info" });
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "取消失敗");
-    } finally {
-      setMarking(false);
-    }
-  }
 
   async function onUndoReimbursed() {
     setError(null);
@@ -400,6 +361,16 @@ export function TransactionEditor({
       reimbursable > amount
     ) {
       setError("待報銷金額不可大於實付");
+      return;
+    }
+    if (
+      type === "expense" &&
+      borrowedEnabled &&
+      borrowedAmount != null &&
+      amount != null &&
+      borrowedAmount > amount
+    ) {
+      setError("代墊金額不可大於實付金額");
       return;
     }
 
@@ -762,27 +733,6 @@ export function TransactionEditor({
               </button>
             ) : null}
 
-            {canMarkBorrowedSettled ? (
-              <button
-                type="button"
-                disabled={marking}
-                onClick={() => void onMarkBorrowedSettled()}
-                className="min-h-12 w-full rounded-xl bg-[#F0FDF4] text-[#16A34A] border border-[#BBF7D0] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#DCFCE7] active:scale-95 disabled:opacity-60 transition"
-              >
-                {marking ? "處理中…" : `標記已還款給 ${transaction.borrowed_from ?? "對方"}`}
-              </button>
-            ) : null}
-
-            {isBorrowedSettledTx ? (
-              <button
-                type="button"
-                disabled={marking}
-                onClick={() => void onUndoBorrowedSettled()}
-                className="min-h-12 w-full rounded-xl bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#FEF3C7] active:scale-95 disabled:opacity-60 transition"
-              >
-                {marking ? "處理中…" : "改回待還款"}
-              </button>
-            ) : null}
 
             {isReleasedHold ? (
               <p className="text-center text-xs text-[var(--muted)]">這筆已退回</p>

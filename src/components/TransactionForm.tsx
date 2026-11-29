@@ -287,6 +287,16 @@ export function TransactionForm({
     }
     if (
       type === "expense" &&
+      borrowedEnabled &&
+      borrowedAmount != null &&
+      amount != null &&
+      borrowedAmount > amount
+    ) {
+      setError("代墊金額不可大於實付金額");
+      return;
+    }
+    if (
+      type === "expense" &&
       splits &&
       amount != null &&
       splitsOverAmount(amount, splits)
