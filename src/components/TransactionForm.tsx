@@ -35,7 +35,8 @@ import {
   useRememberedCategory,
 } from "@/lib/last-category";
 import { TREAT_TAG } from "@/lib/transaction-tag";
-import { useHoldings } from "@/lib/hooks/useLedgerData";
+import { useHoldings, useRecurringRules } from "@/lib/hooks/useLedgerData";
+import { nextUpcomingCharge } from "@/lib/recurring";
 import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
@@ -248,6 +249,26 @@ export function TransactionForm({
     reimbursable > 0
       ? Math.max(0, amount - reimbursable)
       : null;
+
+  const recurringRules = useRecurringRules();
+  const today = todayLocal();
+  const tomorrowRecurring = useMemo(() => {
+    if (isEdit || type === "hold") return [];
+    return recurringRules
+      .filter((r) => r.kind === type)
+      .map((rule) => {
+        const next = nextUpcomingCharge({
+          startMonth: rule.start_month,
+          endMonth: rule.end_month,
+          dayOfMonth: rule.day_of_month,
+          lastPosted: rule.last_posted,
+          today,
+        });
+        if (!next || next.daysUntil !== 1) return null;
+        return { rule, next };
+      })
+      .filter((r): r is NonNullable<typeof r> => r != null);
+  }, [recurringRules, type, today, isEdit]);
 
   async function handleSave(keepOpen = false) {
     setError(null);
@@ -472,6 +493,30 @@ export function TransactionForm({
             </button>
           ))}
         </div>
+
+        {tomorrowRecurring.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 p-2.5 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+            <span className="shrink-0 text-sm" aria-hidden>
+              ⏰
+            </span>
+            <div className="min-w-0 flex-1 leading-relaxed">
+              <p className="font-semibold">
+                明日固定{type === "expense" ? "扣款" : "入帳"}提醒：
+              </p>
+              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                {tomorrowRecurring
+                  .map(
+                    (t) =>
+                      `「${t.rule.name}」${formatMoney(t.rule.amount, book?.currency)}`,
+                  )
+                  .join("、")}
+                {type === "expense"
+                  ? " 將於明日自動記帳扣款，無須手動重複輸入。"
+                  : " 將於明日自動入帳。"}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {type === "hold" ? (
           <p className="text-[11px] leading-relaxed text-[var(--muted)]">

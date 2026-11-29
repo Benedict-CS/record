@@ -37,11 +37,6 @@ export function MorePage() {
       title: "常用管理",
       items: [
         {
-          href: "/today",
-          title: "今天小工具",
-          description: "今日收支概況，可加到手機主畫面當小工具",
-        },
-        {
           href: "/categories",
           title: "分類",
           description: "收入與支出分類與自訂排序",
