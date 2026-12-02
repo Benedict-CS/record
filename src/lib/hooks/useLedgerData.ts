@@ -53,7 +53,7 @@ function useLiveQueryList<T>(
     key: string;
   }>({ items: [], loading: true, key });
   if (state.key !== key) {
-    setState({ items: [], loading: true, key });
+    setState({ items: state.items, loading: true, key });
   }
 
   useEffect(() => {

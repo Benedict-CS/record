@@ -471,6 +471,14 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       remote,
       "borrowed_settled",
     );
+    const remoteHasDiscountAmount = Object.prototype.hasOwnProperty.call(
+      remote,
+      "discount_amount",
+    );
+    const remoteHasDiscountSource = Object.prototype.hasOwnProperty.call(
+      remote,
+      "discount_source",
+    );
     const fieldTimes = {
       remoteUpdatedAt: remote.updated_at,
       localUpdatedAt: local?.updated_at,
@@ -535,6 +543,24 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
           : null,
       ...fieldTimes,
     });
+    const discountAmountField = preserveUnsyncedField({
+      remoteHasKey: remoteHasDiscountAmount,
+      remoteValue:
+        remote.discount_amount != null
+          ? String(remote.discount_amount)
+          : null,
+      localValue:
+        local?.discount_amount != null
+          ? String(local.discount_amount)
+          : null,
+      ...fieldTimes,
+    });
+    const discountSourceField = preserveUnsyncedField({
+      remoteHasKey: remoteHasDiscountSource,
+      remoteValue: remote.discount_source,
+      localValue: local?.discount_source,
+      ...fieldTimes,
+    });
     const needsUpload =
       holding.needsUpload ||
       tag.needsUpload ||
@@ -543,7 +569,9 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       splitField.needsUpload ||
       borrowedFromField.needsUpload ||
       borrowedAmountField.needsUpload ||
-      borrowedSettledField.needsUpload;
+      borrowedSettledField.needsUpload ||
+      discountAmountField.needsUpload ||
+      discountSourceField.needsUpload;
     const normalised: CloudTransaction & { sync_status: SyncStatus } = {
       ...remote,
       amount: Number(remote.amount),
@@ -570,6 +598,11 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
         borrowedSettledField.value != null
           ? borrowedSettledField.value === "true"
           : null,
+      discount_amount:
+        discountAmountField.value != null
+          ? Number(discountAmountField.value)
+          : null,
+      discount_source: discountSourceField.value,
       sync_status: needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -786,7 +819,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     throw new Error(`${table} 的雲端資料超過一次同步能拉完的筆數`);
   }
 
-  // Parallel network pulls; merge stays sequential by table dependency order.
+  // Parallel network pulls across all tables; merge stays sequential by dependency order.
   const [
     books,
     accounts,
@@ -795,6 +828,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     budgets,
     templates,
     holdings,
+    recurringResult,
   ] = await Promise.all([
     fetchTable("books"),
     fetchTable("accounts"),
@@ -803,6 +837,10 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     fetchTable("budgets"),
     fetchTable("templates"),
     fetchTable("holdings"),
+    fetchTable("recurring_rules").catch((error) => {
+      if (!isMissingRelation(error)) throw error;
+      return null;
+    }),
   ]);
 
   await mergeRemoteBooks(books as CloudBook[]);
@@ -812,11 +850,8 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   await mergeRemoteBudgets(budgets as CloudBudget[]);
   await mergeRemoteTemplates(templates as CloudTemplate[]);
   await mergeRemoteHoldings(holdings as CloudHolding[]);
-  try {
-    const recurring = await fetchTable("recurring_rules");
-    await mergeRemoteRecurring(recurring as CloudRecurringRule[]);
-  } catch (error) {
-    if (!isMissingRelation(error)) throw error;
+  if (recurringResult) {
+    await mergeRemoteRecurring(recurringResult as CloudRecurringRule[]);
   }
 
   // Defer last_pulled_at until push succeeds so a failed push can re-pull.
@@ -912,6 +947,8 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       borrowed_from: row.borrowed_from ?? null,
       borrowed_amount: row.borrowed_amount ?? null,
       borrowed_settled: row.borrowed_settled ?? null,
+      discount_amount: row.discount_amount ?? null,
+      discount_source: row.discount_source ?? null,
     }));
   const ownedBudgets = budgets
     .filter((row) => row.user_id === userId)
@@ -1135,19 +1172,26 @@ export async function runSync(options: RunSyncOptions = {}): Promise<void> {
   try {
     const supabase = createClient();
     const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-    if (userError) {
-      const msg = (userError.message ?? "").toLowerCase();
-      if (
-        msg.includes("auth session missing") ||
-        msg.includes("session missing")
-      ) {
-        setStatus("local", "未登入");
-        return;
+      data: { session },
+    } = await supabase.auth.getSession();
+    let user = session?.user ?? null;
+    if (!user) {
+      const {
+        data: { user: fetchedUser },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError) {
+        const msg = (userError.message ?? "").toLowerCase();
+        if (
+          msg.includes("auth session missing") ||
+          msg.includes("session missing")
+        ) {
+          setStatus("local", "未登入");
+          return;
+        }
+        throw userError;
       }
-      throw userError;
+      user = fetchedUser;
     }
 
     if (!user) {
