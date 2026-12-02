@@ -56,8 +56,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = createClient();
     let mounted = true;
 
-    void supabase.auth.getUser().then(({ data }) => {
+    // 1. Read cached local session immediately (~2ms) so offline / weak-network boots never hang
+    void supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
+      const sessionUser = data.session?.user ?? null;
+      setOwnerId(sessionUser?.id ?? null);
+      setUser(sessionUser);
+      setAuthResolved(true);
+    });
+
+    // 2. Verify with Auth server quietly in the background
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!mounted) return;
+      if (error) {
+        const msg = (error.message ?? "").toLowerCase();
+        if (
+          !msg.includes("auth session missing") &&
+          !msg.includes("session missing")
+        ) {
+          // Keep cached local session on transient network errors so offline mode still works
+          return;
+        }
+      }
       const next = data.user ?? null;
       setOwnerId(next?.id ?? null);
       setUser(next);
