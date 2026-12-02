@@ -90,6 +90,10 @@ export interface Transaction extends SyncMeta {
   borrowed_amount?: number | null;
   /** True once this debt has been repaid to the payer. False/null = pending. */
   borrowed_settled?: boolean | null;
+  /** Expense only: point/coupon discount amount (amount stays the actual cash/bank paid). */
+  discount_amount?: number | null;
+  /** Expense only: point/coupon source, e.g. 全支付, PX Pay, 國泰小樹點, 優惠券. */
+  discount_source?: string | null;
 }
 
 /** One person on a split expense. Amounts are that person's share. */

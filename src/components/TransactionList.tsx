@@ -25,6 +25,7 @@ import {
   isBorrowedPending,
   isBorrowedSettled,
 } from "@/lib/borrowed";
+import { hasDiscount, originalExpenseAmount } from "@/lib/discount";
 import { compareSameDayTransactions } from "@/lib/day-order";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import {
@@ -545,6 +546,10 @@ export function TransactionList({
                 const borrowedSettled = isBorrowedSettled(tx);
                 const borrowedAmt = isBorrowedTx ? borrowedAmount(tx) : 0;
                 const borrowedPayerName = borrowedPayer(tx);
+                const discounted = hasDiscount(tx);
+                const discountSrc = discounted
+                  ? tx.discount_source?.trim() || null
+                  : null;
                 // Pending: full cash. After 銷帳 / 分帳還款: self-pay.
                 const displayAmount = expenseDisplayAmount(tx);
                 const sign =
@@ -602,6 +607,7 @@ export function TransactionList({
                   borrowedSettled
                     ? `已還款給 ${borrowedPayerName}`
                     : null,
+                  discountSrc ? `${discountSrc}折抵` : null,
                   tx.type === "invest" ? null : note || null,
                   splitsSummary(tx.amount, tx.splits ?? null),
                 ].filter(Boolean);
@@ -737,6 +743,11 @@ export function TransactionList({
                             已還 · {borrowedPayerName}
                           </span>
                         ) : null}
+                        {discounted ? (
+                          <span className="shrink-0 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#15803D]">
+                            折 {formatMoney(tx.discount_amount, currency)}
+                          </span>
+                        ) : null}
                       </span>
                       <span
                         className={`flex w-full flex-col items-end text-right ${color}`}
@@ -752,6 +763,10 @@ export function TransactionList({
                         ) : splitSettled > 0 ? (
                           <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
                             原付 {formatMoney(tx.amount, currency)}
+                          </span>
+                        ) : discounted ? (
+                          <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
+                            原 {formatMoney(originalExpenseAmount(tx), currency)}
                           </span>
                         ) : null}
                       </span>

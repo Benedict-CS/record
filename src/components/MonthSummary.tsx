@@ -6,6 +6,7 @@ import { HoldStepButton } from "@/components/HoldStepButton";
 import { PeriodJump } from "@/components/PeriodJump";
 import { SimpleSummary } from "@/components/SimpleSummary";
 import { compareSummaries, monthSummary } from "@/lib/db/crud";
+import { summarizeDiscounts } from "@/lib/discount";
 import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/format";
 import { useMonthTransactions } from "@/lib/hooks/useLedgerData";
 import type { Transaction } from "@/lib/types";
@@ -36,6 +37,7 @@ export function MonthSummary({
     [isCurrentMonth, transactions, today],
   );
   const summary = useMemo(() => monthSummary(counted), [counted]);
+  const discountSummary = useMemo(() => summarizeDiscounts(counted), [counted]);
   const previous = shiftYearMonth(year, month, -1);
   const previousTransactions = useMonthTransactions(
     previous.year,
@@ -143,6 +145,12 @@ export function MonthSummary({
             : `${isCurrentMonth ? "支出比上月同期" : "支出比上月"}${
                 spendDelta > 0 ? "多" : "少"
               } ${formatMoney(Math.abs(spendDelta), currency)}`}
+        </p>
+      ) : null}
+      {discountSummary.total > 0 ? (
+        <p className="mt-1 text-[11px] font-medium tabular-nums text-[#15803D]">
+          點數／優惠折抵省下 {formatMoney(discountSummary.total, currency)}（共{" "}
+          {discountSummary.count} 筆）
         </p>
       ) : null}
     </section>

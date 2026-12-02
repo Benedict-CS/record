@@ -25,6 +25,7 @@ import {
   monthlyTotalsForYear,
   yearlyTotals,
 } from "@/lib/db/crud";
+import { summarizeDiscounts } from "@/lib/discount";
 import {
   calendarDateInYear,
   formatMoney,
@@ -164,6 +165,10 @@ export function ReportsPage() {
   const comparison = useMemo(
     () => compareSummaries(summary, previousSummary),
     [summary, previousSummary],
+  );
+  const discountSummary = useMemo(
+    () => summarizeDiscounts(activeTransactions),
+    [activeTransactions],
   );
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
@@ -648,6 +653,60 @@ export function ReportsPage() {
               </div>
             </section>
           ) : null}
+
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-[var(--muted)]">
+                  {scope === "month"
+                    ? "本月共折抵"
+                    : scope === "year"
+                      ? "本年共折抵"
+                      : "此期共折抵"}
+                </p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-[#15803D]">
+                  {formatMoney(discountSummary.total, currency)}
+                </p>
+              </div>
+              <p className="text-right text-[11px] tabular-nums text-[var(--muted)]">
+                {discountSummary.count > 0
+                  ? `共 ${discountSummary.count} 筆 · 原價 ${formatMoney(discountSummary.originalTotal, currency)}`
+                  : "尚無折抵紀錄"}
+              </p>
+            </div>
+            {discountSummary.bySource.length > 0 ? (
+              <ul className="mt-3 space-y-2 border-t border-[var(--line)] pt-2.5">
+                {discountSummary.bySource.map((item) => (
+                  <li key={item.source} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-[var(--ink)]">
+                        {item.source}
+                        <span className="ml-1.5 text-[11px] font-normal text-[var(--muted)]">
+                          {item.count} 筆
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-[#15803D]">
+                        {formatMoney(item.amount, currency)}
+                        <span className="ml-1 text-[10px] font-normal text-[var(--muted)]">
+                          ({item.percent.toFixed(0)}%)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-[var(--paper)]">
+                      <div
+                        className="h-full rounded-full bg-[#16A34A]"
+                        style={{ width: `${Math.max(item.percent, 3)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-[var(--muted)]">
+                支出記帳時填寫「點數／優惠折抵」，這裡就會統計省下的總金額。
+              </p>
+            )}
+          </section>
 
           {topExpense ? (
             <button

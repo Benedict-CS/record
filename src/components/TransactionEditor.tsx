@@ -5,6 +5,7 @@ import { AmountKeypad } from "@/components/AmountKeypad";
 import { BankHoldingField } from "@/components/BankHoldingField";
 import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
+import { DiscountField } from "@/components/DiscountField";
 import { NoteSuggest } from "@/components/NoteSuggest";
 import { SplitField } from "@/components/SplitField";
 import { TreatTagField } from "@/components/TreatTagField";
@@ -12,6 +13,10 @@ import { BorrowedField } from "@/components/BorrowedField";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { formatCalcNumber } from "@/lib/calculator";
+import {
+  normalizeDiscountAmount,
+  normalizeDiscountSource,
+} from "@/lib/discount";
 import {
   duplicateTransaction,
   markReimbursementReceived,
@@ -33,7 +38,7 @@ import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
 type FormType = "income" | "expense" | "hold";
-type KeypadTarget = "amount" | "reimbursable";
+type KeypadTarget = "amount" | "reimbursable" | "discount";
 
 function toFormType(type: TransactionType): FormType {
   if (type === "income") return "income";
@@ -92,6 +97,12 @@ export function TransactionEditor({
   const [splits, setSplits] = useState<SplitShare[] | null>(
     parseSplits(transaction.splits),
   );
+  const [discountAmount, setDiscountAmount] = useState<number | null>(
+    normalizeDiscountAmount(transaction.discount_amount),
+  );
+  const [discountSource, setDiscountSource] = useState(
+    transaction.discount_source ?? "",
+  );
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
   const [saving, setSaving] = useState(false);
@@ -145,6 +156,8 @@ export function TransactionEditor({
     );
     setBorrowedSettled(Boolean(transaction.borrowed_settled));
     setSplits(parseSplits(transaction.splits));
+    setDiscountAmount(normalizeDiscountAmount(transaction.discount_amount));
+    setDiscountSource(transaction.discount_source ?? "");
     setError(null);
   }
 
@@ -417,6 +430,12 @@ export function TransactionEditor({
           type === "expense" && borrowedEnabled
             ? Boolean(borrowedSettled)
             : null,
+        discount_amount:
+          type === "expense" ? normalizeDiscountAmount(discountAmount) : null,
+        discount_source:
+          type === "expense" && normalizeDiscountAmount(discountAmount) != null
+            ? normalizeDiscountSource(discountSource)
+            : null,
       });
       rememberTxType(type);
       if ((type === "expense" || type === "income") && effectiveCategoryId) {
@@ -526,7 +545,11 @@ export function TransactionEditor({
                   onClick={() => {
                     setType(value);
                     setCategoryId("");
-                    if (value !== "expense") setReimbursable(null);
+                    if (value !== "expense") {
+                      setReimbursable(null);
+                      setDiscountAmount(null);
+                      setDiscountSource("");
+                    }
                   }}
                   className={[
                     "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
@@ -569,6 +592,19 @@ export function TransactionEditor({
                 <span className="text-xs text-[var(--muted)]">計算機</span>
               </button>
             </div>
+
+            {type === "expense" ? (
+              <DiscountField
+                key={`discount-${transaction.id}`}
+                paidAmount={amount}
+                discountAmount={discountAmount}
+                onDiscountAmountChange={setDiscountAmount}
+                discountSource={discountSource}
+                onDiscountSourceChange={setDiscountSource}
+                onOpenKeypad={() => setKeypadTarget("discount")}
+                currency={book?.currency}
+              />
+            ) : null}
 
             {type === "expense" ? (
               <div className="block">
@@ -815,14 +851,20 @@ export function TransactionEditor({
             ? reimbursable !== null
               ? formatCalcNumber(reimbursable)
               : ""
-            : amount !== null
-              ? formatCalcNumber(amount)
-              : ""
+            : keypadTarget === "discount"
+              ? discountAmount !== null
+                ? formatCalcNumber(discountAmount)
+                : ""
+              : amount !== null
+                ? formatCalcNumber(amount)
+                : ""
         }
         onClose={() => setKeypadTarget(null)}
         onConfirm={(value) => {
           if (keypadTarget === "reimbursable") {
             setReimbursable(value > 0 ? value : null);
+          } else if (keypadTarget === "discount") {
+            setDiscountAmount(value > 0 ? value : null);
           } else {
             setAmount(value);
           }

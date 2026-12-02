@@ -6,6 +6,7 @@ import { AmountKeypad } from "@/components/AmountKeypad";
 import { BankHoldingField } from "@/components/BankHoldingField";
 import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
+import { DiscountField } from "@/components/DiscountField";
 import { NoteSuggest } from "@/components/NoteSuggest";
 import { ReceiptField } from "@/components/ReceiptField";
 import { SplitField } from "@/components/SplitField";
@@ -13,6 +14,10 @@ import { useToast } from "@/components/ToastProvider";
 import { TreatTagField } from "@/components/TreatTagField";
 import { BorrowedField } from "@/components/BorrowedField";
 import { createTransaction, listRecentNotes, updateTransaction } from "@/lib/db/crud";
+import {
+  normalizeDiscountAmount,
+  normalizeDiscountSource,
+} from "@/lib/discount";
 import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
 import { compressReceiptFile } from "@/lib/receipt";
 import { parseSplits, splitsOverAmount } from "@/lib/split";
@@ -41,7 +46,7 @@ import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
 type FormType = "income" | "expense" | "hold";
-type KeypadTarget = "amount" | "reimbursable";
+type KeypadTarget = "amount" | "reimbursable" | "discount";
 
 function toFormType(type: TransactionType | undefined): FormType {
   if (type === "income") return "income";
@@ -123,6 +128,12 @@ export function TransactionForm({
   const [splits, setSplits] = useState<SplitShare[] | null>(
     parseSplits(initial?.splits),
   );
+  const [discountAmount, setDiscountAmount] = useState<number | null>(
+    normalizeDiscountAmount(initial?.discount_amount),
+  );
+  const [discountSource, setDiscountSource] = useState(
+    initial?.discount_source ?? "",
+  );
   const [formResetKey, setFormResetKey] = useState(0);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -163,10 +174,14 @@ export function TransactionForm({
       );
       setBorrowedSettled(Boolean(initial.borrowed_settled));
       setSplits(parseSplits(initial.splits));
+      setDiscountAmount(normalizeDiscountAmount(initial.discount_amount));
+      setDiscountSource(initial.discount_source ?? "");
       setReceiptFile(null);
       setClearReceipt(false);
     } else {
       setSplits(null);
+      setDiscountAmount(null);
+      setDiscountSource("");
       setBorrowedEnabled(false);
       setBorrowedFrom("");
       setBorrowedAmount(null);
@@ -394,6 +409,12 @@ export function TransactionForm({
             : null,
         receipt_path,
         splits: type === "expense" ? splits : null,
+        discount_amount:
+          type === "expense" ? normalizeDiscountAmount(discountAmount) : null,
+        discount_source:
+          type === "expense" && normalizeDiscountAmount(discountAmount) != null
+            ? normalizeDiscountSource(discountSource)
+            : null,
       };
 
       if (isEdit && initial) {
@@ -409,6 +430,8 @@ export function TransactionForm({
         setBorrowedAmount(null);
         setBorrowedSettled(false);
         setSplits(null);
+        setDiscountAmount(null);
+        setDiscountSource("");
         setFormResetKey((k) => k + 1);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -476,7 +499,11 @@ export function TransactionForm({
               onClick={() => {
                 setTypeChoice(value);
                 setCategoryId("");
-                if (value !== "expense") setReimbursable(null);
+                if (value !== "expense") {
+                  setReimbursable(null);
+                  setDiscountAmount(null);
+                  setDiscountSource("");
+                }
               }}
               className={[
                 "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95",
@@ -543,6 +570,19 @@ export function TransactionForm({
             <span className="text-xs text-[var(--muted)]">計算機</span>
           </button>
         </div>
+
+        {type === "expense" ? (
+          <DiscountField
+            key={`discount-${initial?.id ?? "new"}-${formResetKey}`}
+            paidAmount={amount}
+            discountAmount={discountAmount}
+            onDiscountAmountChange={setDiscountAmount}
+            discountSource={discountSource}
+            onDiscountSourceChange={setDiscountSource}
+            onOpenKeypad={() => setKeypadTarget("discount")}
+            currency={book?.currency}
+          />
+        ) : null}
 
         {type === "expense" ? (
           <div className="block">
@@ -755,14 +795,20 @@ export function TransactionForm({
             ? reimbursable !== null
               ? formatCalcNumber(reimbursable)
               : ""
-            : amount !== null
-              ? formatCalcNumber(amount)
-              : ""
+            : keypadTarget === "discount"
+              ? discountAmount !== null
+                ? formatCalcNumber(discountAmount)
+                : ""
+              : amount !== null
+                ? formatCalcNumber(amount)
+                : ""
         }
         onClose={() => setKeypadTarget(null)}
         onConfirm={(value) => {
           if (keypadTarget === "reimbursable") {
             setReimbursable(value > 0 ? value : null);
+          } else if (keypadTarget === "discount") {
+            setDiscountAmount(value > 0 ? value : null);
           } else {
             setAmount(value);
           }

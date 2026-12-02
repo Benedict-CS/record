@@ -16,6 +16,11 @@ import { seedBookContents } from "@/lib/db/seed";
 import { formatMoney, isIsoDate } from "@/lib/format";
 import { parseSplits } from "@/lib/split";
 import {
+  hasDiscount,
+  normalizeDiscountAmount,
+  normalizeDiscountSource,
+} from "@/lib/discount";
+import {
   NO_HOLDING_LINK,
   holdingBalanceDeltas,
   holdingLinkNeedsLiveTarget,
@@ -463,6 +468,10 @@ export async function searchTransactions(
       const splitNames = row.splits?.length
         ? row.splits.map((s) => s.name.toLowerCase()).join(" ")
         : "";
+      const discountSource = row.discount_source
+        ? row.discount_source.toLowerCase()
+        : "";
+      const discountKeywords = hasDiscount(row) ? "折抵 點數 優惠券 折扣" : "";
       return (
         note.includes(q) ||
         cat.includes(q) ||
@@ -470,6 +479,8 @@ export async function searchTransactions(
         borrowed.includes(q) ||
         borrowedKeywords.includes(q) ||
         splitNames.includes(q) ||
+        discountSource.includes(q) ||
+        discountKeywords.includes(q) ||
         String(row.amount).includes(q) ||
         row.date.includes(q)
       );
@@ -618,6 +629,8 @@ export async function createTransaction(
     borrowed_from?: string | null;
     borrowed_amount?: number | null;
     borrowed_settled?: boolean | null;
+    discount_amount?: number | null;
+    discount_source?: string | null;
     id?: string;
   },
 ): Promise<Transaction> {
@@ -636,6 +649,11 @@ export async function createTransaction(
     input.reimbursable_amount > 0
       ? roundMoney(input.reimbursable_amount)
       : null;
+  const discountAmount = isExpense
+    ? normalizeDiscountAmount(input.discount_amount)
+    : null;
+  const discountSource =
+    discountAmount != null ? normalizeDiscountSource(input.discount_source) : null;
   const tx: Transaction = {
     ...baseMeta(),
     ...(input.id ? { id: input.id } : {}),
@@ -674,6 +692,8 @@ export async function createTransaction(
       input.type === "expense" && input.borrowed_from?.trim()
         ? Boolean(input.borrowed_settled)
         : null,
+    discount_amount: discountAmount,
+    discount_source: discountSource,
   };
   await db.transaction(
     "rw",
@@ -743,6 +763,8 @@ export async function updateTransaction(
       | "borrowed_from"
       | "borrowed_amount"
       | "borrowed_settled"
+      | "discount_amount"
+      | "discount_source"
     >
   >,
 ): Promise<void> {
@@ -806,6 +828,23 @@ export async function updateTransaction(
         }
       }
 
+      let discount_amount: number | null = null;
+      let discount_source: string | null = null;
+      if (isExpense) {
+        const rawDiscountAmt =
+          patch.discount_amount !== undefined
+            ? patch.discount_amount
+            : existing.discount_amount;
+        discount_amount = normalizeDiscountAmount(rawDiscountAmt);
+        if (discount_amount != null) {
+          const rawDiscountSrc =
+            patch.discount_source !== undefined
+              ? patch.discount_source
+              : existing.discount_source;
+          discount_source = normalizeDiscountSource(rawDiscountSrc);
+        }
+      }
+
       const holding_id = await commitHoldingSpend({
         bookId: existing.book_id,
         previous: existing,
@@ -848,6 +887,8 @@ export async function updateTransaction(
         borrowed_from,
         borrowed_amount,
         borrowed_settled,
+        discount_amount,
+        discount_source,
         updated_at: nowIso(),
         client_id: getClientId(),
         sync_status: "pending",
@@ -1061,6 +1102,12 @@ export async function duplicateTransaction(
     borrowed_settled:
       existing.type === "expense" && existing.borrowed_from?.trim()
         ? false
+        : null,
+    discount_amount:
+      existing.type === "expense" ? (existing.discount_amount ?? null) : null,
+    discount_source:
+      existing.type === "expense" && existing.discount_amount
+        ? (existing.discount_source ?? null)
         : null,
   });
 }
@@ -1981,6 +2028,8 @@ export function transactionsToCsv(
     "borrowed_from",
     "borrowed_amount",
     "borrowed_settled",
+    "discount_amount",
+    "discount_source",
   ];
   const lines = transactions.map((tx) =>
     [
@@ -2000,6 +2049,8 @@ export function transactionsToCsv(
       csvCell(tx.borrowed_from),
       csvCell(tx.borrowed_amount),
       csvCell(tx.borrowed_settled != null ? String(tx.borrowed_settled) : ""),
+      csvCell(tx.discount_amount),
+      csvCell(tx.discount_source),
     ].join(","),
   );
   return [header.map(csvCell).join(","), ...lines].join("\n");
