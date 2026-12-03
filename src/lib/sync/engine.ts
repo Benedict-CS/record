@@ -279,12 +279,23 @@ async function retireTransfersLocally(userId: string) {
   }
 
   const stamp = new Date().toISOString();
+  const creditAccountIds = new Set(
+    (await db.accounts.filter((row) => row.type === "credit").toArray()).map(
+      (row) => row.id,
+    ),
+  );
   const transfers = await db.transactions
     .filter(
       (row) => !row.deleted_at && row.type === "transfer" && row.user_id === userId,
     )
     .toArray();
   for (const row of transfers) {
+    if (
+      Boolean(row.holding_id) ||
+      (row.transfer_account_id && creditAccountIds.has(row.transfer_account_id))
+    ) {
+      continue;
+    }
     await db.transactions.update(row.id, {
       deleted_at: stamp,
       updated_at: stamp,

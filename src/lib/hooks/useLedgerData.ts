@@ -29,6 +29,10 @@ import {
   type SearchTransactionsOptions,
 } from "@/lib/db/crud";
 import { listRecurringRules } from "@/lib/db/recurring-post";
+import {
+  creditCardDebtSummaryFromBalances,
+  type CreditCardDebtSummary,
+} from "@/lib/credit-card";
 import { ledgerEndYear } from "@/lib/period-jump";
 import type {
   Account,
@@ -289,6 +293,23 @@ export function useAccountBalances() {
     [bookId],
     bookId,
   );
+}
+
+export function useCreditCardSummary(): CreditCardDebtSummary {
+  const accounts = useAccounts();
+  const balances = useAccountBalances();
+  return useMemo(() => {
+    const balanceMap = new Map(
+      balances.map((item) => [item.account.id, item.balance]),
+    );
+    const creditBalances = accounts
+      .filter((account) => !account.deleted_at && account.type === "credit")
+      .map((account) => ({
+        account,
+        balance: balanceMap.get(account.id) ?? account.opening_balance ?? 0,
+      }));
+    return creditCardDebtSummaryFromBalances(creditBalances);
+  }, [accounts, balances]);
 }
 
 function useLiveValue<T>(factory: () => Promise<T>, fallback: T, deps: unknown[]) {

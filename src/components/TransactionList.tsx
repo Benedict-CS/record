@@ -25,6 +25,7 @@ import {
   isBorrowedPending,
   isBorrowedSettled,
 } from "@/lib/borrowed";
+import { isCreditCardPayment } from "@/lib/credit-card";
 import { hasDiscount, originalExpenseAmount } from "@/lib/discount";
 import { compareSameDayTransactions } from "@/lib/day-order";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
@@ -517,6 +518,8 @@ export function TransactionList({
                 const menuOpensUp =
                   groupIndex === groups.length - 1 &&
                   itemIndex === group.items.length - 1;
+                const isTransfer = tx.type === "transfer";
+                const isCreditPayment = isCreditCardPayment(tx, accounts);
                 const isHold = tx.type === "hold";
                 const holdReleased =
                   isHold && tx.hold_status === "released";
@@ -566,20 +569,27 @@ export function TransactionList({
                       ? "text-rose-700 dark:text-rose-400"
                       : isHold
                         ? "text-blue-600 dark:text-blue-400 font-semibold"
-                        : "text-[var(--ink)]";
+                        : isCreditPayment
+                          ? "text-sky-700"
+                          : "text-[var(--ink)]";
                 const category = tx.category_id
                   ? categoryMap[tx.category_id]
                   : undefined;
-                const title =
-                  tx.type === "transfer"
-                    ? `${accountMap[tx.account_id] ?? "帳戶"} → ${
-                        accountMap[tx.transfer_account_id ?? ""] ?? "帳戶"
-                      }`
-                    : isHold
-                      ? tx.note.trim() || "暫時扣住"
-                      : tx.type === "invest"
-                        ? tx.note.trim() || "定期定額"
-                        : category?.name ?? TYPE_LABEL[tx.type];
+                const transferSourceName =
+                  (tx.holding_id ? holdingName[tx.holding_id] : null) ||
+                  accountMap[tx.account_id] ||
+                  "銀行存款";
+                const transferTargetName =
+                  accountMap[tx.transfer_account_id ?? ""] ?? "帳戶";
+                const title = isTransfer
+                  ? isCreditPayment
+                    ? tx.note.trim() || "繳信用卡費"
+                    : `${transferSourceName} → ${transferTargetName}`
+                  : isHold
+                    ? tx.note.trim() || "暫時扣住"
+                    : tx.type === "invest"
+                      ? tx.note.trim() || "定期定額"
+                      : category?.name ?? TYPE_LABEL[tx.type];
 
                 const note = isHold ? "" : tx.note.trim();
                 const accountName = accountMap[tx.account_id] ?? "帳戶";
@@ -590,27 +600,33 @@ export function TransactionList({
                         .filter(Boolean)
                         .join(" → ")
                     : "";
-                const subtitleParts = [
-                  !groupByDay && !framed ? tx.date : null,
-                  tx.type === "invest" ? "定期定額" : null,
-                  tx.type === "invest" ? investMove || null : accountName,
-                  holdReleased ? "已退回" : isHold ? "暫時扣住" : null,
-                  reimbPending && reimbAmount != null
-                    ? `待報銷 ${formatMoney(reimbAmount, currency)}`
-                    : null,
-                  reimbReceived && reimbAmount != null
-                    ? `已報銷 ${formatMoney(reimbAmount, currency)}`
-                    : null,
-                  borrowedPending
-                    ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
-                    : null,
-                  borrowedSettled
-                    ? `已還款給 ${borrowedPayerName}`
-                    : null,
-                  discountSrc ? `${discountSrc}折抵` : null,
-                  tx.type === "invest" ? null : note || null,
-                  splitsSummary(tx.amount, tx.splits ?? null),
-                ].filter(Boolean);
+                const subtitleParts = isTransfer
+                  ? [
+                      !groupByDay && !framed ? tx.date : null,
+                      `從 ${transferSourceName} → ${transferTargetName}（不計入支出）`,
+                      !isCreditPayment && note ? note : null,
+                    ].filter(Boolean)
+                  : [
+                      !groupByDay && !framed ? tx.date : null,
+                      tx.type === "invest" ? "定期定額" : null,
+                      tx.type === "invest" ? investMove || null : accountName,
+                      holdReleased ? "已退回" : isHold ? "暫時扣住" : null,
+                      reimbPending && reimbAmount != null
+                        ? `待報銷 ${formatMoney(reimbAmount, currency)}`
+                        : null,
+                      reimbReceived && reimbAmount != null
+                        ? `已報銷 ${formatMoney(reimbAmount, currency)}`
+                        : null,
+                      borrowedPending
+                        ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
+                        : null,
+                      borrowedSettled
+                        ? `已還款給 ${borrowedPayerName}`
+                        : null,
+                      discountSrc ? `${discountSrc}折抵` : null,
+                      tx.type === "invest" ? null : note || null,
+                      splitsSummary(tx.amount, tx.splits ?? null),
+                    ].filter(Boolean);
 
                 const isSelected = selectedIds?.has(tx.id) ?? false;
                 const row = (
@@ -645,11 +661,14 @@ export function TransactionList({
                         </svg>
                       </span>
                     ) : null}
-                    {tx.type === "transfer" ? (
+                    {isTransfer ? (
                       <span
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-600 text-white shadow-2xs"
+                        className={[
+                          "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full text-white shadow-2xs",
+                          isCreditPayment ? "bg-sky-500" : "bg-teal-600",
+                        ].join(" ")}
                         aria-hidden
-                        title="轉帳"
+                        title={isCreditPayment ? "信用卡繳款" : "轉帳"}
                       >
                         <svg
                           className="h-3.5 w-3.5 stroke-current stroke-2"

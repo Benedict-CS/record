@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
@@ -13,14 +13,16 @@ import {
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
+import { roundMoney } from "@/lib/calculator";
 import {
   createHolding,
+  payCreditCardBill,
   recordHoldingInterest,
   restoreHolding,
   softDeleteHolding,
   updateHolding,
 } from "@/lib/db/crud";
-import { formatMoney, formatRate, todayLocal } from "@/lib/format";
+import { formatMoney, formatRate, isIsoDate, todayLocal } from "@/lib/format";
 import {
   getMaturingHoldings,
   getMaturityBadge,
@@ -31,14 +33,22 @@ import {
   compoundingLabel,
   holdingKindLabel,
 } from "@/lib/holding-kinds";
+import { isSpendableBankHolding } from "@/lib/holding-spend";
 import {
   holdingInterest,
   holdingsInterestSummary,
   monthlyProjection,
 } from "@/lib/interest";
-import { useHoldings, useSeedReady } from "@/lib/hooks/useLedgerData";
+import {
+  useAccounts,
+  useCreditCardSummary,
+  useHoldings,
+  useSeedReady,
+} from "@/lib/hooks/useLedgerData";
 import { runSync } from "@/lib/sync/engine";
+import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
+  Account,
   CategoryBreakdownItem,
   Holding,
   HoldingKind,
@@ -132,10 +142,281 @@ function HoldingProjectionSheet({
   );
 }
 
+function PayCreditCardSheet({
+  open,
+  onClose,
+  bookId,
+  currency,
+  creditCards,
+  holdings,
+  accounts,
+  onPaid,
+}: {
+  open: boolean;
+  onClose: () => void;
+  bookId: string | null;
+  currency: string;
+  creditCards: CreditCardAccountDebt[];
+  holdings: Holding[];
+  accounts: Account[];
+  onPaid: (message: string) => void;
+}) {
+  const defaultCard = useMemo(() => {
+    if (creditCards.length === 0) return null;
+    return [...creditCards].sort((a, b) => b.unpaidDebt - a.unpaidDebt)[0];
+  }, [creditCards]);
+
+  const spendableHoldings = useMemo(
+    () =>
+      holdings
+        .filter((holding) => isSpendableBankHolding(holding.kind))
+        .sort(
+          (a, b) =>
+            a.sort_order - b.sort_order ||
+            a.name.localeCompare(b.name, "zh-Hant"),
+        ),
+    [holdings],
+  );
+
+  const bankAccount = useMemo(
+    () => accounts.find((account) => account.type === "bank") ?? null,
+    [accounts],
+  );
+
+  const [creditAccountId, setCreditAccountId] = useState(
+    defaultCard?.account.id ?? "",
+  );
+  const [amountText, setAmountText] = useState(
+    defaultCard && defaultCard.unpaidDebt > 0
+      ? String(defaultCard.unpaidDebt)
+      : "",
+  );
+  const [holdingId, setHoldingId] = useState(spendableHoldings[0]?.id ?? "");
+  const [date, setDate] = useState(todayLocal);
+  const [note, setNote] = useState("繳信用卡費");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedCard =
+    creditCards.find((item) => item.account.id === creditAccountId) ??
+    defaultCard;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    if (!bookId) {
+      setError("尚未選擇帳本，請稍後再試");
+      return;
+    }
+    if (!selectedCard) {
+      setError("請選擇信用卡帳戶");
+      return;
+    }
+    if (!bankAccount) {
+      setError("找不到銀行類型帳戶，請先在帳戶頁建立銀行帳戶");
+      return;
+    }
+    if (!holdingId) {
+      setError("請選擇要扣款的銀行存款");
+      return;
+    }
+    const parsedAmount = roundMoney(Number(amountText));
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError("請輸入大於 0 的繳款金額");
+      return;
+    }
+    if (!isIsoDate(date)) {
+      setError("請選擇繳款日期");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await payCreditCardBill(bookId, {
+        creditAccountId: selectedCard.account.id,
+        bankAccountId: bankAccount.id,
+        holdingId,
+        amount: parsedAmount,
+        date,
+        note,
+      });
+      void runSync();
+      onPaid(
+        `已繳「${selectedCard.account.name}」${formatMoney(parsedAmount, currency)}`,
+      );
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err, "繳信用卡費失敗"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="繳信用卡費"
+      description="從銀行存款扣款並折抵信用卡待繳，不會重複計入支出"
+    >
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
+        <label className="block">
+          <span className="mb-1 block text-xs text-[var(--muted)]">
+            信用卡帳戶
+          </span>
+          <select
+            value={selectedCard?.account.id ?? ""}
+            onChange={(event) => {
+              const nextId = event.target.value;
+              setCreditAccountId(nextId);
+              const nextCard = creditCards.find(
+                (item) => item.account.id === nextId,
+              );
+              if (nextCard) {
+                setAmountText(
+                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "",
+                );
+              }
+              setError(null);
+            }}
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+          >
+            {creditCards.map((item) => (
+              <option key={item.account.id} value={item.account.id}>
+                {item.account.name}（待繳 {formatMoney(item.unpaidDebt, currency)}）
+              </option>
+            ))}
+          </select>
+          {selectedCard ? (
+            <p className="mt-1 text-[11px] tabular-nums text-[var(--muted)]">
+              目前待繳金額：{formatMoney(selectedCard.unpaidDebt, currency)}
+            </p>
+          ) : null}
+        </label>
+
+        <div>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-xs text-[var(--muted)]">繳款金額</span>
+            <button
+              type="button"
+              disabled={!selectedCard || selectedCard.unpaidDebt <= 0}
+              onClick={() => {
+                if (selectedCard && selectedCard.unpaidDebt > 0) {
+                  setAmountText(String(selectedCard.unpaidDebt));
+                  setError(null);
+                }
+              }}
+              className="rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+            >
+              帶入全部待繳
+            </button>
+          </div>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            value={amountText}
+            onChange={(event) => {
+              setAmountText(event.target.value);
+              setError(null);
+            }}
+            placeholder="輸入繳款金額"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+
+        <label className="block">
+          <span className="mb-1 block text-xs text-[var(--muted)]">
+            從哪張銀行存款扣
+          </span>
+          {spendableHoldings.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-3 text-xs leading-relaxed text-[var(--muted)]">
+              目前沒有可扣款的活存或定存，請先新增一筆銀行存款。
+            </p>
+          ) : (
+            <select
+              value={holdingId}
+              onChange={(event) => {
+                setHoldingId(event.target.value);
+                setError(null);
+              }}
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            >
+              {spendableHoldings.map((holding) => {
+                const institution = holding.institution.trim();
+                const label = institution
+                  ? `${holding.name} · ${institution}`
+                  : holding.name;
+                return (
+                  <option key={holding.id} value={holding.id}>
+                    {label}（{formatMoney(holding.amount, currency)}）
+                  </option>
+                );
+              })}
+            </select>
+          )}
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">
+              繳款日期
+            </span>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                setDate(event.target.value);
+                setError(null);
+              }}
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">
+              備註
+            </span>
+            <input
+              type="text"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="繳信用卡費"
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+        </div>
+
+        {!bankAccount ? (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            找不到銀行類型帳戶，請先在帳戶頁建立一個銀行帳戶後再繳款。
+          </p>
+        ) : null}
+
+        {error ? (
+          <p className="text-sm text-rose-600">{error}</p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={
+            submitting || !bankAccount || spendableHoldings.length === 0
+          }
+          className="min-h-12 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2.5 text-sm font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+        >
+          {submitting ? "處理中…" : "確認繳款"}
+        </button>
+      </form>
+    </BottomSheet>
+  );
+}
+
 export function HoldingsPage() {
   const { book, bookId } = useBook();
   const ready = useSeedReady();
   const holdings = useHoldings();
+  const accounts = useAccounts();
+  const creditSummary = useCreditCardSummary();
   const confirm = useConfirm();
   const { show } = useToast();
   const currency = book?.currency ?? "TWD";
@@ -143,6 +424,7 @@ export function HoldingsPage() {
   const [kindFilter, setKindFilter] = useState<HoldingKind | "all">("all");
   const [allocMode, setAllocMode] = useState<"kind" | "item">("kind");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [paySheetOpen, setPaySheetOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
   const [preview, setPreview] = useState<Holding | null>(null);
 
@@ -150,6 +432,8 @@ export function HoldingsPage() {
     () => holdingsInterestSummary(holdings),
     [holdings],
   );
+  const totalHoldings = roundMoney(summary.amount);
+  const netAvailable = roundMoney(totalHoldings - creditSummary.totalUnpaidDebt);
 
   const today = todayLocal();
   const maturingHoldings = useMemo(
@@ -326,12 +610,64 @@ export function HoldingsPage() {
 
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <p className="text-xs text-[var(--muted)]">
-              {book?.name ?? "帳本"}存款總額
+              {creditSummary.accounts.length > 0
+                ? `${book?.name ?? "帳本"}帳面總存款`
+                : `${book?.name ?? "帳本"}存款總額`}
             </p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
-              {formatMoney(summary.amount, currency)}
+              {formatMoney(totalHoldings, currency)}
             </p>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+            {creditSummary.accounts.length > 0 ? (
+              <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">
+                    信用卡待繳（未扣款）
+                  </span>
+                  <span
+                    className={[
+                      "font-semibold tabular-nums",
+                      creditSummary.totalUnpaidDebt > 0
+                        ? "text-rose-700"
+                        : "text-emerald-700",
+                    ].join(" ")}
+                  >
+                    {creditSummary.totalUnpaidDebt > 0
+                      ? `-${formatMoney(creditSummary.totalUnpaidDebt, currency)}`
+                      : formatMoney(0, currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">
+                    扣除卡費後真實可用
+                  </span>
+                  <span
+                    className={[
+                      "text-sm font-semibold tabular-nums",
+                      netAvailable < 0 ? "text-rose-700" : "text-[var(--ink)]",
+                    ].join(" ")}
+                  >
+                    {formatMoney(netAvailable, currency)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPaySheetOpen(true)}
+                  className="mt-1 flex min-h-11 w-full items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+                >
+                  繳信用卡費
+                </button>
+              </div>
+            ) : null}
+            <div
+              className={[
+                "mt-3 grid grid-cols-2 gap-2 text-center",
+                creditSummary.accounts.length > 0
+                  ? "border-t border-[var(--line)] pt-3"
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
               <div>
                 <p className="text-[10px] text-[var(--muted)]">約月息</p>
                 <p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">
@@ -561,6 +897,17 @@ export function HoldingsPage() {
         currency={currency}
         open={Boolean(preview)}
         onClose={() => setPreview(null)}
+      />
+      <PayCreditCardSheet
+        key={paySheetOpen ? "pay-open" : "pay-closed"}
+        open={paySheetOpen}
+        onClose={() => setPaySheetOpen(false)}
+        bookId={bookId}
+        currency={currency}
+        creditCards={creditSummary.accounts}
+        holdings={holdings}
+        accounts={accounts}
+        onPaid={(message) => show(message, { variant: "success" })}
       />
     </AppShell>
   );

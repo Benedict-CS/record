@@ -1,6 +1,6 @@
 /**
  * Bank-account rows move a 存款 holding.
- * An expense deducts the full amount. Income adds the full amount.
+ * An expense or bank transfer deducts the full amount. Income adds the full amount.
  * Cash (and every non-bank account) never changes holdings.
  */
 
@@ -8,7 +8,7 @@ export type HoldingSpendLink = {
   holdingId: string | null;
   /** Positive cash moved. Zero stays linked without a balance change. */
   amount: number;
-  /** -1 deducts the holding (expense). +1 credits it (income). */
+  /** -1 deducts the holding (expense / transfer). +1 credits it (income). */
   sign: -1 | 1;
 };
 
@@ -48,7 +48,9 @@ export function storedHoldingSpend(input: {
   const linked =
     !input.deleted &&
     Boolean(holdingId) &&
-    (input.type === "expense" || input.type === "income");
+    (input.type === "expense" ||
+      input.type === "income" ||
+      input.type === "transfer");
   if (!linked || !holdingId) return NO_HOLDING_LINK;
   return {
     holdingId,
@@ -57,7 +59,7 @@ export function storedHoldingSpend(input: {
   };
 }
 
-/** Movement a save should apply. Only live bank expenses and income keep the link. */
+/** Movement a save should apply. Only live bank expenses, income, and transfers keep the link. */
 export function nextHoldingSpend(input: {
   type: string;
   amount: number;
@@ -66,7 +68,13 @@ export function nextHoldingSpend(input: {
   deleted: boolean;
 }): HoldingSpendLink {
   if (input.accountType !== "bank") return NO_HOLDING_LINK;
-  if (input.type !== "expense" && input.type !== "income") return NO_HOLDING_LINK;
+  if (
+    input.type !== "expense" &&
+    input.type !== "income" &&
+    input.type !== "transfer"
+  ) {
+    return NO_HOLDING_LINK;
+  }
   return storedHoldingSpend(input);
 }
 

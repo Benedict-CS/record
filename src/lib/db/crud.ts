@@ -785,6 +785,61 @@ export async function createTransaction(
   return tx;
 }
 
+export async function payCreditCardBill(
+  bookId: string,
+  input: {
+    creditAccountId: string;
+    bankAccountId: string;
+    holdingId: string;
+    amount: number;
+    date: string;
+    note?: string;
+  },
+): Promise<Transaction> {
+  const amount = roundMoney(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("繳款金額需大於 0");
+  }
+  if (!isIsoDate(input.date)) {
+    throw new Error("請選擇日期");
+  }
+  if (!input.holdingId) {
+    throw new Error("請選擇要扣款的銀行存款");
+  }
+
+  const [creditAccount, bankAccount] = await Promise.all([
+    db.accounts.get(input.creditAccountId),
+    db.accounts.get(input.bankAccountId),
+  ]);
+  if (
+    !creditAccount ||
+    creditAccount.deleted_at ||
+    creditAccount.book_id !== bookId ||
+    creditAccount.type !== "credit"
+  ) {
+    throw new Error("找不到要繳款的信用卡帳戶");
+  }
+  if (
+    !bankAccount ||
+    bankAccount.deleted_at ||
+    bankAccount.book_id !== bookId ||
+    bankAccount.type !== "bank"
+  ) {
+    throw new Error("找不到要扣款的銀行帳戶");
+  }
+
+  return createTransaction(bookId, {
+    type: "transfer",
+    amount,
+    date: input.date,
+    note: input.note?.trim() || "繳信用卡費",
+    account_id: input.bankAccountId,
+    transfer_account_id: input.creditAccountId,
+    holding_id: input.holdingId,
+    category_id: null,
+  });
+}
+
 export async function updateTransaction(
   id: string,
   patch: Partial<

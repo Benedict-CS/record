@@ -211,4 +211,49 @@ const missing = nextHoldingBalances(
 );
 assert(missing.missingId === "unknown", "missing holding is reported separately");
 
+const transferOut = nextHoldingSpend({
+  type: "transfer",
+  amount: 2500,
+  holdingId: "taishin",
+  accountType: "bank",
+  deleted: false,
+});
+assert(
+  transferOut.holdingId === "taishin" &&
+    transferOut.amount === 2500 &&
+    transferOut.sign === -1,
+  "bank transfer payment deducts bank holding",
+);
+
+const cashTransfer = nextHoldingSpend({
+  type: "transfer",
+  amount: 2500,
+  holdingId: "taishin",
+  accountType: "cash",
+  deleted: false,
+});
+assert(
+  cashTransfer.holdingId === null && cashTransfer.amount === 0,
+  "non-bank transfer does not touch holding",
+);
+
+const deletedTransfer = storedHoldingSpend({
+  type: "transfer",
+  amount: 2500,
+  holdingId: "taishin",
+  deleted: true,
+});
+assert(
+  deletedTransfer.holdingId === null && deletedTransfer.amount === 0,
+  "soft-deleted transfer stops deducting",
+);
+
+const transferRefund = holdingBalanceDeltas(transferOut, deletedTransfer);
+assert(
+  transferRefund.length === 1 &&
+    transferRefund[0].holdingId === "taishin" &&
+    transferRefund[0].deltaCents === 250000,
+  "soft-deleting a bank transfer payment refunds the bank holding",
+);
+
 console.log("holding spend tests ok");

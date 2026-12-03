@@ -127,6 +127,7 @@ export function TransactionEditor({
   const [error, setError] = useState<string | null>(null);
 
   const [seededFrom, setSeededFrom] = useState(transaction);
+  const isTransfer = transaction.type === "transfer";
   const canRelease =
     transaction.type === "hold" &&
     (transaction.hold_status ?? "held") === "held";
@@ -194,10 +195,19 @@ export function TransactionEditor({
   const effectiveAccountId = accountId || accounts[0]?.id || "";
   const selectedAccount =
     accounts.find((account) => account.id === effectiveAccountId) ?? null;
+  const transferTargetAccount =
+    isTransfer && transaction.transfer_account_id
+      ? (accounts.find(
+          (account) => account.id === transaction.transfer_account_id,
+        ) ?? null)
+      : null;
   const bankMove =
-    (type === "expense" || type === "income") && selectedAccount?.type === "bank";
+    (isTransfer || type === "expense" || type === "income") &&
+    selectedAccount?.type === "bank";
   const cashMove =
-    (type === "expense" || type === "income") && selectedAccount?.type === "cash";
+    !isTransfer &&
+    (type === "expense" || type === "income") &&
+    selectedAccount?.type === "cash";
   const availableCategoryIds = filteredCategories.map((row) => row.id);
   const isPreservedDeletedCategory =
     type !== "hold" &&
@@ -270,7 +280,7 @@ export function TransactionEditor({
   }, [transaction.id, transaction.receipt_path, clearReceipt, receiptFile]);
 
   useEffect(() => {
-    if (!book?.id) return;
+    if (!book?.id || isTransfer) return;
     let cancelled = false;
     void listRecentNotes(book.id, {
       type,
@@ -281,7 +291,7 @@ export function TransactionEditor({
     return () => {
       cancelled = true;
     };
-  }, [book?.id, type, effectiveCategoryId]);
+  }, [book?.id, isTransfer, type, effectiveCategoryId]);
 
   const estimatedSelfPay =
     type === "expense" &&
@@ -431,12 +441,26 @@ export function TransactionEditor({
       setError("請輸入金額（請客可填 0）");
       return;
     }
-    if (type === "hold" && amount <= 0) {
+    if (isTransfer && amount <= 0) {
+      setError("繳款／轉帳金額需大於 0");
+      return;
+    }
+    if (!isTransfer && type === "hold" && amount <= 0) {
       setError("扣住金額需大於 0");
       return;
     }
     if (!effectiveAccountId) {
       setError("請先建立帳戶");
+      return;
+    }
+    if (
+      isTransfer &&
+      bankMove &&
+      (Boolean(transaction.holding_id) ||
+        transferTargetAccount?.type === "credit") &&
+      !holdingId
+    ) {
+      setError("請選擇要扣款的銀行存款");
       return;
     }
     if (isLinkedHoldRefund) {
@@ -449,15 +473,21 @@ export function TransactionEditor({
         return;
       }
     }
-    if (type === "hold" && !note.trim()) {
+    if (!isTransfer && type === "hold" && !note.trim()) {
       setError("請寫明扣住項目，例如：宿舍押金");
       return;
     }
-    if (type !== "hold" && !isLinkedHoldRefund && !effectiveCategoryId) {
+    if (
+      !isTransfer &&
+      type !== "hold" &&
+      !isLinkedHoldRefund &&
+      !effectiveCategoryId
+    ) {
       setError("請選擇分類");
       return;
     }
     if (
+      !isTransfer &&
       type === "expense" &&
       reimbursable != null &&
       reimbursable > 0 &&
@@ -467,6 +497,7 @@ export function TransactionEditor({
       return;
     }
     if (
+      !isTransfer &&
       type === "expense" &&
       borrowedEnabled &&
       borrowedAmount != null &&
@@ -477,11 +508,12 @@ export function TransactionEditor({
       return;
     }
 
-    if (type === "expense" && splits && splitsOverAmount(amount, splits)) {
+    if (!isTransfer && type === "expense" && splits && splitsOverAmount(amount, splits)) {
       setError("別人的份額加起來超過這筆總金額");
       return;
     }
     if (
+      !isTransfer &&
       type === "expense" &&
       deductionsOverAmount(amount, reimbursable, splits)
     ) {
@@ -503,6 +535,35 @@ export function TransactionEditor({
           mime: compressed.mime,
           dataUrl: compressed.dataUrl,
         });
+      }
+
+      if (isTransfer) {
+        await updateTransaction(transaction.id, {
+          type: "transfer",
+          amount,
+          date,
+          note: note.trim(),
+          account_id: effectiveAccountId,
+          category_id: null,
+          transfer_account_id: transaction.transfer_account_id,
+          hold_status: null,
+          receipt_path,
+          splits: null,
+          reimbursable_amount: null,
+          reimbursement_status: null,
+          holding_id: bankMove && holdingId ? holdingId : null,
+          tag: null,
+          borrowed_from: null,
+          borrowed_amount: null,
+          borrowed_settled: null,
+          discount_amount: null,
+          discount_source: null,
+        });
+        if (book?.id && effectiveAccountId) rememberAccount(book.id, effectiveAccountId);
+        if (book?.id && bankMove && holdingId) rememberHolding(book.id, holdingId);
+        void runSync();
+        onClose();
+        return;
       }
 
       await updateTransaction(transaction.id, {
@@ -647,44 +708,55 @@ export function TransactionEditor({
               </p>
             ) : null}
 
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ["expense", "支出"],
-                  ["income", "收入"],
-                  ["hold", "扣住"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  disabled={isReleasedHold || (isLinkedHoldRefund && value !== "income")}
-                  onClick={() => {
-                    setType(value);
-                    setCategoryId("");
-                    if (value !== "expense") {
-                      setReimbursable(null);
-                      setDiscountAmount(null);
-                      setDiscountSource("");
-                    }
-                  }}
-                  className={[
-                    "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
-                    type === value
-                      ? value === "expense"
-                        ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-semibold shadow-2xs"
-                        : value === "income"
-                          ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-semibold shadow-2xs"
-                          : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-semibold shadow-2xs"
-                      : "bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]",
-                  ].join(" ")}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {isTransfer ? (
+              <div className="rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 py-2 text-xs leading-relaxed text-[#1E40AF]">
+                <p className="font-semibold">信用卡繳款／轉帳 · 不計入支出</p>
+                {transferTargetAccount ? (
+                  <p className="mt-0.5 text-[11px] text-[#2563EB]">
+                    轉入帳戶：{transferTargetAccount.name}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["expense", "支出"],
+                    ["income", "收入"],
+                    ["hold", "扣住"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={isReleasedHold || (isLinkedHoldRefund && value !== "income")}
+                    onClick={() => {
+                      setType(value);
+                      setCategoryId("");
+                      if (value !== "expense") {
+                        setReimbursable(null);
+                        setDiscountAmount(null);
+                        setDiscountSource("");
+                      }
+                    }}
+                    className={[
+                      "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
+                      type === value
+                        ? value === "expense"
+                          ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-semibold shadow-2xs"
+                          : value === "income"
+                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-semibold shadow-2xs"
+                            : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-semibold shadow-2xs"
+                        : "bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]",
+                    ].join(" ")}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            {type === "hold" && !isReleasedHold ? (
+            {!isTransfer && type === "hold" && !isReleasedHold ? (
               <p className="text-xs leading-relaxed text-[var(--muted)]">
                 錢被扣住、之後會退或結算（押金、電費預繳）。不計入支出。
               </p>
@@ -692,7 +764,7 @@ export function TransactionEditor({
 
             <div className="block">
               <span className="mb-1 block text-xs text-[var(--muted)]">
-                {type === "expense" ? "實付金額" : "金額"}
+                {!isTransfer && type === "expense" ? "實付金額" : "金額"}
               </span>
               <button
                 type="button"
@@ -710,7 +782,7 @@ export function TransactionEditor({
               </button>
             </div>
 
-            {type === "expense" ? (
+            {!isTransfer && type === "expense" ? (
               <DiscountField
                 key={`discount-${transaction.id}`}
                 paidAmount={amount}
@@ -723,7 +795,7 @@ export function TransactionEditor({
               />
             ) : null}
 
-            {type === "expense" ? (
+            {!isTransfer && type === "expense" ? (
               <div className="block">
                 <span className="mb-1 block text-xs text-[var(--muted)]">
                   待報銷（公司補助／退稅，選填）
@@ -765,11 +837,14 @@ export function TransactionEditor({
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs text-[var(--muted)]">帳戶</span>
+                <span className="mb-1 block text-xs text-[var(--muted)]">
+                  {isTransfer ? "轉出帳戶" : "帳戶"}
+                </span>
                 <select
                   value={effectiveAccountId}
+                  disabled={isTransfer}
                   onChange={(event) => setAccountId(event.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] disabled:opacity-70"
                 >
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
@@ -786,7 +861,7 @@ export function TransactionEditor({
                 value={holdingId}
                 onChange={setHoldingId}
                 currency={book?.currency}
-                purpose={type === "income" ? "income" : "expense"}
+                purpose={!isTransfer && type === "income" ? "income" : "expense"}
               />
             ) : null}
 
@@ -812,16 +887,20 @@ export function TransactionEditor({
             />
 
             <NoteSuggest
-              label={type === "hold" ? "扣住項目" : "備註"}
+              label={!isTransfer && type === "hold" ? "扣住項目" : "備註"}
               value={note}
               onChange={setNote}
-              suggestions={noteSuggestions}
+              suggestions={isTransfer ? [] : noteSuggestions}
               placeholder={
-                type === "hold" ? "例：宿舍押金、電費預繳" : "例：便當、家樂福"
+                isTransfer
+                  ? "例：繳信用卡費"
+                  : type === "hold"
+                    ? "例：宿舍押金、電費預繳"
+                    : "例：便當、家樂福"
               }
             />
 
-            {type !== "hold" ? (
+            {!isTransfer && type !== "hold" ? (
               <div className="block">
                 <span className="mb-1.5 block text-xs text-[var(--muted)]">分類</span>
                 {isPreservedDeletedCategory ? (
@@ -931,7 +1010,7 @@ export function TransactionEditor({
             </button>
 
             <div className="flex items-center gap-2 pt-1">
-              {!isReleasedHold ? (
+              {!isReleasedHold && !isTransfer ? (
                 <button
                   type="button"
                   disabled={duplicating || saving || deleting}
@@ -962,7 +1041,7 @@ export function TransactionEditor({
                 onClick={() => void onDelete()}
                 className={[
                   "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 transition active:bg-rose-100 disabled:opacity-50",
-                  !isReleasedHold ? "flex-1" : "w-full",
+                  !isReleasedHold && !isTransfer ? "flex-1" : "w-full",
                 ].join(" ")}
               >
                 <svg

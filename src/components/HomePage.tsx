@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -18,11 +19,12 @@ import {
   listTransactionsForMonth,
 } from "@/lib/db/crud";
 import { postDueRecurring } from "@/lib/db/recurring-post";
-import { formatDayHeading, todayLocal } from "@/lib/format";
+import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import {
   useAccounts,
   useCategories,
+  useCreditCardSummary,
   useLedgerEndYear,
   useMonthTransactionsQuery,
   useSeedReady,
@@ -31,7 +33,7 @@ import type { Transaction } from "@/lib/types";
 
 export function HomePage() {
   const ready = useSeedReady();
-  const { bookId } = useBook();
+  const { book, bookId } = useBook();
   const today = todayLocal();
   const currentYear = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
@@ -51,6 +53,7 @@ export function HomePage() {
 
   const accounts = useAccounts();
   const categories = useCategories();
+  const creditSummary = useCreditCardSummary();
   const { items: transactions, loading: txLoading } = useMonthTransactionsQuery(
     year,
     month,
@@ -207,8 +210,22 @@ export function HomePage() {
             onJump={jumpTo}
             onGoCurrent={!isCurrentMonth ? goToCurrentMonth : undefined}
           />
-          <div className="flex gap-2 empty:hidden">
+          <div className="flex flex-wrap gap-2 empty:hidden">
             <PendingHomeLink />
+            {creditSummary.totalUnpaidDebt > 0 ? (
+              <Link
+                href="/holdings"
+                className="flex min-h-11 min-w-[10rem] flex-1 items-center justify-between gap-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 transition hover:bg-[#DBEAFE] active:scale-[0.99]"
+              >
+                <span className="truncate text-xs font-medium text-[#1E40AF]">
+                  含待繳卡費
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#2563EB]">
+                  -{formatMoney(creditSummary.totalUnpaidDebt, book?.currency)}
+                  <span aria-hidden>›</span>
+                </span>
+              </Link>
+            ) : null}
           </div>
           <UpcomingRecurring />
           <QuickTemplateBar />
