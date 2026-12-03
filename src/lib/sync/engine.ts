@@ -1,4 +1,5 @@
 import { ensureOwnerLedger } from "@/lib/db/seed";
+import { todayLocal } from "@/lib/format";
 import {
   getOwnerId,
   readActiveBookId,
@@ -238,8 +239,10 @@ async function collapseDuplicateBooks() {
 }
 
 /** Keep one holding per book+name+kind+institution; prefer higher principal. */
-async function collapseDuplicateHoldings() {
-  const live = (await db.holdings.toArray()).filter((row) => !row.deleted_at);
+async function collapseDuplicateHoldings(userId: string) {
+  const live = (await db.holdings.toArray()).filter(
+    (row) => !row.deleted_at && row.user_id === userId,
+  );
   const groups = new Map<string, typeof live>();
   for (const row of live) {
     const key = `${row.book_id}\0${row.kind}\0${row.name.trim()}\0${(row.institution ?? "").trim()}`;
@@ -265,18 +268,21 @@ async function collapseDuplicateHoldings() {
   }
 }
 
-async function retireTransfersLocally() {
-  // One-shot: after transfers are gone, skip the full-table scan every sync.
+async function retireTransfersLocally(userId: string) {
+  // One-shot per account: after transfers are gone, skip the full-table scan every sync.
+  const flagKey = `ledger_retired_transfers_v1:${userId}`;
   if (
     typeof localStorage !== "undefined" &&
-    localStorage.getItem("ledger_retired_transfers_v1") === "1"
+    localStorage.getItem(flagKey) === "1"
   ) {
     return;
   }
 
   const stamp = new Date().toISOString();
   const transfers = await db.transactions
-    .filter((row) => !row.deleted_at && row.type === "transfer")
+    .filter(
+      (row) => !row.deleted_at && row.type === "transfer" && row.user_id === userId,
+    )
     .toArray();
   for (const row of transfers) {
     await db.transactions.update(row.id, {
@@ -286,7 +292,9 @@ async function retireTransfersLocally() {
     });
   }
   const transferTemplates = await db.templates
-    .filter((row) => !row.deleted_at && row.type === "transfer")
+    .filter(
+      (row) => !row.deleted_at && row.type === "transfer" && row.user_id === userId,
+    )
     .toArray();
   for (const row of transferTemplates) {
     await db.templates.update(row.id, {
@@ -297,22 +305,28 @@ async function retireTransfersLocally() {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem("ledger_retired_transfers_v1", "1");
+    localStorage.setItem(flagKey, "1");
   }
 }
 
 /** Soft-delete empty placeholder holdings left by old seed defaults. */
-async function purgeEmptyHoldings() {
+async function purgeEmptyHoldings(userId: string) {
+  const flagKey = `ledger_purged_empty_holdings_v1:${userId}`;
   if (
     typeof localStorage !== "undefined" &&
-    localStorage.getItem("ledger_purged_empty_holdings_v1") === "1"
+    localStorage.getItem(flagKey) === "1"
   ) {
     return;
   }
 
   const stamp = new Date().toISOString();
   const empties = await db.holdings
-    .filter((row) => !row.deleted_at && Number(row.amount) === 0)
+    .filter(
+      (row) =>
+        !row.deleted_at &&
+        Number(row.amount) === 0 &&
+        row.user_id === userId,
+    )
     .toArray();
   for (const row of empties) {
     await db.holdings.update(row.id, {
@@ -323,21 +337,22 @@ async function purgeEmptyHoldings() {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem("ledger_purged_empty_holdings_v1", "1");
+    localStorage.setItem(flagKey, "1");
   }
 }
 
 /** Remove invented/demo local rows that cloud cleanup cannot match by id. */
-async function purgeInventedLocalData() {
-  // One-shot migration — do not re-wipe on every sync (zeros TWD counts).
+async function purgeInventedLocalData(userId: string) {
+  // One-shot migration per account — do not re-wipe on every sync.
+  const flagKey = `ledger_purged_demo_v1:${userId}`;
   if (typeof localStorage !== "undefined") {
-    if (localStorage.getItem("ledger_purged_demo_v1") === "1") return;
+    if (localStorage.getItem(flagKey) === "1") return;
   }
 
   const stamp = new Date().toISOString();
   const junk = await db.transactions
     .filter((row) => {
-      if (row.deleted_at) return false;
+      if (row.deleted_at || row.user_id !== userId) return false;
       if (row.note.includes("示範")) return true;
       return false;
     })
@@ -352,7 +367,7 @@ async function purgeInventedLocalData() {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem("ledger_purged_demo_v1", "1");
+    localStorage.setItem(flagKey, "1");
   }
 }
 
@@ -363,6 +378,7 @@ async function mergeRemoteBooks(remoteRows: CloudBook[]) {
   for (let i = 0; i < remoteRows.length; i += 1) {
     const remote = remoteRows[i];
     const local = locals[i];
+    if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(remote);
     }
@@ -385,14 +401,7 @@ async function mergeRemoteAccounts(remoteRows: CloudAccount[]) {
       opening_balance: Number(remote.opening_balance ?? 0),
     };
     const local = locals[i];
-    if (
-      local?.sync_status === "pending" &&
-      local.deleted_at &&
-      !remote.deleted_at &&
-      remoteWins(local.updated_at, remote.updated_at)
-    ) {
-      continue;
-    }
+    if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(normalised);
     }
@@ -415,14 +424,7 @@ async function mergeRemoteCategories(remoteRows: CloudCategory[]) {
       color: remote.color || "#0f7a5f",
     };
     const local = locals[i];
-    if (
-      local?.sync_status === "pending" &&
-      local.deleted_at &&
-      !remote.deleted_at &&
-      remoteWins(local.updated_at, remote.updated_at)
-    ) {
-      continue;
-    }
+    if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(withColor);
     }
@@ -443,6 +445,7 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
   for (let i = 0; i < remoteRows.length; i += 1) {
     const remote = remoteRows[i];
     const local = locals[i];
+    if (local?.sync_status === "pending") continue;
     // A database that has not added holding_id omits the key. Keep the local
     // link so a later pull does not wipe which bank card this expense drew from.
     const remoteHasHolding = Object.prototype.hasOwnProperty.call(
@@ -873,10 +876,10 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       db.recurring_rules.where("sync_status").equals("pending").toArray(),
     ]);
 
-  // Never push a live empty seed twin when a synced twin already exists —
-  // that is how cloud accumulated dozens of dead 台灣帳本 rows.
+  // Never push a live empty seed twin when a synced twin already exists for
+  // this user — that is how cloud accumulated dozens of dead 台灣帳本 rows.
   const syncedLiveBooks = (await db.books.toArray()).filter(
-    (row) => !row.deleted_at && row.sync_status === "synced",
+    (row) => !row.deleted_at && row.sync_status === "synced" && row.user_id === userId,
   );
   const syncedKeys = new Set(
     syncedLiveBooks.map((row) => `${row.currency}\0${row.name.trim()}`),
@@ -1075,7 +1078,7 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
 
   const holdingsPayload = ownedHoldings.map((row) => ({
     ...row,
-    start_date: row.start_date || new Date().toISOString().slice(0, 10),
+    start_date: row.start_date || todayLocal(),
     maturity_date: row.maturity_date ?? null,
     note: row.note ?? "",
     color: row.color || "#0f7a5f",
@@ -1206,15 +1209,15 @@ export async function runSync(options: RunSyncOptions = {}): Promise<void> {
     // (nothing came down in the pull) gets the default books here.
     await ensureOwnerLedger(user.id);
     // Cheap when clean; clears empty seed twins that landed next to real holdings.
-    await collapseDuplicateHoldings();
-    await purgeEmptyHoldings();
+    await collapseDuplicateHoldings(user.id);
+    await purgeEmptyHoldings(user.id);
 
     if (needsMaintenance(forceFull)) {
       await collapseDuplicateBooks();
       await preferCanonicalActiveBook();
-      await retireTransfersLocally();
-      await purgeInventedLocalData();
-      await purgeEmptyHoldings();
+      await retireTransfersLocally(user.id);
+      await purgeInventedLocalData(user.id);
+      await purgeEmptyHoldings(user.id);
       if (typeof localStorage !== "undefined") {
         localStorage.setItem(MAINTENANCE_KEY, new Date().toISOString());
       }

@@ -161,9 +161,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured()) return;
     const supabase = createClient();
-    await supabase.auth.signOut();
-    setOwnerId(null);
-    setUser(null);
+    blockSync();
+    try {
+      await waitForSyncIdle();
+      await supabase.auth.signOut();
+      setOwnerId(null);
+      setUser(null);
+    } finally {
+      unblockSync();
+    }
   }, []);
 
   const deleteAccount = useCallback(async () => {

@@ -26,6 +26,7 @@ import {
   listOpenItems,
   outstandingHeldTotal,
   searchTransactions,
+  type SearchTransactionsOptions,
 } from "@/lib/db/crud";
 import { listRecurringRules } from "@/lib/db/recurring-post";
 import { ledgerEndYear } from "@/lib/period-jump";
@@ -45,15 +46,23 @@ import type {
 function useLiveQueryList<T>(
   factory: () => Promise<T[]>,
   deps: unknown[],
+  scopeKey?: unknown,
 ): { items: T[]; loading: boolean } {
   const key = JSON.stringify(deps);
+  const scope = scopeKey === undefined ? "" : JSON.stringify(scopeKey);
   const [state, setState] = useState<{
     items: T[];
     loading: boolean;
     key: string;
-  }>({ items: [], loading: true, key });
-  if (state.key !== key) {
-    setState({ items: state.items, loading: true, key });
+    scope: string;
+  }>({ items: [], loading: true, key, scope });
+  if (state.key !== key || state.scope !== scope) {
+    setState({
+      items: state.scope !== scope ? [] : state.items,
+      loading: true,
+      key,
+      scope,
+    });
   }
 
   useEffect(() => {
@@ -62,11 +71,11 @@ function useLiveQueryList<T>(
     const subscription = observable.subscribe({
       next: (value) => {
         if (cancelled) return;
-        setState({ items: value, loading: false, key });
+        setState({ items: value, loading: false, key, scope });
       },
       error: () => {
         if (cancelled) return;
-        setState({ items: [], loading: false, key });
+        setState({ items: [], loading: false, key, scope });
       },
     });
     return () => {
@@ -79,8 +88,12 @@ function useLiveQueryList<T>(
   return { items: state.items, loading: state.loading };
 }
 
-function useLiveList<T>(factory: () => Promise<T[]>, deps: unknown[]) {
-  return useLiveQueryList<T>(factory, deps).items;
+function useLiveList<T>(
+  factory: () => Promise<T[]>,
+  deps: unknown[],
+  scopeKey?: unknown,
+) {
+  return useLiveQueryList<T>(factory, deps, scopeKey).items;
 }
 
 export function useSeedReady() {
@@ -118,6 +131,7 @@ export function useAccounts() {
   return useLiveList(
     () => (bookId ? listAccounts(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -126,6 +140,7 @@ export function useCategories(kind?: CategoryKind) {
   return useLiveList(
     () => (bookId ? listCategories(bookId, kind) : Promise.resolve([])),
     [bookId, kind],
+    bookId,
   );
 }
 
@@ -141,6 +156,7 @@ export function useMonthTransactions(
         ? listTransactionsForMonth(bookId, year, month)
         : Promise.resolve([]),
     [bookId, year, month, enabled],
+    bookId,
   );
 }
 
@@ -152,6 +168,7 @@ export function useMonthTransactionsQuery(year: number, month: number) {
         ? listTransactionsForMonth(bookId, year, month)
         : Promise.resolve([]),
     [bookId, year, month],
+    bookId,
   );
 }
 
@@ -160,6 +177,7 @@ export function useOpenItems() {
   return useLiveList(
     () => (bookId ? listOpenItems(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -171,6 +189,7 @@ export function useYearTransactions(year: number, enabled = true) {
         ? listTransactionsForYear(bookId, year)
         : Promise.resolve([]),
     [bookId, year, enabled],
+    bookId,
   );
 }
 
@@ -186,6 +205,7 @@ export function useTransactionsBetween(
         ? listTransactionsBetween(bookId, start, endExclusive)
         : Promise.resolve([]),
     [bookId, start, endExclusive, enabled],
+    bookId,
   );
 }
 
@@ -195,6 +215,7 @@ export function useBudgets(year: number, month: number) {
     () =>
       bookId ? listBudgets(bookId, year, month) : Promise.resolve([]),
     [bookId, year, month],
+    bookId,
   );
 }
 
@@ -204,6 +225,7 @@ export function useYearBudgets(year: number) {
     () =>
       bookId ? listYearBudgets(bookId, year) : Promise.resolve([]),
     [bookId, year],
+    bookId,
   );
 }
 
@@ -213,15 +235,23 @@ export function useAllBudgetsForYear(year: number) {
     () =>
       bookId ? listAllBudgetsForYear(bookId, year) : Promise.resolve([]),
     [bookId, year],
+    bookId,
   );
 }
 
-export function useSearchTransactions(query: string) {
+export function useSearchTransactions(
+  query: string,
+  filters?: SearchTransactionsOptions,
+) {
   const { bookId } = useBook();
+  const filterKey = filters ? JSON.stringify(filters) : "";
   return useLiveList(
     () =>
-      bookId ? searchTransactions(bookId, query) : Promise.resolve([]),
-    [bookId, query],
+      bookId
+        ? searchTransactions(bookId, query, filters)
+        : Promise.resolve([]),
+    [bookId, query, filterKey],
+    bookId,
   );
 }
 
@@ -230,6 +260,7 @@ export function useTemplates() {
   return useLiveList<Template>(
     () => (bookId ? listTemplates(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -238,6 +269,7 @@ export function useHoldings() {
   return useLiveList<Holding>(
     () => (bookId ? listHoldings(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -246,6 +278,7 @@ export function useRecurringRules() {
   return useLiveList<RecurringRule>(
     () => (bookId ? listRecurringRules(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -254,6 +287,7 @@ export function useAccountBalances() {
   return useLiveList<AccountBalance>(
     () => (bookId ? accountBalances(bookId) : Promise.resolve([])),
     [bookId],
+    bookId,
   );
 }
 
@@ -291,6 +325,7 @@ export function useAccountTransactions(accountId: string | null) {
         ? listTransactionsForAccount(bookId, accountId)
         : Promise.resolve([]),
     [bookId, accountId],
+    bookId,
   );
 }
 
@@ -318,6 +353,7 @@ export function useDateTransactionsQuery(date: string) {
         ? listTransactionsForDate(bookId, date)
         : Promise.resolve([]),
     [bookId, date],
+    bookId,
   );
 }
 

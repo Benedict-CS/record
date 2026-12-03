@@ -36,6 +36,7 @@ import type {
 const TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
   { value: "expense", label: "支出" },
   { value: "income", label: "收入" },
+  { value: "hold", label: "扣住" },
 ];
 
 const TYPE_BADGE: Record<TransactionType, string> = {
@@ -92,14 +93,16 @@ function TemplateForm({
   const filteredCategories = useMemo(
     () =>
       categories.filter((category) =>
-        type === "transfer" ? false : category.kind === type,
+        type === "transfer" || type === "hold" ? false : category.kind === type,
       ),
     [categories, type],
   );
 
   const effectiveAccountId = accountId || accounts[0]?.id || "";
   const effectiveCategoryId =
-    type === "transfer" ? "" : categoryId || filteredCategories[0]?.id || "";
+    type === "transfer" || type === "hold"
+      ? ""
+      : categoryId || filteredCategories[0]?.id || "";
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -113,11 +116,15 @@ function TemplateForm({
       setError("請輸入金額（請客可填 0）");
       return;
     }
+    if (type === "hold" && amount <= 0) {
+      setError("扣住金額需大於 0");
+      return;
+    }
     if (!effectiveAccountId) {
       setError("請先建立帳戶");
       return;
     }
-    if (type !== "transfer" && !effectiveCategoryId) {
+    if (type !== "transfer" && type !== "hold" && !effectiveCategoryId) {
       setError("請選擇分類");
       return;
     }
@@ -134,7 +141,8 @@ function TemplateForm({
         amount,
         note: note.trim(),
         account_id: effectiveAccountId,
-        category_id: type === "transfer" ? null : effectiveCategoryId,
+        category_id:
+          type === "transfer" || type === "hold" ? null : effectiveCategoryId,
         transfer_account_id: type === "transfer" ? transferAccountId : null,
       });
     } catch (err) {
@@ -169,10 +177,14 @@ function TemplateForm({
                 setCategoryId("");
               }}
               className={[
-                "min-h-11 rounded-md px-2 py-2 text-sm",
+                "min-h-11 rounded-md px-2 py-2 text-sm font-medium transition active:scale-95",
                 type === option.value
-                  ? "bg-[var(--accent)] text-white"
-                  : "bg-[var(--paper)] text-[var(--muted)]",
+                  ? option.value === "expense"
+                    ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-semibold text-[#DC2626] shadow-2xs"
+                    : option.value === "income"
+                      ? "border-2 border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#16A34A] shadow-2xs"
+                      : "border-2 border-[#93C5FD] bg-[#F0F7FF] font-semibold text-[#2563EB] shadow-2xs"
+                  : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
               ].join(" ")}
             >
               {option.label}
@@ -236,6 +248,10 @@ function TemplateForm({
                 ))}
             </select>
           </label>
+        ) : type === "hold" ? (
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
+            扣住範本不計入支出分類（押金、電費預繳等）。
+          </p>
         ) : (
           <label className="block">
             <span className="mb-1 block text-xs text-[var(--muted)]">分類</span>
@@ -276,7 +292,7 @@ function TemplateForm({
           <button
             type="submit"
             disabled={saving}
-            className="min-h-11 rounded-md bg-[var(--ink)] px-3 text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+            className="min-h-11 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
           >
             {saving ? "儲存中…" : submitLabel}
           </button>
@@ -373,7 +389,7 @@ export function TemplatesPage() {
               </p>
               <Link
                 href="/accounts"
-                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)]"
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5]"
               >
                 前往帳戶
               </Link>
@@ -407,7 +423,7 @@ export function TemplatesPage() {
                 setCreating(true);
                 setEditingId(null);
               }}
-              className="min-h-12 w-full rounded-md bg-[var(--ink)] px-4 py-2.5 text-sm font-medium text-[var(--paper)]"
+              className="min-h-12 w-full rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
             >
               新增範本
             </button>
@@ -435,9 +451,11 @@ export function TemplatesPage() {
                     ? `${accountMap[template.account_id] ?? "帳戶"} → ${
                         accountMap[template.transfer_account_id ?? ""] ?? "帳戶"
                       }`
-                    : `${
-                        categoryMap[template.category_id ?? ""] ?? "未分類"
-                      } · ${accountMap[template.account_id] ?? "帳戶"}`;
+                    : template.type === "hold"
+                      ? `扣住 · ${accountMap[template.account_id] ?? "帳戶"}`
+                      : `${
+                          categoryMap[template.category_id ?? ""] ?? "未分類"
+                        } · ${accountMap[template.account_id] ?? "帳戶"}`;
 
                 return (
                   <li
@@ -519,7 +537,7 @@ export function TemplatesPage() {
                               type="button"
                               disabled={applyingId === template.id}
                               onClick={() => void onApply(template)}
-                              className="min-h-11 flex-1 rounded-md bg-[var(--accent)] px-3 text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+                              className="min-h-11 flex-1 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
                             >
                               {feedback?.id === template.id
                                 ? feedback.text

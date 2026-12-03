@@ -1,4 +1,5 @@
 import {
+  deductionsOverAmount,
   parseSplits,
   splitPendingTotal,
   splitSelfPay,
@@ -41,6 +42,14 @@ assert(
 );
 assert(splitSelfPay(300, parseSplits([{ name: "a", amount: 100 }])) === 200, "self keeps the rest");
 assert(splitsOverAmount(100, parseSplits([{ name: "a", amount: 120 }])) === true, "over the bill");
+assert(
+  deductionsOverAmount(1000, 600, parseSplits([{ name: "a", amount: 500 }])) === true,
+  "combined reimbursement + split over paid amount",
+);
+assert(
+  deductionsOverAmount(1000, 600, parseSplits([{ name: "a", amount: 400 }])) === false,
+  "combined reimbursement + split equal to paid amount is allowed",
+);
 
 assert(
   splitsSummary(300, parseSplits([{ name: "阿明", amount: 100 }])) ===

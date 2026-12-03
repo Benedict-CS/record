@@ -11,6 +11,7 @@ const withPWA = withPWAInit({
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
   reloadOnOnline: false,
+  extendDefaultRuntimeCaching: true,
   workboxOptions: {
     disableDevLogs: true,
     // Activate new builds immediately so UI fixes are not stuck behind a
@@ -18,6 +19,17 @@ const withPWA = withPWAInit({
     // an "有新版本已就緒" banner allowing the user to reload gracefully.
     skipWaiting: true,
     clientsClaim: true,
+    runtimeCaching: [
+      {
+        // Never cache Supabase Auth, REST, or Storage GET responses.
+        urlPattern: /^https:\/\/(?:[^/]+\.)?supabase\.co\/.*/i,
+        handler: "NetworkOnly",
+        method: "GET",
+        options: {
+          cacheName: "supabase-network-only",
+        },
+      },
+    ],
   },
 });
 

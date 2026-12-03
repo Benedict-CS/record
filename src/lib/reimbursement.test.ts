@@ -137,4 +137,11 @@ const breakdown = categoryBreakdown(dayRows, categories, "expense");
 const shop = breakdown.find((item) => item.categoryId === "c-shop");
 assert(shop?.amount === 6766, `pie shop = 6766, got ${shop?.amount}`);
 
+const floatRows = [
+  tx({ type: "expense", amount: 0.1, date: "2026-08-08", category_id: "c-shop" }),
+  tx({ type: "expense", amount: 0.2, date: "2026-08-08", category_id: "c-shop" }),
+];
+assert(monthSummary(floatRows).selfPay === 0.3, "monthSummary rounds money to cents");
+assert(categoryBreakdown(floatRows, categories, "expense")[0].amount === 0.3, "categoryBreakdown rounds money to cents");
+
 console.log("reimbursement tests passed");

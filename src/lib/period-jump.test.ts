@@ -46,6 +46,11 @@ assert(
   december.start === "2025-12-01" && december.endExclusive === "2026-01-01",
   "the end date is inclusive",
 );
+const swapped = searchBounds("2025-12-31", "2025-12-01");
+assert(
+  swapped.start === "2025-12-01" && swapped.endExclusive === "2026-01-01",
+  "reversed search bounds are normalized",
+);
 
 assert(
   calendarDateInYear(2025, "2026-10-09") === "2025-10-09",

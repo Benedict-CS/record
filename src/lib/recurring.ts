@@ -1,5 +1,5 @@
 const MAX_CATCH_UP = 12;
-/** A filled end month posts the whole span at once, including months not yet due. */
+/** Maximum past-due months caught up at once when an end month is set. */
 export const MAX_SCHEDULED_MONTHS = 24;
 
 export function daysInMonth(year: number, month: number): number {

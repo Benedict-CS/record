@@ -190,6 +190,16 @@ function normalise(
   };
 }
 
+async function clearOwnedRows<T extends { id: string; user_id: string | null }>(
+  table: EntityTable<T, "id">,
+  ownerId: string | null,
+): Promise<void> {
+  const ids = (await table.toArray())
+    .filter((row) => sameOwner(row.user_id, ownerId))
+    .map((row) => row.id as IDType<T, "id">);
+  if (ids.length) await table.bulkDelete(ids);
+}
+
 async function writeRows<T extends SyncMeta>(
   table: EntityTable<T, "id">,
   rows: ImportRow[],
@@ -250,15 +260,17 @@ export async function importBackup(
     ],
     async () => {
       if (mode === "replace") {
-        await db.books.clear();
-        await db.accounts.clear();
-        await db.categories.clear();
-        await db.transactions.clear();
-        await db.budgets.clear();
-        await db.templates.clear();
-        await db.holdings.clear();
+        await clearOwnedRows(db.books, ownerId);
+        await clearOwnedRows(db.accounts, ownerId);
+        await clearOwnedRows(db.categories, ownerId);
+        await clearOwnedRows(db.transactions, ownerId);
+        await clearOwnedRows(db.budgets, ownerId);
+        await clearOwnedRows(db.templates, ownerId);
+        await clearOwnedRows(db.holdings, ownerId);
         // Older files omit the table. Leave local rules in place then.
-        if (present.has("recurring_rules")) await db.recurring_rules.clear();
+        if (present.has("recurring_rules")) {
+          await clearOwnedRows(db.recurring_rules, ownerId);
+        }
         // Force a full pull after replace so cloud rows missing from the file
         // come back instead of leaving this device on a stale incremental cursor.
         if (ownerId) await db.sync_state.delete(`user:${ownerId}`);

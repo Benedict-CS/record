@@ -381,8 +381,8 @@ export function RecurringPage({
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-[var(--muted)]">
           {embedded
-            ? "薪水、房租、訂閱都從這裡設。填了結束月份，開始到結束的每一期會立刻入帳。支出可以標可核銷，或把其中一段扣住。"
-            : "薪水、房貸、房租、訂閱，或 0050 這類定期定額。沒填結束月份時，到了每月那天會自動入帳，沒打開 App 的月份最多補 12 個月。填了結束月份，開始到結束的每一期會立刻入帳，最多 24 個月。"}
+            ? "薪水、房租、訂閱都從這裡設。到了每月扣款日會自動入帳；填了結束月份會在該月後停止。支出可以標可核銷，或把其中一段扣住。"
+            : "薪水、房貸、房租、訂閱，或 0050 這類定期定額。到了每月那天會自動入帳；沒填結束月份時最多補記 12 個月，填了結束月份則在該月後停止（最多補記 24 個月）。"}
         </p>
 
         <form
@@ -418,10 +418,14 @@ export function RecurringPage({
                   setCategoryId("");
                 }}
                 className={[
-                  "min-h-11 rounded-xl px-1 text-xs font-medium sm:text-sm",
+                  "min-h-11 rounded-xl px-1 text-xs font-medium transition sm:text-sm",
                   kind === value
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "bg-[var(--paper)] text-[var(--muted)]",
+                    ? value === "expense"
+                      ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-semibold text-[#DC2626] shadow-2xs"
+                      : value === "income"
+                        ? "border-2 border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#16A34A] shadow-2xs"
+                        : "border-2 border-[#93C5FD] bg-[#F0F7FF] font-semibold text-[#2563EB] shadow-2xs"
+                    : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
                 ].join(" ")}
               >
                 {label}
@@ -485,7 +489,7 @@ export function RecurringPage({
             </label>
           </div>
           <p className="text-xs leading-relaxed text-[var(--muted)]">
-            結束月份可留空。有填的話，這段每一期會先記上一筆。
+            結束月份可留空（持續每月自動入帳）。有填的話，到該月為止不再自動入帳，已到期的月份會補記。
           </p>
 
           {kind === "expense" || kind === "income" ? (
@@ -658,7 +662,7 @@ export function RecurringPage({
           <button
             type="submit"
             disabled={saving}
-            className="min-h-12 w-full rounded-xl bg-[var(--ink)] text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+            className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
           >
             {saving ? "儲存中…" : editingId ? "儲存修改" : "設定每月固定"}
           </button>

@@ -61,8 +61,13 @@ export function searchBounds(
   dateFrom: string,
   dateTo: string,
 ): { start: string; endExclusive: string } {
+  let from = dateFrom;
+  let to = dateTo;
+  if (from && to && from > to) {
+    [from, to] = [to, from];
+  }
   return {
-    start: dateFrom || SEARCH_RANGE_START,
-    endExclusive: dateTo ? dayAfter(dateTo) : SEARCH_RANGE_END,
+    start: from || SEARCH_RANGE_START,
+    endExclusive: to ? dayAfter(to) : SEARCH_RANGE_END,
   };
 }

@@ -20,7 +20,7 @@ import {
 } from "@/lib/discount";
 import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
 import { compressReceiptFile } from "@/lib/receipt";
-import { parseSplits, splitsOverAmount } from "@/lib/split";
+import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { formatCalcNumber } from "@/lib/calculator";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
@@ -338,6 +338,14 @@ export function TransactionForm({
       splitsOverAmount(amount, splits)
     ) {
       setError("別人的份額加起來超過這筆金額");
+      return;
+    }
+    if (
+      type === "expense" &&
+      amount != null &&
+      deductionsOverAmount(amount, reimbursable, splits)
+    ) {
+      setError("待報銷加上分帳金額不可大於實付金額");
       return;
     }
     if (bankMove && !isEdit && !effectiveHoldingId) {

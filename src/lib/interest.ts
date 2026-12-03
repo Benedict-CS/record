@@ -34,12 +34,16 @@ export function yearlyInterest(
 function parseDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function toUtcDay(date: Date) {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
 }
 
 function daysBetween(from: Date, to: Date) {
   const ms = to.getTime() - from.getTime();
-  return Math.max(0, Math.floor(ms / 86_400_000));
+  return Math.max(0, Math.round(ms / 86_400_000));
 }
 
 /** Interest accrued from start_date until today (or maturity if earlier). */
@@ -53,8 +57,9 @@ export function accruedInterest(holding: Holding, asOf = new Date()) {
   const maturity = holding.maturity_date
     ? parseDate(holding.maturity_date)
     : null;
+  const asOfUtc = toUtcDay(asOf);
   const end =
-    maturity && maturity.getTime() < asOf.getTime() ? maturity : asOf;
+    maturity && maturity.getTime() < asOfUtc.getTime() ? maturity : asOfUtc;
   if (end.getTime() <= start.getTime()) return 0;
 
   const years = daysBetween(start, end) / 365.25;

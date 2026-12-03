@@ -437,9 +437,20 @@ export async function listTransactionsForDate(
 /** Keyword search stops after this many hits so a common word does not build a huge list. */
 export const SEARCH_MATCH_CAP = 1000;
 
+export type SearchTransactionsOptions = {
+  startDate?: string;
+  endDateExclusive?: string;
+  type?: TransactionType;
+  categoryIds?: string[];
+  accountIds?: string[];
+  amountMin?: number | null;
+  amountMax?: number | null;
+};
+
 export async function searchTransactions(
   bookId: string,
   query: string,
+  options: SearchTransactionsOptions = {},
 ): Promise<Transaction[]> {
   const q = query.trim().toLowerCase();
   if (!q) return [];
@@ -448,14 +459,48 @@ export async function searchTransactions(
     categories.map((category) => [category.id, category.name.toLowerCase()]),
   );
 
-  // Newest first, then stop. A common word like 午餐 would otherwise return every year.
+  const startKey = options.startDate || Dexie.minKey;
+  const hasEnd = Boolean(options.endDateExclusive);
+  const endKey = options.endDateExclusive || Dexie.maxKey;
+  const categorySet =
+    options.categoryIds && options.categoryIds.length > 0
+      ? new Set(options.categoryIds)
+      : null;
+  const accountSet =
+    options.accountIds && options.accountIds.length > 0
+      ? new Set(options.accountIds)
+      : null;
+  const minAmount =
+    options.amountMin != null && Number.isFinite(options.amountMin)
+      ? options.amountMin
+      : null;
+  const maxAmount =
+    options.amountMax != null && Number.isFinite(options.amountMax)
+      ? options.amountMax
+      : null;
+
+  // Newest first, then stop. Active bounds/filters narrow the scan before the cap.
   return db.transactions
     .where("[book_id+date]")
-    .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
+    .between([bookId, startKey], [bookId, endKey], true, !hasEnd)
     .reverse()
     .filter((row) => {
       if (row.deleted_at) return false;
       if (row.type === "transfer") return false;
+      if (options.type && row.type !== options.type) return false;
+      if (categorySet && (!row.category_id || !categorySet.has(row.category_id))) {
+        return false;
+      }
+      if (accountSet) {
+        const matchedAccount =
+          accountSet.has(row.account_id) ||
+          (row.transfer_account_id
+            ? accountSet.has(row.transfer_account_id)
+            : false);
+        if (!matchedAccount) return false;
+      }
+      if (minAmount !== null && row.amount < minAmount) return false;
+      if (maxAmount !== null && row.amount > maxAmount) return false;
       const note = row.note.toLowerCase();
       const cat = row.category_id
         ? (categoryMap.get(row.category_id) ?? "")
@@ -1348,7 +1393,12 @@ export async function accountFlowTotals(
       if (tx.transfer_account_id === accountId) income += tx.amount;
     }
   }
-  return { income, expense, expenseCash, held };
+  return {
+    income: roundMoney(income),
+    expense: roundMoney(expense),
+    expenseCash: roundMoney(expenseCash),
+    held: roundMoney(held),
+  };
 }
 
 export async function listBudgets(
@@ -1398,12 +1448,14 @@ export async function upsertBudget(
     )
     .first();
 
+  const amount = roundMoney(Math.abs(input.amount));
+
   if (existing) {
     await db.budgets.update(existing.id, {
-      amount: Math.abs(input.amount),
+      amount,
       ...touchMeta(),
     });
-    return { ...existing, amount: Math.abs(input.amount) };
+    return { ...existing, amount };
   }
 
   const budget: Budget = {
@@ -1412,7 +1464,7 @@ export async function upsertBudget(
     year: input.year,
     month: input.month,
     category_id: input.category_id,
-    amount: Math.abs(input.amount),
+    amount,
   };
   await db.budgets.add(budget);
   return budget;
@@ -1456,7 +1508,7 @@ export async function createTemplate(
     book_id: bookId,
     name: input.name.trim(),
     type: input.type,
-    amount: Math.abs(input.amount),
+    amount: roundMoney(Math.abs(input.amount)),
     note: input.note?.trim() ?? "",
     account_id: input.account_id,
     category_id: input.category_id ?? null,
@@ -1488,7 +1540,9 @@ export async function updateTemplate(
   await db.templates.update(id, {
     ...patch,
     amount:
-      patch.amount !== undefined ? Math.abs(patch.amount) : existing.amount,
+      patch.amount !== undefined
+        ? roundMoney(Math.abs(patch.amount))
+        : existing.amount,
     ...touchMeta(),
   });
 }
@@ -1564,7 +1618,7 @@ export async function accountBalances(
   const deltas = new Map<string, number>();
   const add = (accountId: string | null, amount: number) => {
     if (!accountId) return;
-    deltas.set(accountId, (deltas.get(accountId) ?? 0) + amount);
+    deltas.set(accountId, roundMoney((deltas.get(accountId) ?? 0) + amount));
   };
 
   for (const tx of transactions) {
@@ -1580,7 +1634,9 @@ export async function accountBalances(
 
   return accounts.map((account) => ({
     account,
-    balance: (account.opening_balance ?? 0) + (deltas.get(account.id) ?? 0),
+    balance: roundMoney(
+      (account.opening_balance ?? 0) + (deltas.get(account.id) ?? 0),
+    ),
   }));
 }
 
@@ -1606,7 +1662,7 @@ export async function outstandingHeldTotal(bookId: string): Promise<number> {
         (row.hold_status ?? "held") === "held",
     )
     .toArray();
-  return rows.reduce((sum, row) => sum + row.amount, 0);
+  return roundMoney(rows.reduce((sum, row) => sum + row.amount, 0));
 }
 
 export async function bookTotals(
@@ -1617,8 +1673,12 @@ export async function bookTotals(
     listHoldings(bookId),
     outstandingHeldTotal(bookId),
   ]);
-  const accounts = balances.reduce((sum, item) => sum + item.balance, 0);
-  const holdingSum = holdings.reduce((sum, item) => sum + item.amount, 0);
+  const accounts = roundMoney(
+    balances.reduce((sum, item) => sum + item.balance, 0),
+  );
+  const holdingSum = roundMoney(
+    holdings.reduce((sum, item) => sum + item.amount, 0),
+  );
   return {
     accounts,
     holdings: holdingSum,
@@ -1658,7 +1718,7 @@ export async function createHolding(
     name: input.name.trim(),
     kind: input.kind,
     institution: input.institution?.trim() ?? "",
-    amount: Math.max(0, input.amount),
+    amount: roundMoney(Math.max(0, input.amount)),
     annual_rate: Math.max(0, input.annual_rate ?? 0),
     compounding: input.compounding ?? (input.annual_rate ? "simple" : "none"),
     start_date: input.start_date ?? todayIso(),
@@ -1695,7 +1755,9 @@ export async function updateHolding(
   const existing = await db.holdings.get(id);
   if (!existing || existing.deleted_at) return;
   const next: Partial<Holding> = { ...patch, ...touchMeta() };
-  if (patch.amount !== undefined) next.amount = Math.max(0, patch.amount);
+  if (patch.amount !== undefined) {
+    next.amount = roundMoney(Math.max(0, patch.amount));
+  }
   if (patch.annual_rate !== undefined) {
     next.annual_rate = Math.max(0, patch.annual_rate);
   }
@@ -1809,16 +1871,23 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
       if ((tx.hold_status ?? "held") === "held") heldOutstanding += tx.amount;
     }
   }
-  const selfPay = Math.max(0, expense - reimbursableReceived - splitSettled);
+  const roundedIncome = roundMoney(income);
+  const roundedExpense = roundMoney(expense);
+  const roundedHeld = roundMoney(held);
+  const roundedHeldOutstanding = roundMoney(heldOutstanding);
+  const roundedReimbPending = roundMoney(reimbursablePending);
+  const selfPay = roundMoney(
+    Math.max(0, roundedExpense - reimbursableReceived - splitSettled),
+  );
   return {
-    income,
-    expense,
-    held,
-    heldOutstanding,
-    outflow: selfPay + held,
+    income: roundedIncome,
+    expense: roundedExpense,
+    held: roundedHeld,
+    heldOutstanding: roundedHeldOutstanding,
+    outflow: roundMoney(selfPay + roundedHeld),
     // Net uses full cash expense so salary/補助 income is not double-counted.
-    net: income - expense,
-    reimbursablePending,
+    net: roundMoney(roundedIncome - roundedExpense),
+    reimbursablePending: roundedReimbPending,
     selfPay,
   };
 }
@@ -1844,12 +1913,16 @@ export function categoryBreakdown(
       amount: 0,
       treatAmount: 0,
     };
-    bucket.amount += amount;
-    if (type === "expense" && tx.tag === TREAT_TAG) bucket.treatAmount += amount;
+    bucket.amount = roundMoney(bucket.amount + amount);
+    if (type === "expense" && tx.tag === TREAT_TAG) {
+      bucket.treatAmount = roundMoney(bucket.treatAmount + amount);
+    }
     map.set(key, bucket);
   }
 
-  const total = [...map.values()].reduce((sum, bucket) => sum + bucket.amount, 0);
+  const total = roundMoney(
+    [...map.values()].reduce((sum, bucket) => sum + bucket.amount, 0),
+  );
   const categoryMap = Object.fromEntries(
     categories.map((category) => [category.id, category]),
   );
@@ -1884,10 +1957,14 @@ export function groupTransactionsByDay(
       transactions: [],
     };
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
-      bucket.income += tx.amount;
+      bucket.income = roundMoney(bucket.income + tx.amount);
     }
-    if (tx.type === "expense") bucket.expense += expenseDisplayAmount(tx);
-    if (tx.type === "hold") bucket.held += tx.amount;
+    if (tx.type === "expense") {
+      bucket.expense = roundMoney(bucket.expense + expenseDisplayAmount(tx));
+    }
+    if (tx.type === "hold") {
+      bucket.held = roundMoney(bucket.held + tx.amount);
+    }
     bucket.transactions.push(tx);
     map.set(tx.date, bucket);
   }
@@ -1913,9 +1990,11 @@ export function yearlyTotals(
     if (!row) continue;
     if (tx.type === "income") {
       if (isHoldRefundIncome(tx, refundIds)) continue;
-      row.income += tx.amount;
+      row.income = roundMoney(row.income + tx.amount);
     }
-    if (tx.type === "expense") row.expense += expenseDisplayAmount(tx);
+    if (tx.type === "expense") {
+      row.expense = roundMoney(row.expense + expenseDisplayAmount(tx));
+    }
   }
   return years;
 }
@@ -1932,10 +2011,12 @@ export function monthlyTotalsForYear(transactions: Transaction[]) {
     const month = Number(tx.date.slice(5, 7));
     if (!month || month < 1 || month > 12) continue;
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
-      months[month - 1].income += tx.amount;
+      months[month - 1].income = roundMoney(months[month - 1].income + tx.amount);
     }
     if (tx.type === "expense") {
-      months[month - 1].expense += expenseDisplayAmount(tx);
+      months[month - 1].expense = roundMoney(
+        months[month - 1].expense + expenseDisplayAmount(tx),
+      );
     }
   }
   return months;
@@ -1957,8 +2038,8 @@ export function compareSummaries(
   current: PeriodSummary,
   previous: PeriodSummary,
 ): SummaryComparison {
-  const incomeDelta = current.income - previous.income;
-  const expenseDelta = current.selfPay - previous.selfPay;
+  const incomeDelta = roundMoney(current.income - previous.income);
+  const expenseDelta = roundMoney(current.selfPay - previous.selfPay);
   return {
     incomeDelta,
     expenseDelta,
@@ -1979,9 +2060,11 @@ export function dailyTrend(transactions: Transaction[]): DailyTrendPoint[] {
       expense: 0,
     };
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
-      point.income += tx.amount;
+      point.income = roundMoney(point.income + tx.amount);
     }
-    if (tx.type === "expense") point.expense += expenseDisplayAmount(tx);
+    if (tx.type === "expense") {
+      point.expense = roundMoney(point.expense + expenseDisplayAmount(tx));
+    }
     map.set(tx.date, point);
   }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));

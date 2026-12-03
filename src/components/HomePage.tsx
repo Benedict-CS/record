@@ -24,7 +24,7 @@ import {
   useAccounts,
   useCategories,
   useLedgerEndYear,
-  useMonthTransactions,
+  useMonthTransactionsQuery,
   useSeedReady,
 } from "@/lib/hooks/useLedgerData";
 import type { Transaction } from "@/lib/types";
@@ -51,7 +51,10 @@ export function HomePage() {
 
   const accounts = useAccounts();
   const categories = useCategories();
-  const transactions = useMonthTransactions(year, month);
+  const { items: transactions, loading: txLoading } = useMonthTransactionsQuery(
+    year,
+    month,
+  );
   const endYear = useLedgerEndYear();
 
   // /?y=2025&m=12 opens that month (year report). Done before the empty-month jump.
@@ -102,6 +105,7 @@ export function HomePage() {
       openedForBook.current = bookId;
       return;
     }
+    if (txLoading) return;
     if (transactions.length > 0) {
       openedForBook.current = bookId;
       return;
@@ -134,7 +138,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [ready, bookId, currentYear, currentMonth, transactions.length, endYear]);
+  }, [ready, bookId, currentYear, currentMonth, txLoading, transactions.length, endYear]);
 
   const visibleTransactions = useMemo(() => {
     if (typeFilter === "all") return transactions;

@@ -7,12 +7,15 @@ import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
 import { DiscountField } from "@/components/DiscountField";
 import { NoteSuggest } from "@/components/NoteSuggest";
+import { ReceiptField } from "@/components/ReceiptField";
 import { SplitField } from "@/components/SplitField";
 import { TreatTagField } from "@/components/TreatTagField";
 import { BorrowedField } from "@/components/BorrowedField";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { formatCalcNumber } from "@/lib/calculator";
+import { db } from "@/lib/db/schema";
+import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
 import {
   normalizeDiscountAmount,
   normalizeDiscountSource,
@@ -30,8 +33,9 @@ import {
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
 import { rememberAccount, rememberHolding, rememberTxType } from "@/lib/last-account";
 import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
+import { compressReceiptFile } from "@/lib/receipt";
 import { HOLD_REFUND_NOTE_PREFIX } from "@/lib/reimbursement";
-import { parseSplits, splitsOverAmount } from "@/lib/split";
+import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { useHoldings } from "@/lib/hooks/useLedgerData";
 import { runSync } from "@/lib/sync/engine";
@@ -103,6 +107,16 @@ export function TransactionEditor({
   const [discountSource, setDiscountSource] = useState(
     transaction.discount_source ?? "",
   );
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [clearReceipt, setClearReceipt] = useState(false);
+  const [linkedHoldRefundTxId, setLinkedHoldRefundTxId] = useState<string | null>(
+    null,
+  );
+  const [deletedCategoryLookup, setDeletedCategoryLookup] = useState<{
+    id: string;
+    category: Category | null;
+  } | null>(null);
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
   const [saving, setSaving] = useState(false);
@@ -158,6 +172,9 @@ export function TransactionEditor({
     setSplits(parseSplits(transaction.splits));
     setDiscountAmount(normalizeDiscountAmount(transaction.discount_amount));
     setDiscountSource(transaction.discount_source ?? "");
+    setReceiptPreview(null);
+    setReceiptFile(null);
+    setClearReceipt(false);
     setError(null);
   }
 
@@ -182,12 +199,75 @@ export function TransactionEditor({
   const cashMove =
     (type === "expense" || type === "income") && selectedAccount?.type === "cash";
   const availableCategoryIds = filteredCategories.map((row) => row.id);
+  const isPreservedDeletedCategory =
+    type !== "hold" &&
+    Boolean(categoryId) &&
+    !availableCategoryIds.includes(categoryId);
+  const isLinkedHoldRefund =
+    transaction.type === "income" && linkedHoldRefundTxId === transaction.id;
+  const deletedCategory =
+    isPreservedDeletedCategory && deletedCategoryLookup?.id === categoryId
+      ? deletedCategoryLookup.category
+      : null;
   const effectiveCategoryId =
     type === "hold"
       ? categoryId && availableCategoryIds.includes(categoryId)
         ? categoryId
         : null
-      : preferredCategoryId(categoryId, "", availableCategoryIds);
+      : isPreservedDeletedCategory
+        ? categoryId
+        : isLinkedHoldRefund && !categoryId
+          ? ""
+          : preferredCategoryId(categoryId, "", availableCategoryIds);
+
+  useEffect(() => {
+    if (transaction.type !== "income") return;
+    let cancelled = false;
+    void db.transactions
+      .where("book_id")
+      .equals(transaction.book_id)
+      .filter(
+        (tx) =>
+          !tx.deleted_at &&
+          tx.type === "hold" &&
+          tx.release_transaction_id === transaction.id,
+      )
+      .first()
+      .then((linked) => {
+        if (!cancelled) {
+          setLinkedHoldRefundTxId(linked ? transaction.id : null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [transaction.id, transaction.type, transaction.book_id]);
+
+  useEffect(() => {
+    if (!isPreservedDeletedCategory || !categoryId) return;
+    let cancelled = false;
+    void db.categories.get(categoryId).then((row) => {
+      if (!cancelled) {
+        setDeletedCategoryLookup({ id: categoryId, category: row ?? null });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreservedDeletedCategory, categoryId]);
+
+  useEffect(() => {
+    if (!transaction.receipt_path || clearReceipt || receiptFile) {
+      return;
+    }
+    let cancelled = false;
+    void getReceipt(transaction.id).then((row) => {
+      if (!cancelled) setReceiptPreview(row?.data_url ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [transaction.id, transaction.receipt_path, clearReceipt, receiptFile]);
 
   useEffect(() => {
     if (!book?.id) return;
@@ -359,11 +439,21 @@ export function TransactionEditor({
       setError("請先建立帳戶");
       return;
     }
+    if (isLinkedHoldRefund) {
+      if (type !== "income") {
+        setError("扣住退回紀錄只能維持收入類型");
+        return;
+      }
+      if (!note.trim().startsWith(HOLD_REFUND_NOTE_PREFIX)) {
+        setError(`扣住退回紀錄的備註需保留「${HOLD_REFUND_NOTE_PREFIX}」開頭`);
+        return;
+      }
+    }
     if (type === "hold" && !note.trim()) {
       setError("請寫明扣住項目，例如：宿舍押金");
       return;
     }
-    if (type !== "hold" && !effectiveCategoryId) {
+    if (type !== "hold" && !isLinkedHoldRefund && !effectiveCategoryId) {
       setError("請選擇分類");
       return;
     }
@@ -391,9 +481,30 @@ export function TransactionEditor({
       setError("別人的份額加起來超過這筆總金額");
       return;
     }
+    if (
+      type === "expense" &&
+      deductionsOverAmount(amount, reimbursable, splits)
+    ) {
+      setError("待報銷加上分帳金額不可大於實付金額");
+      return;
+    }
 
     setSaving(true);
     try {
+      let receipt_path = clearReceipt
+        ? null
+        : (transaction.receipt_path ?? null);
+      if (clearReceipt) {
+        await deleteReceipt(transaction.id);
+      } else if (receiptFile) {
+        const compressed = await compressReceiptFile(receiptFile);
+        receipt_path = await putReceipt({
+          id: transaction.id,
+          mime: compressed.mime,
+          dataUrl: compressed.dataUrl,
+        });
+      }
+
       await updateTransaction(transaction.id, {
         type,
         amount,
@@ -403,6 +514,7 @@ export function TransactionEditor({
         category_id: effectiveCategoryId ? String(effectiveCategoryId) : null,
         transfer_account_id: null,
         hold_status: type === "hold" ? (transaction.hold_status ?? "held") : null,
+        receipt_path,
         splits: type === "expense" ? splits : null,
         reimbursable_amount:
           type === "expense" && reimbursable != null && reimbursable > 0
@@ -529,6 +641,11 @@ export function TransactionEditor({
                 這筆扣住已退回。金額與類型已鎖定；帳戶餘額已透過退回紀錄還原。
               </p>
             ) : null}
+            {isLinkedHoldRefund ? (
+              <p className="rounded-xl border border-emerald-200/70 bg-emerald-50/80 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200">
+                這筆是扣住款項的退回紀錄。類型固定為收入，備註需保留「{HOLD_REFUND_NOTE_PREFIX}」開頭。
+              </p>
+            ) : null}
 
             <div className="grid grid-cols-3 gap-2">
               {(
@@ -541,7 +658,7 @@ export function TransactionEditor({
                 <button
                   key={value}
                   type="button"
-                  disabled={isReleasedHold}
+                  disabled={isReleasedHold || (isLinkedHoldRefund && value !== "income")}
                   onClick={() => {
                     setType(value);
                     setCategoryId("");
@@ -679,6 +796,21 @@ export function TransactionEditor({
               </p>
             ) : null}
 
+            <ReceiptField
+              transactionId={transaction.id}
+              previewUrl={clearReceipt ? null : receiptPreview}
+              disabled={isReleasedHold}
+              onPick={(file) => {
+                setReceiptFile(file);
+                setClearReceipt(false);
+              }}
+              onClear={() => {
+                setReceiptFile(null);
+                setReceiptPreview(null);
+                setClearReceipt(true);
+              }}
+            />
+
             <NoteSuggest
               label={type === "hold" ? "扣住項目" : "備註"}
               value={note}
@@ -692,6 +824,16 @@ export function TransactionEditor({
             {type !== "hold" ? (
               <div className="block">
                 <span className="mb-1.5 block text-xs text-[var(--muted)]">分類</span>
+                {isPreservedDeletedCategory ? (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[rgba(15,122,95,0.08)] px-3 py-2 text-xs text-[var(--ink)]">
+                    <span>
+                      原分類：{deletedCategory?.name ?? "原分類"}（已刪除，儲存時會保留）
+                    </span>
+                    <span className="shrink-0 font-medium text-[var(--accent)]">
+                      保留中
+                    </span>
+                  </div>
+                ) : null}
                 {filteredCategories.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-4 text-center text-xs text-[var(--muted)]">
                     還沒有分類。

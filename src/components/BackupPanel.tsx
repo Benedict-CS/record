@@ -145,7 +145,7 @@ export function BackupPanel() {
         type="button"
         onClick={() => void onExport()}
         disabled={busy !== null}
-        className="min-h-11 w-full rounded-md bg-[var(--ink)] px-4 py-2.5 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
+        className="min-h-11 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-50"
       >
         {busy === "export" ? "正在匯出…" : "匯出備份"}
       </button>
@@ -218,7 +218,7 @@ export function BackupPanel() {
               type="button"
               onClick={() => void runImport()}
               disabled={busy !== null}
-              className="min-h-11 rounded-md bg-rose-600 px-3 text-sm font-medium text-white disabled:opacity-50"
+              className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 shadow-2xs transition hover:bg-rose-100 active:scale-[0.99] disabled:opacity-50"
             >
               {busy === "import" ? "正在覆蓋…" : "確定覆蓋"}
             </button>
@@ -228,7 +228,7 @@ export function BackupPanel() {
             type="button"
             onClick={onImportClick}
             disabled={!file || busy !== null}
-            className="min-h-11 w-full rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
+            className="min-h-11 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2.5 text-sm font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-[0.99] disabled:opacity-50"
           >
             {busy === "import"
               ? "正在匯入…"

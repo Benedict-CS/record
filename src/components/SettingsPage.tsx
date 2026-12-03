@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { accountLabel } from "@/lib/account-name";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
+import { BackupPanel } from "@/components/BackupPanel";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 
@@ -141,7 +142,7 @@ export function SettingsPage() {
                 </p>
                 <Link
                   href="/login"
-                  className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)]"
+                  className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95"
                 >
                   去登入
                 </Link>
@@ -149,6 +150,8 @@ export function SettingsPage() {
             )}
           </section>
         ) : null}
+
+        <BackupPanel />
       </div>
     </AppShell>
   );

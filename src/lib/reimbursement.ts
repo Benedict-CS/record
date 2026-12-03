@@ -1,3 +1,4 @@
+import { roundMoney } from "./calculator";
 import type { SplitShare, Transaction } from "@/lib/types";
 
 /**
@@ -27,7 +28,7 @@ export function expenseDisplayAmount(tx: Pick<
       }
     }
   }
-  return Math.max(0, tx.amount - deduct);
+  return roundMoney(Math.max(0, tx.amount - deduct));
 }
 
 /** Note prefix releaseHold() writes on the refund income. */

@@ -68,6 +68,16 @@ export function splitsOverAmount(
   return splitTotal(splits) > amount + 0.001;
 }
 
+/** True when pending/settled reimbursements plus split shares exceed the paid amount. */
+export function deductionsOverAmount(
+  amount: number,
+  reimbursable: number | null | undefined,
+  splits: SplitShare[] | null | undefined,
+): boolean {
+  const reimb = reimbursable != null && reimbursable > 0 ? roundMoney(reimbursable) : 0;
+  return roundMoney(reimb + splitTotal(splits)) > roundMoney(amount) + 0.001;
+}
+
 export function splitsSummary(
   amount: number,
   splits: SplitShare[] | null | undefined,

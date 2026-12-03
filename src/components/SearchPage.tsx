@@ -120,8 +120,35 @@ export function SearchPage() {
     () => searchBounds(dateFrom, dateTo),
     [dateFrom, dateTo],
   );
+  const [normalizedFrom, normalizedTo] = useMemo(() => {
+    if (dateFrom && dateTo && dateFrom > dateTo) return [dateTo, dateFrom];
+    return [dateFrom, dateTo];
+  }, [dateFrom, dateTo]);
+  const searchOptions = useMemo(() => {
+    const min = amountMin.trim() ? Number(amountMin) : null;
+    const max = amountMax.trim() ? Number(amountMax) : null;
+    return {
+      startDate: dateFrom || dateTo ? bounds.start : undefined,
+      endDateExclusive: dateFrom || dateTo ? bounds.endExclusive : undefined,
+      type: type === "all" ? undefined : type,
+      categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
+      accountIds: accountIds.length > 0 ? accountIds : undefined,
+      amountMin: min !== null && Number.isFinite(min) ? min : null,
+      amountMax: max !== null && Number.isFinite(max) ? max : null,
+    };
+  }, [
+    dateFrom,
+    dateTo,
+    bounds.start,
+    bounds.endExclusive,
+    type,
+    categoryIds,
+    accountIds,
+    amountMin,
+    amountMax,
+  ]);
 
-  const keywordResults = useSearchTransactions(query);
+  const keywordResults = useSearchTransactions(query, searchOptions);
   const rangedResults = useTransactionsBetween(
     bounds.start,
     bounds.endExclusive,
@@ -152,8 +179,8 @@ export function SearchPage() {
             : false);
         if (!matched) return false;
       }
-      if (dateFrom && tx.date < dateFrom) return false;
-      if (dateTo && tx.date > dateTo) return false;
+      if (normalizedFrom && tx.date < normalizedFrom) return false;
+      if (normalizedTo && tx.date > normalizedTo) return false;
       if (min !== null && Number.isFinite(min) && tx.amount < min) return false;
       if (max !== null && Number.isFinite(max) && tx.amount > max) return false;
       return true;
@@ -181,8 +208,8 @@ export function SearchPage() {
     type,
     categoryIds,
     accountIds,
-    dateFrom,
-    dateTo,
+    normalizedFrom,
+    normalizedTo,
     amountMin,
     amountMax,
     sort,
@@ -245,7 +272,12 @@ export function SearchPage() {
 
   async function handleBatchDelete() {
     if (visibleSelectedRows.length === 0) return;
-    const targetIds = visibleSelectedRows.map((r) => r.id);
+    // Delete holds before refund incomes so paired deletions stay atomic, and
+    // restore in reverse order on Undo so holds are always live before re-linking.
+    const orderedRows = [...visibleSelectedRows].sort(
+      (a, b) => (a.type === "hold" ? 0 : 1) - (b.type === "hold" ? 0 : 1),
+    );
+    const targetIds = orderedRows.map((r) => r.id);
     const count = targetIds.length;
     const ok = await confirm({
       title: `刪除選取的 ${count} 筆紀錄？`,
@@ -271,7 +303,7 @@ export function SearchPage() {
           label: "復原",
           onClick: () => {
             void (async () => {
-              for (const pair of deletedPairs) {
+              for (const pair of [...deletedPairs].reverse()) {
                 await restoreDeletedPair(pair);
               }
               void runSync();

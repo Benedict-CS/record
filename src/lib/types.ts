@@ -123,9 +123,8 @@ export interface RecurringRule extends SyncMeta {
   /** First month that may post, YYYY-MM. Earlier months are never backfilled. */
   start_month: string;
   /**
-   * Last month that may post, YYYY-MM. Null means open-ended: post when each
-   * due day arrives. A value posts every month in the span as soon as the
-   * rule is saved.
+   * Last month that may post, YYYY-MM. Null means open-ended. Months post
+   * once each due day arrives and stop after end_month.
    */
   end_month: string | null;
   /**
