@@ -212,6 +212,8 @@ export function TransactionForm({
     (type === "expense" || type === "income") && selectedAccount?.type === "bank";
   const cashMove =
     (type === "expense" || type === "income") && selectedAccount?.type === "cash";
+  const creditMove =
+    (type === "expense" || type === "income") && selectedAccount?.type === "credit";
   const spendableHoldings = holdings.filter((holding) =>
     isSpendableBankHolding(holding.kind),
   );
@@ -736,6 +738,14 @@ export function TransactionForm({
         {cashMove ? (
           <p className="text-[11px] leading-relaxed text-[var(--muted)]">
             現金不會自動改動存款，請自己到存款頁調整現金。
+          </p>
+        ) : null}
+
+        {creditMove ? (
+          <p className="rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 py-2 text-[11px] leading-relaxed text-[#1E40AF]">
+            {type === "expense"
+              ? "信用卡支出會計入本月花費與待繳卡費，暫不扣銀行活存；扣款時到「存款」點「繳信用卡費」即可。"
+              : "信用卡退款／回饋會減少待繳卡費，不會加進銀行活存。"}
           </p>
         ) : null}
 
