@@ -757,14 +757,32 @@ export function HoldingsPage() {
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <p className="text-xs text-[var(--muted)]">
               {creditSummary.accounts.length > 0
-                ? `${book?.name ?? "帳本"}現在總存款（實際尚未扣卡費）`
+                ? `${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費）`
                 : `${book?.name ?? "帳本"}存款總額`}
             </p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
-              {formatMoney(totalHoldings, currency)}
+            <p
+              className={[
+                "mt-1 text-2xl font-semibold tabular-nums",
+                creditSummary.accounts.length > 0 && netAvailable < 0
+                  ? "text-rose-700"
+                  : "text-[var(--ink)]",
+              ].join(" ")}
+            >
+              {formatMoney(
+                creditSummary.accounts.length > 0 ? netAvailable : totalHoldings,
+                currency,
+              )}
             </p>
             {creditSummary.accounts.length > 0 ? (
               <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">
+                    目前帳戶總存款（尚未扣款）
+                  </span>
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">
+                    {formatMoney(totalHoldings, currency)}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">
                     待繳信用卡卡費（尚未扣款）
@@ -777,20 +795,9 @@ export function HoldingsPage() {
                         : "text-emerald-700",
                     ].join(" ")}
                   >
-                    {formatMoney(creditSummary.totalUnpaidDebt, currency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">
-                    預估扣掉卡費後還剩（僅試算）
-                  </span>
-                  <span
-                    className={[
-                      "text-sm font-semibold tabular-nums",
-                      netAvailable < 0 ? "text-rose-700" : "text-[var(--ink)]",
-                    ].join(" ")}
-                  >
-                    {formatMoney(netAvailable, currency)}
+                    {creditSummary.totalUnpaidDebt > 0
+                      ? `-${formatMoney(creditSummary.totalUnpaidDebt, currency)}`
+                      : formatMoney(0, currency)}
                   </span>
                 </div>
                 <div className="mt-1 grid grid-cols-2 gap-2">

@@ -10,7 +10,10 @@ import {
   compareSameDayTransactions,
 } from "@/lib/day-order";
 import { roundMoney } from "@/lib/calculator";
-import { openingBalanceForTargetDebt } from "@/lib/credit-card";
+import {
+  creditCardDebtSummaryFromBalances,
+  openingBalanceForTargetDebt,
+} from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
 import { rankNotes } from "@/lib/note-suggest";
 import { seedBookContents } from "@/lib/db/seed";
@@ -1770,14 +1773,13 @@ export async function bookTotals(
   const holdingSum = roundMoney(
     holdings.reduce((sum, item) => sum + item.amount, 0),
   );
+  const creditDebt = creditCardDebtSummaryFromBalances(balances).totalUnpaidDebt;
   return {
     accounts,
     holdings: holdingSum,
     held,
-    // Wealth headline = deposits only. Outstanding holds are cash still yours
-    // but already reflected in day-to-day accounts when refunded; do not add held
-    // here or 淨資產 drops on 已退回.
-    total: holdingSum,
+    // Wealth headline = deposits minus unpaid credit card debt.
+    total: roundMoney(holdingSum - creditDebt),
   };
 }
 
