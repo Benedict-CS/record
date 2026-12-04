@@ -2,6 +2,7 @@ import {
   creditCardDebtSummary,
   creditCardDebtSummaryFromBalances,
   isCreditCardPayment,
+  openingBalanceForTargetDebt,
 } from "./credit-card";
 import type { Account, Transaction } from "./types";
 
@@ -165,6 +166,23 @@ assert(
     [bank, cardA],
   ),
   "non-transfer transaction is not a credit card payment",
+);
+
+// 6. Setting target unpaid debt computes exact opening_balance cleanly without adding expenses
+const targetOpening = openingBalanceForTargetDebt("cc-1", 14143, [
+  makeTx({ type: "expense", amount: 143, account_id: "cc-1" }),
+]);
+assert(
+  targetOpening === -14000,
+  `expected opening_balance -14000 with 143 expense to reach 14143 debt, got ${targetOpening}`,
+);
+const adjustedSummary = creditCardDebtSummary(
+  [{ id: "cc-1", type: "credit", opening_balance: targetOpening, deleted_at: null }],
+  [makeTx({ type: "expense", amount: 143, account_id: "cc-1" })],
+);
+assert(
+  adjustedSummary.totalUnpaidDebt === 14143,
+  `adjusted opening_balance produces exact unpaidDebt 14143, got ${adjustedSummary.totalUnpaidDebt}`,
 );
 
 console.log("credit card tests ok");

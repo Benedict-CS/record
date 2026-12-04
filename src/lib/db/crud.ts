@@ -10,6 +10,7 @@ import {
   compareSameDayTransactions,
 } from "@/lib/day-order";
 import { roundMoney } from "@/lib/calculator";
+import { openingBalanceForTargetDebt } from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
 import { rankNotes } from "@/lib/note-suggest";
 import { seedBookContents } from "@/lib/db/seed";
@@ -838,6 +839,41 @@ export async function payCreditCardBill(
     holding_id: input.holdingId,
     category_id: null,
   });
+}
+
+/**
+ * Update a credit card account's pending unpaid debt directly without
+ * deducting any bank holdings or adding fake expense transactions.
+ */
+export async function setCreditCardPendingDebt(
+  bookId: string,
+  creditAccountId: string,
+  targetDebt: number,
+): Promise<void> {
+  const safeDebt = roundMoney(targetDebt);
+  if (!Number.isFinite(safeDebt) || safeDebt < 0) {
+    throw new Error("待繳卡費金額不能小於 0");
+  }
+  const creditAccount = await db.accounts.get(creditAccountId);
+  if (
+    !creditAccount ||
+    creditAccount.deleted_at ||
+    creditAccount.book_id !== bookId ||
+    creditAccount.type !== "credit"
+  ) {
+    throw new Error("找不到對應的信用卡帳戶");
+  }
+  const transactions = await db.transactions
+    .where("book_id")
+    .equals(bookId)
+    .filter((row) => !row.deleted_at)
+    .toArray();
+  const nextOpening = openingBalanceForTargetDebt(
+    creditAccountId,
+    safeDebt,
+    transactions,
+  );
+  await updateAccount(creditAccountId, { opening_balance: nextOpening });
 }
 
 export async function updateTransaction(

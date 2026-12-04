@@ -19,6 +19,7 @@ import {
   payCreditCardBill,
   recordHoldingInterest,
   restoreHolding,
+  setCreditCardPendingDebt,
   softDeleteHolding,
   updateHolding,
 } from "@/lib/db/crud";
@@ -256,10 +257,13 @@ function PayCreditCardSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="繳信用卡費"
-      description="從銀行存款扣款並折抵信用卡待繳，不會重複計入支出"
+      title="已扣款／繳清信用卡費"
+      description="⚠️ 僅在銀行已經實際扣款時使用；送出後會直接從所選存款扣掉這筆金額"
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
+        <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs leading-relaxed text-[#92400E]">
+          還沒被銀行扣款時請勿按這裡，請改用「設定待繳卡費（不扣存款）」。
+        </p>
         <label className="block">
           <span className="mb-1 block text-xs text-[var(--muted)]">
             信用卡帳戶
@@ -404,7 +408,148 @@ function PayCreditCardSheet({
           }
           className="min-h-12 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2.5 text-sm font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
         >
-          {submitting ? "處理中…" : "確認繳款"}
+          {submitting ? "處理中…" : "確認銀行已扣款"}
+        </button>
+      </form>
+    </BottomSheet>
+  );
+}
+
+function SetCreditDebtSheet({
+  open,
+  onClose,
+  bookId,
+  currency,
+  creditCards,
+  onUpdated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  bookId: string | null;
+  currency: string;
+  creditCards: CreditCardAccountDebt[];
+  onUpdated: (message: string) => void;
+}) {
+  const defaultCard =
+    creditCards.find((item) => item.unpaidDebt > 0) ?? creditCards[0] ?? null;
+  const [creditAccountId, setCreditAccountId] = useState(
+    defaultCard?.account.id ?? "",
+  );
+  const [debtText, setDebtText] = useState(() =>
+    defaultCard && defaultCard.unpaidDebt > 0
+      ? String(defaultCard.unpaidDebt)
+      : "",
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedCard =
+    creditCards.find((item) => item.account.id === creditAccountId) ??
+    defaultCard;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    if (!bookId) {
+      setError("尚未選擇帳本，請稍後再試");
+      return;
+    }
+    if (!selectedCard) {
+      setError("找不到信用卡帳戶");
+      return;
+    }
+    const parsedDebt = debtText.trim() === "" ? 0 : roundMoney(Number(debtText));
+    if (!Number.isFinite(parsedDebt) || parsedDebt < 0) {
+      setError("請輸入 0 或正數的待繳金額");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await setCreditCardPendingDebt(
+        bookId,
+        selectedCard.account.id,
+        parsedDebt,
+      );
+      void runSync();
+      onUpdated(
+        `已記錄「${selectedCard.account.name}」待繳卡費 ${formatMoney(parsedDebt, currency)}（銀行存款未扣）`,
+      );
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err, "更新待繳卡費失敗"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="設定待繳信用卡卡費"
+      description="只記錄目前還沒扣款的待繳卡費，完全不會扣掉銀行存款"
+    >
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
+        <label className="block">
+          <span className="mb-1 block text-xs text-[var(--muted)]">
+            信用卡帳戶
+          </span>
+          <select
+            value={selectedCard?.account.id ?? ""}
+            onChange={(event) => {
+              const nextId = event.target.value;
+              setCreditAccountId(nextId);
+              const nextCard = creditCards.find(
+                (item) => item.account.id === nextId,
+              );
+              if (nextCard) {
+                setDebtText(
+                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "0",
+                );
+              }
+              setError(null);
+            }}
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+          >
+            {creditCards.map((item) => (
+              <option key={item.account.id} value={item.account.id}>
+                {item.account.name}（目前記錄 {formatMoney(item.unpaidDebt, currency)}）
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-xs text-[var(--muted)]">
+            目前待繳卡費（尚未從銀行扣款）
+          </span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            value={debtText}
+            onChange={(event) => {
+              setDebtText(event.target.value);
+              setError(null);
+            }}
+            placeholder="輸入待繳卡費金額，例：14143（填 0 代表無待繳）"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+          />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--muted)]">
+            這個數字只用來顯示「待繳卡費」與試算扣完卡費後剩餘，不會更改你的銀行存款餘額。
+          </p>
+        </label>
+
+        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+
+        <button
+          type="submit"
+          disabled={submitting || !selectedCard}
+          className="min-h-12 w-full rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-sm font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+        >
+          {submitting ? "儲存中…" : "儲存待繳金額（不扣存款）"}
         </button>
       </form>
     </BottomSheet>
@@ -424,6 +569,7 @@ export function HoldingsPage() {
   const [kindFilter, setKindFilter] = useState<HoldingKind | "all">("all");
   const [allocMode, setAllocMode] = useState<"kind" | "item">("kind");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [debtSheetOpen, setDebtSheetOpen] = useState(false);
   const [paySheetOpen, setPaySheetOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
   const [preview, setPreview] = useState<Holding | null>(null);
@@ -611,7 +757,7 @@ export function HoldingsPage() {
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <p className="text-xs text-[var(--muted)]">
               {creditSummary.accounts.length > 0
-                ? `${book?.name ?? "帳本"}帳面總存款`
+                ? `${book?.name ?? "帳本"}現在總存款（實際尚未扣卡費）`
                 : `${book?.name ?? "帳本"}存款總額`}
             </p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
@@ -621,24 +767,22 @@ export function HoldingsPage() {
               <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">
-                    信用卡待繳（未扣款）
+                    待繳信用卡卡費（尚未扣款）
                   </span>
                   <span
                     className={[
                       "font-semibold tabular-nums",
                       creditSummary.totalUnpaidDebt > 0
-                        ? "text-rose-700"
+                        ? "text-[#B45309]"
                         : "text-emerald-700",
                     ].join(" ")}
                   >
-                    {creditSummary.totalUnpaidDebt > 0
-                      ? `-${formatMoney(creditSummary.totalUnpaidDebt, currency)}`
-                      : formatMoney(0, currency)}
+                    {formatMoney(creditSummary.totalUnpaidDebt, currency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">
-                    扣除卡費後真實可用
+                    預估扣掉卡費後還剩（僅試算）
                   </span>
                   <span
                     className={[
@@ -649,13 +793,22 @@ export function HoldingsPage() {
                     {formatMoney(netAvailable, currency)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPaySheetOpen(true)}
-                  className="mt-1 flex min-h-11 w-full items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
-                >
-                  繳信用卡費
-                </button>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDebtSheetOpen(true)}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-xs font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95"
+                  >
+                    設定待繳（不扣款）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaySheetOpen(true)}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+                  >
+                    已扣款／繳清
+                  </button>
+                </div>
               </div>
             ) : null}
             <div
@@ -897,6 +1050,15 @@ export function HoldingsPage() {
         currency={currency}
         open={Boolean(preview)}
         onClose={() => setPreview(null)}
+      />
+      <SetCreditDebtSheet
+        key={debtSheetOpen ? "debt-open" : "debt-closed"}
+        open={debtSheetOpen}
+        onClose={() => setDebtSheetOpen(false)}
+        bookId={bookId}
+        currency={currency}
+        creditCards={creditSummary.accounts}
+        onUpdated={(message) => show(message, { variant: "success" })}
       />
       <PayCreditCardSheet
         key={paySheetOpen ? "pay-open" : "pay-closed"}

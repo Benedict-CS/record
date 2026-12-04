@@ -96,6 +96,39 @@ export function creditCardDebtSummary<
   return creditCardDebtSummaryFromBalances(balances);
 }
 
+/**
+ * Compute the account opening_balance needed so a credit card's live
+ * unpaidDebt equals `targetDebt` without touching any bank holdings or
+ * creating fake expense rows.
+ */
+export function openingBalanceForTargetDebt(
+  creditAccountId: string,
+  targetDebt: number,
+  transactions: readonly CreditTxLike[],
+): number {
+  const safeDebt = Math.max(0, roundMoney(targetDebt));
+  let txDelta = 0;
+  for (const tx of transactions) {
+    if (tx.deleted_at) continue;
+    if (tx.type === "income" && tx.account_id === creditAccountId) {
+      txDelta = roundMoney(txDelta + tx.amount);
+    } else if (
+      (tx.type === "expense" || tx.type === "hold") &&
+      tx.account_id === creditAccountId
+    ) {
+      txDelta = roundMoney(txDelta - tx.amount);
+    } else if (tx.type === "transfer") {
+      if (tx.account_id === creditAccountId) {
+        txDelta = roundMoney(txDelta - tx.amount);
+      }
+      if (tx.transfer_account_id === creditAccountId) {
+        txDelta = roundMoney(txDelta + tx.amount);
+      }
+    }
+  }
+  return normalizeZero(roundMoney(-safeDebt - txDelta));
+}
+
 export function isCreditCardPayment(
   tx: Pick<Transaction, "type" | "transfer_account_id">,
   accounts: readonly Pick<Account, "id" | "type">[],

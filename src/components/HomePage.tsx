@@ -215,13 +215,13 @@ export function HomePage() {
             {creditSummary.totalUnpaidDebt > 0 ? (
               <Link
                 href="/holdings"
-                className="flex min-h-11 min-w-[10rem] flex-1 items-center justify-between gap-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 transition hover:bg-[#DBEAFE] active:scale-[0.99]"
+                className="flex min-h-11 min-w-[10rem] flex-1 items-center justify-between gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3 transition hover:bg-[#FEF3C7] active:scale-[0.99]"
               >
-                <span className="truncate text-xs font-medium text-[#1E40AF]">
-                  含待繳卡費
+                <span className="truncate text-xs font-medium text-[#92400E]">
+                  待繳卡費（未扣款）
                 </span>
-                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#2563EB]">
-                  -{formatMoney(creditSummary.totalUnpaidDebt, book?.currency)}
+                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#B45309]">
+                  {formatMoney(creditSummary.totalUnpaidDebt, book?.currency)}
                   <span aria-hidden>›</span>
                 </span>
               </Link>
