@@ -704,6 +704,19 @@ export function HoldingsPage() {
     return counts;
   }, [holdings]);
 
+  const kindGroups = useMemo(
+    () =>
+      HOLDING_KINDS.map((kind) => {
+        const items = holdings.filter((item) => item.kind === kind.id);
+        return {
+          ...kind,
+          count: items.length,
+          amount: roundMoney(items.reduce((sum, item) => sum + item.amount, 0)),
+        };
+      }).filter((group) => group.count > 0),
+    [holdings],
+  );
+
   function openCreate() {
     setEditing(null);
     setSheetOpen(true);
@@ -961,41 +974,77 @@ export function HoldingsPage() {
             新增存款／股票
           </button>
 
-          <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1 sm:-mx-4 sm:px-4">
-            <button
-              type="button"
-              onClick={() => setKindFilter("all")}
-              className={[
-                "min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition active:scale-95",
-                kindFilter === "all"
-                  ? "border border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]"
-                  : "border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]",
-              ].join(" ")}
-            >
-              全部 {holdings.length}
-            </button>
-            {HOLDING_KINDS.map((item) => {
-              const count = kindCounts.get(item.id) ?? 0;
-              if (count === 0 && kindFilter !== item.id) return null;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setKindFilter(item.id)}
-                  className={[
-                    "min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition active:scale-95",
-                    kindFilter === item.id
-                      ? "border border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]"
-                      : "border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]",
-                  ].join(" ")}
-                >
-                  {item.label} {count}
-                </button>
-              );
-            })}
-          </div>
+          {kindFilter === "all" ? (
+            <section className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">資產種類</h2>
+                <span className="text-[11px] text-[var(--muted)]">共 {holdings.length} 項</span>
+              </div>
+              {kindGroups.length > 0 ? (
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {kindGroups.map((group) => (
+                    <li key={group.id}>
+                      <button
+                        type="button"
+                        onClick={() => setKindFilter(group.id)}
+                        className="flex min-h-20 w-full items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-white active:scale-[0.99]"
+                      >
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]"
+                          aria-hidden
+                        >
+                          <svg className="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            {group.id === "stock" ? (
+                              <path d="M4 18V6m0 12h16M7 14l4-4 3 3 5-6" />
+                            ) : group.id === "deposit" ? (
+                              <path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8m8-16c0 5-8 5-8 8s8 3 8 8" />
+                            ) : group.id === "savings" ? (
+                              <path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18M12 4l9 4H3l9-4Z" />
+                            ) : (
+                              <path d="M4 7h16v12H4zM8 7V5h8v2m-5 4h2m-7 8h12" />
+                            )}
+                          </svg>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-[var(--ink)]">
+                            {group.label}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
+                            {group.hint} · {group.count} 項
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
+                            {formatMoney(group.amount, currency)}
+                          </span>
+                          <span className="text-[11px] text-[var(--muted)]">查看明細 ›</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)]/60 px-3 py-8 text-center text-sm text-[var(--muted)]">
+                  還沒有資產，先新增現金、存款或股票。
+                </p>
+              )}
+            </section>
+          ) : (
+            <section className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setKindFilter("all")}
+                className="min-h-10 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--ink)]"
+              >
+                ‹ 全部資產種類
+              </button>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">
+                {HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
+              </h2>
+            </section>
+          )}
 
-          {kindFilter === "stock" ? (
+          {kindFilter === "all" ? null : kindFilter === "stock" ? (
             <StockPortfolioPanel
               holdings={visible}
               bankHoldings={holdings
