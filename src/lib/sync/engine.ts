@@ -62,6 +62,14 @@ export function getSyncStatus() {
   return { status: currentStatus, message: currentMessage };
 }
 
+export function resetLocalSyncStatus() {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    setStatus("offline");
+    return;
+  }
+  setStatus("local", "未登入");
+}
+
 export function subscribeSyncStatus(listener: Listener) {
   listeners.add(listener);
   listener(currentStatus, currentMessage);

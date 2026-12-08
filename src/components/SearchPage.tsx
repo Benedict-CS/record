@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionList } from "@/components/TransactionList";
+import { isBorrowedPending } from "@/lib/borrowed";
 import { formatMoney } from "@/lib/format";
 import { searchBounds } from "@/lib/period-jump";
 import {
@@ -226,7 +227,9 @@ export function SearchPage() {
       if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
         income += tx.amount;
       }
-      if (tx.type === "expense") expense += expenseDisplayAmount(tx);
+      if (tx.type === "expense" && !isBorrowedPending(tx)) {
+        expense += expenseDisplayAmount(tx);
+      }
       if (tx.type === "hold") held += tx.amount;
     }
     return { income, expense, held };
@@ -436,7 +439,7 @@ export function SearchPage() {
                 <span className="mb-1.5 block text-xs text-[var(--muted)]">
                   類型
                 </span>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                   {TYPE_OPTIONS.map((option) => (
                     <button
                       key={option.id}
@@ -444,7 +447,7 @@ export function SearchPage() {
                       onClick={() => setType(option.id)}
                       aria-pressed={type === option.id}
                       className={[
-                        "min-h-11 rounded-xl px-2 text-xs font-medium transition",
+                        "min-h-11 rounded-xl px-2 text-xs font-medium whitespace-nowrap transition",
                         type === option.id
                           ? "bg-[var(--accent)] text-white"
                           : "bg-[var(--paper)] text-[var(--muted)]",
@@ -541,7 +544,7 @@ export function SearchPage() {
                     max={dateTo || undefined}
                     onChange={(event) => setDateFrom(event.target.value)}
                     aria-label="開始日期"
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                    className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                   <input
                     type="date"
@@ -549,7 +552,7 @@ export function SearchPage() {
                     min={dateFrom || undefined}
                     onChange={(event) => setDateTo(event.target.value)}
                     aria-label="結束日期"
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                    className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
@@ -567,7 +570,7 @@ export function SearchPage() {
                     onChange={(event) => setAmountMin(event.target.value)}
                     placeholder="最小"
                     aria-label="最小金額"
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                    className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
                   />
                   <input
                     type="number"
@@ -577,7 +580,7 @@ export function SearchPage() {
                     onChange={(event) => setAmountMax(event.target.value)}
                     placeholder="最大"
                     aria-label="最大金額"
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                    className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
@@ -588,7 +591,7 @@ export function SearchPage() {
             <span className="mb-1.5 block text-xs text-[var(--muted)]">
               排序
             </span>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
               {SORT_OPTIONS.map((option) => (
                 <button
                   key={option.id}
@@ -652,21 +655,21 @@ export function SearchPage() {
 
             {searching && results.length > 0 ? (
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+                <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
                   <p className="text-[11px] text-[var(--muted)]">實際花掉</p>
-                  <p className="mt-0.5 text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
                     {formatMoney(totals.expense, currency)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+                <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
                   <p className="text-[11px] text-[var(--muted)]">被扣住</p>
-                  <p className="mt-0.5 text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
                     {formatMoney(totals.held, currency)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+                <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
                   <p className="text-[11px] text-[var(--muted)]">收入合計</p>
-                  <p className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {formatMoney(totals.income, currency)}
                   </p>
                 </div>
@@ -714,7 +717,7 @@ export function SearchPage() {
       ) : null}
 
       {selecting && visibleSelectedIds.size > 0 ? (
-        <div className="fixed inset-x-0 bottom-16 z-40 mx-auto max-w-lg px-4">
+        <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-height)+var(--safe-bottom)+0.5rem)] z-[55] mx-auto max-w-lg px-4 md:max-w-2xl lg:max-w-3xl">
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/95 p-2.5 shadow-xl backdrop-blur-md">
             <span className="pl-1.5 text-xs font-medium text-[var(--ink)]">
               已選{" "}

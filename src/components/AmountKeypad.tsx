@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import {
   applyKey,
   evaluateExpression,
@@ -64,6 +65,7 @@ export function AmountKeypad({
   onClose,
 }: AmountKeypadProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [expression, setExpression] = useState(initialExpression);
   // Remember the seed inputs so the expression can be re-seeded during render
   // rather than from an effect. Re-seeding fires whenever `open` flips or the
@@ -97,11 +99,13 @@ export function AmountKeypad({
     setExpression((prev) => applyKey(prev, key));
   }
 
+  useBodyScrollLock(open);
+  useFocusTrap(dialogRef, open, onClose);
+
   useEffect(() => {
     if (!open) return;
 
-    const mapKeyboardKey = (event: KeyboardEvent): CalcKey | "escape" | null => {
-      if (event.key === "Escape") return "escape";
+    const mapKeyboardKey = (event: KeyboardEvent): CalcKey | null => {
       if (event.key === "Enter" || event.key === "=") return "equals";
       if (event.key === "Backspace") return "backspace";
       if (event.key === "Delete" || event.key === "Clear") return "clear";
@@ -140,11 +144,6 @@ export function AmountKeypad({
       if (!mapped) return;
       event.preventDefault();
 
-      if (mapped === "escape") {
-        onClose();
-        return;
-      }
-
       if (mapped === "equals") {
         setExpression((prev) => {
           const amount = toAmountValue(prev);
@@ -173,28 +172,35 @@ export function AmountKeypad({
   const canConfirm = toAmountValue(expression) !== null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col justify-end">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
         aria-label="關閉金額鍵盤"
+        tabIndex={-1}
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 w-full rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] shadow-lg"
-        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        tabIndex={-1}
+        className="sheet-enter relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-w-md md:rounded-2xl md:pb-3"
       >
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-          <h2 id={titleId} className="text-base font-medium text-[var(--ink)]">
-            輸入金額
-          </h2>
+          <div className="flex items-baseline gap-2">
+            <h2 id={titleId} className="text-base font-medium text-[var(--ink)]">
+              輸入金額
+            </h2>
+            <span className="hidden text-[11px] text-[var(--muted)] md:inline">
+              支援鍵盤輸入
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 min-w-11 rounded-md px-3 text-sm text-[var(--muted)]"
+            className="touch-manipulation min-h-11 min-w-11 rounded-md px-3 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
           >
             關閉
           </button>
@@ -220,7 +226,7 @@ export function AmountKeypad({
                 type="button"
                 onClick={() => handleKey(key)}
                 className={[
-                  "min-h-12 rounded-xl border border-[var(--line)] text-xl font-medium text-[var(--ink)] active:scale-[0.98]",
+                  "touch-manipulation select-none min-h-12 rounded-xl border border-[var(--line)] text-xl font-medium text-[var(--ink)] active:scale-[0.98]",
                   wide ? "col-span-3" : "",
                   key === "clear"
                     ? "bg-[var(--paper)] text-rose-700 dark:text-rose-400"
@@ -240,7 +246,7 @@ export function AmountKeypad({
             type="button"
             disabled={!canConfirm}
             onClick={() => handleConfirm()}
-            className="min-h-12 w-full rounded-xl bg-[var(--accent)] text-base font-medium text-white disabled:opacity-50"
+            className="touch-manipulation min-h-12 w-full rounded-xl bg-[var(--accent)] text-base font-medium text-white disabled:opacity-50"
           >
             完成
           </button>

@@ -89,8 +89,8 @@ export function RangePickerSheet({
         {/* Month Mode */}
         {draft.mode === "month" && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   開始月份
                 </label>
@@ -103,7 +103,7 @@ export function RangePickerSheet({
                         startYear: Number(e.target.value),
                       }))
                     }
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs sm:text-sm text-[var(--ink)]"
+                    className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--ink)] sm:text-sm"
                   >
                     {years.map((y) => (
                       <option key={y} value={y}>
@@ -119,7 +119,7 @@ export function RangePickerSheet({
                         startMonth: Number(e.target.value),
                       }))
                     }
-                    className="min-h-11 w-20 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs sm:text-sm text-[var(--ink)]"
+                    className="min-h-11 w-24 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--ink)] sm:w-20 sm:text-sm"
                   >
                     {MONTHS.map((m) => (
                       <option key={m} value={m}>
@@ -130,7 +130,7 @@ export function RangePickerSheet({
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   結束月份
                 </label>
@@ -143,7 +143,7 @@ export function RangePickerSheet({
                         endYear: Number(e.target.value),
                       }))
                     }
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs sm:text-sm text-[var(--ink)]"
+                    className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--ink)] sm:text-sm"
                   >
                     {years.map((y) => (
                       <option key={y} value={y}>
@@ -159,7 +159,7 @@ export function RangePickerSheet({
                         endMonth: Number(e.target.value),
                       }))
                     }
-                    className="min-h-11 w-20 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs sm:text-sm text-[var(--ink)]"
+                    className="min-h-11 w-24 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--ink)] sm:w-20 sm:text-sm"
                   >
                     {MONTHS.map((m) => (
                       <option key={m} value={m}>
@@ -299,7 +299,7 @@ export function RangePickerSheet({
         {draft.mode === "year" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   開始年份
                 </label>
@@ -311,7 +311,7 @@ export function RangePickerSheet({
                       startYear: Number(e.target.value),
                     }))
                   }
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)]"
+                  className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)]"
                 >
                   {years.map((y) => (
                     <option key={y} value={y}>
@@ -321,7 +321,7 @@ export function RangePickerSheet({
                 </select>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   結束年份
                 </label>
@@ -333,7 +333,7 @@ export function RangePickerSheet({
                       endYear: Number(e.target.value),
                     }))
                   }
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)]"
+                  className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)]"
                 >
                   {years.map((y) => (
                     <option key={y} value={y}>
@@ -394,7 +394,7 @@ export function RangePickerSheet({
         {draft.mode === "date" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   開始日期
                 </label>
@@ -404,11 +404,11 @@ export function RangePickerSheet({
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, dateFrom: e.target.value }))
                   }
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs sm:text-sm text-[var(--ink)]"
+                  className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs sm:text-sm text-[var(--ink)]"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-medium text-[var(--muted)]">
                   結束日期
                 </label>
@@ -418,7 +418,7 @@ export function RangePickerSheet({
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, dateTo: e.target.value }))
                   }
-                  className="mt-1 min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs sm:text-sm text-[var(--ink)]"
+                  className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs sm:text-sm text-[var(--ink)]"
                 />
               </div>
             </div>

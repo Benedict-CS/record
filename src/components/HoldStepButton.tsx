@@ -46,7 +46,7 @@ export function HoldStepButton({
       type="button"
       aria-label={ariaLabel}
       title={title}
-      className={className}
+      className={`${className} select-none`}
       onPointerDown={start}
       onPointerUp={clear}
       onPointerCancel={() => {

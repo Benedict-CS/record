@@ -60,7 +60,7 @@ export function AppShell({
   const name = accountLabel(user);
 
   return (
-    <div className="app-shell mx-auto flex min-h-full w-full max-w-lg flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+    <div className="app-shell mx-auto flex min-h-full w-full max-w-lg flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] md:max-w-2xl lg:max-w-3xl">
       <a
         href="#main-content"
         className="sr-only rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-medium text-[var(--accent)] focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
@@ -68,8 +68,8 @@ export function AppShell({
         跳到主要內容
       </a>
       <header className="mb-3 space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1">
             {backHref ? (
               <Link
                 href={backHref}
@@ -82,7 +82,7 @@ export function AppShell({
                 記帳本
               </p>
             )}
-            <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-2xl">
+            <h1 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-2xl">
               {title}
             </h1>
           </div>
@@ -93,7 +93,7 @@ export function AppShell({
                   href="/accounts"
                   aria-label="帳戶"
                   title="帳戶管理"
-                  className="inline-flex h-8 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
+                  className="inline-flex h-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium whitespace-nowrap text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
                 >
                   帳戶
                 </Link>
@@ -103,7 +103,7 @@ export function AppShell({
                   href="/search"
                   aria-label="搜尋"
                   title="快速搜尋"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
                 >
                   <svg
                     className="h-4 w-4"
@@ -132,7 +132,7 @@ export function AppShell({
                     ? "開啟登入同步"
                     : "開啟設定說明"
               }
-              className="inline-flex min-h-7 max-w-[10rem] items-center truncate px-1 text-xs text-[var(--accent)] underline-offset-2 hover:underline"
+              className="inline-flex min-h-7 max-w-[9.5rem] items-center truncate px-1 text-xs text-[var(--accent)] underline-offset-2 hover:underline"
             >
               {name
                 ? name
@@ -164,7 +164,7 @@ export function AppShell({
         className="bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-[var(--paper)]/95 backdrop-blur-md"
         aria-label="主要導覽"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 px-1">
+        <div className="mx-auto grid max-w-lg grid-cols-5 px-1 md:max-w-2xl lg:max-w-3xl">
           {NAV.map((item) => {
             const active = isActive(pathname, item);
             return (

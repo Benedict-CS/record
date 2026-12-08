@@ -455,10 +455,10 @@ export function BudgetsPage() {
                   : `${year} 年 ${month} 月`}
               實際花掉（不含扣住）
             </p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
-              {formatMoney(summary.selfPay, currency)}
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-2xl font-semibold tabular-nums text-[var(--ink)]">
+              <span>{formatMoney(summary.selfPay, currency)}</span>
               {effectiveOverallBudget.amount > 0 ? (
-                <span className="ml-2 text-sm font-normal text-[var(--muted)]">
+                <span className="text-sm font-normal text-[var(--muted)]">
                   / {formatMoney(effectiveOverallBudget.amount, currency)}
                   {effectiveOverallBudget.badgeText ? (
                     <span className="ml-1 inline-flex items-center rounded-md bg-[var(--line)]/60 px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted)]">
@@ -615,7 +615,7 @@ export function BudgetsPage() {
                   : "依支出分類設定上限，並對照該月已花金額。"}
               </p>
             </div>
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {categories.map((category) => {
                 const effective = effectiveCategoryBudgets[category.id] ?? {
                   amount: 0,

@@ -55,10 +55,7 @@ export function QuickTemplateBar() {
     <section className="space-y-2">
       <h2 className="text-sm font-medium text-[var(--ink)]">一鍵複用</h2>
       {/* -mx-3.5 matches the ≤400px shell padding, so the bleed never widens the page. */}
-      <div
-        className="-mx-3.5 overflow-x-auto px-3.5 sm:-mx-4 sm:px-4"
-        style={{ scrollbarWidth: "none" }}
-      >
+      <div className="no-scrollbar -mx-3.5 overflow-x-auto px-3.5 sm:-mx-4 sm:px-4">
         <ul className="flex w-max items-stretch gap-2 pb-0.5">
           {templates.map((template) => {
             const done = doneId === template.id;

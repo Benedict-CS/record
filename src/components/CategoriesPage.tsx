@@ -53,7 +53,7 @@ function CategorySection({
           尚無分類
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
           {items.map((category, index) => (
             <li key={category.id}>
               <div className="flex items-center gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] pr-1">

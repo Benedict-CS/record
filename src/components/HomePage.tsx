@@ -210,12 +210,12 @@ export function HomePage() {
             onJump={jumpTo}
             onGoCurrent={!isCurrentMonth ? goToCurrentMonth : undefined}
           />
-          <div className="flex flex-wrap gap-2 empty:hidden">
+          <div className="grid grid-cols-1 gap-2 empty:hidden sm:grid-cols-2">
             <PendingHomeLink />
             {creditSummary.totalUnpaidDebt > 0 ? (
               <Link
                 href="/holdings"
-                className="flex min-h-11 min-w-[10rem] flex-1 items-center justify-between gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3 transition hover:bg-[#FEF3C7] active:scale-[0.99]"
+                className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3 transition hover:bg-[#FEF3C7] active:scale-[0.99]"
               >
                 <span className="truncate text-xs font-medium text-[#92400E]">
                   待繳卡費（未扣款）

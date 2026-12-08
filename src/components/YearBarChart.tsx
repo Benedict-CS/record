@@ -46,11 +46,11 @@ export function YearBarChart({
   }));
 
   return (
-    <div className="h-[240px] w-full sm:h-[280px]">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="h-[240px] min-w-0 w-full sm:h-[280px] md:h-[300px]">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <BarChart
           data={data}
-          margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+          margin={{ top: 8, right: 4, left: -10, bottom: 0 }}
           barGap={2}
           barCategoryGap="18%"
         >
@@ -70,9 +70,13 @@ export function YearBarChart({
             tick={{ fill: "var(--muted)", fontSize: 10 }}
             axisLine={false}
             tickLine={false}
-            width={48}
+            width={50}
             tickFormatter={(value: number) =>
-              value >= 1000 ? `${Math.round(value / 1000)}k` : String(value)
+              value >= 1_000_000
+                ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+                : value >= 1000
+                  ? `${Math.round(value / 1000)}k`
+                  : String(value)
             }
           />
           <Tooltip
@@ -81,6 +85,7 @@ export function YearBarChart({
               name === "income" ? "收入" : "支出",
             ]}
             labelFormatter={(label) => String(label)}
+            wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
             contentStyle={{
               background: "var(--surface)",
               border: "1px solid var(--line)",

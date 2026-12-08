@@ -101,7 +101,7 @@ export function CalendarSkeleton({
       </div>
       <div className="grid grid-cols-7 gap-1">
         {Array.from({ length: 35 }, (_, index) => (
-          <Skeleton key={index} className="h-[4.25rem] rounded-xl" />
+          <Skeleton key={index} className="h-[4.25rem] rounded-xl md:h-[5.25rem]" />
         ))}
       </div>
     </LoadingRegion>

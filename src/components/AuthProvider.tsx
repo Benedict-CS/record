@@ -20,7 +20,13 @@ import { formatAuthError, formatDeleteAccountError } from "@/lib/auth-errors";
 import { removeLocalAccount } from "@/lib/db/delete-account";
 import { setOwnerId } from "@/lib/db/owner";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { blockSync, runSync, unblockSync, waitForSyncIdle } from "@/lib/sync/engine";
+import {
+  blockSync,
+  resetLocalSyncStatus,
+  runSync,
+  unblockSync,
+  waitForSyncIdle,
+} from "@/lib/sync/engine";
 
 type AuthContextValue = {
   user: User | null;
@@ -95,6 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // fire hourly and must not start a sync each time.
       if (next && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
         void runSync();
+      } else if (!next && event === "SIGNED_OUT") {
+        resetLocalSyncStatus();
       }
     });
 
@@ -167,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
       setOwnerId(null);
       setUser(null);
+      resetLocalSyncStatus();
     } finally {
       unblockSync();
     }
@@ -204,6 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut().catch(() => undefined);
       setOwnerId(null);
       setUser(null);
+      resetLocalSyncStatus();
       return localError ? { error: localError } : {};
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "";

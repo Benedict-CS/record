@@ -453,7 +453,7 @@ export function ReportsPage() {
                   type="button"
                   onClick={() => setRangePickerOpen(true)}
                   aria-label="調整報表區間"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-1.5 text-sm font-semibold tracking-wide text-[var(--ink)] shadow-xs active:bg-[var(--surface)]"
+                  className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-1.5 text-sm font-semibold tracking-wide text-[var(--ink)] shadow-xs active:bg-[var(--surface)]"
                 >
                   <span>{periodLabel}</span>
                   <span className="text-[11px] text-[var(--accent)] font-medium">調整區間 ▾</span>
@@ -807,7 +807,7 @@ export function ReportsPage() {
               <h2 className="text-sm font-medium text-[var(--ink)]">各月收支</h2>
               <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-2 py-3 sm:px-3">
                 <YearBarChart months={monthlyTotals} currency={currency} />
-                <div className="mt-3 grid grid-cols-6 gap-1.5 px-1">
+                <div className="mt-3 grid grid-cols-4 gap-1.5 px-1 sm:grid-cols-6">
                   {monthlyTotals.map((row) => (
                     <button
                       type="button"
@@ -817,7 +817,7 @@ export function ReportsPage() {
                         setMonth(row.month);
                         setScope("month");
                       }}
-                      className="flex min-h-10 items-center justify-center rounded-lg text-xs font-medium text-[var(--ink)] transition active:bg-[var(--paper)]"
+                      className="flex min-h-11 items-center justify-center rounded-lg border border-[var(--line)]/60 bg-[var(--paper)]/60 text-xs font-medium text-[var(--ink)] transition active:bg-[var(--paper)]"
                       aria-label={`查看 ${year} 年 ${row.month} 月報表`}
                     >
                       {row.month}月
@@ -1047,11 +1047,11 @@ function DeltaCard({
   const arrow = noPrevious || noCurrent || flat ? "－" : up ? "▲" : "▼";
 
   return (
-    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
+    <div className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
       <p className="text-[11px] text-[var(--muted)]">{label}</p>
       <p className={`mt-1 flex items-baseline gap-1 text-sm font-semibold ${tone}`}>
         <span aria-hidden>{arrow}</span>
-        <span className="tabular-nums">
+        <span className="truncate tabular-nums">
           {formatMoney(Math.abs(delta), currency)}
         </span>
       </p>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { borrowedPayer, isBorrowed, isBorrowedPending } from "@/lib/borrowed";
 import { compareSameDayTransactions } from "@/lib/day-order";
@@ -42,25 +43,13 @@ export function CategoryDetailSheet({
   onClose,
 }: Props) {
   const titleId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const accounts = useAccounts();
   const categories = useCategories();
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !editingTx) onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, editingTx]);
+  useBodyScrollLock(true);
+  useFocusTrap(sheetRef, true, onClose);
 
   const rows = useMemo(() => {
     const refundIds =
@@ -79,28 +68,32 @@ export function CategoryDetailSheet({
       });
   }, [transactions, categoryId, categoryName, kind]);
 
-  const total = rows.reduce((sum, tx) => sum + rowAmount(tx), 0);
-  const average = rows.length > 0 ? total / rows.length : 0;
-  const treatRows = rows.filter((tx) => tx.tag === TREAT_TAG);
+  const countedRows = rows.filter((tx) => !isBorrowedPending(tx));
+  const total = countedRows.reduce((sum, tx) => sum + rowAmount(tx), 0);
+  const average = countedRows.length > 0 ? total / countedRows.length : 0;
+  const treatRows = countedRows.filter((tx) => tx.tag === TREAT_TAG);
   const treatTotal = treatRows.reduce((sum, tx) => sum + rowAmount(tx), 0);
-  const restCount = rows.length - treatRows.length;
+  const restCount = countedRows.length - treatRows.length;
   const restAverage = restCount > 0 ? (total - treatTotal) / restCount : 0;
   const isIncome = kind === "income";
   const amountColor = isIncome ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
         aria-label="關閉"
+        tabIndex={-1}
         className="absolute inset-0 bg-[var(--ink)]/40"
         onClick={onClose}
       />
       <div
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl"
+        tabIndex={-1}
+        className="sheet-enter relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -144,7 +137,12 @@ export function CategoryDetailSheet({
           <div>
             <p className="text-[11px] text-[var(--muted)]">筆數</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--ink)]">
-              {rows.length}
+              {countedRows.length}
+              {countedRows.length < rows.length ? (
+                <span className="ml-1 text-[10px] font-normal text-[var(--muted)]">
+                  (+{rows.length - countedRows.length} 待還)
+                </span>
+              ) : null}
             </p>
           </div>
           <div>
@@ -163,7 +161,7 @@ export function CategoryDetailSheet({
           </p>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4">
           {rows.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
               此期間沒有這個分類的紀錄

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AmountKeypad } from "@/components/AmountKeypad";
 import { BankHoldingField } from "@/components/BankHoldingField";
+import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
 import { DiscountField } from "@/components/DiscountField";
@@ -31,6 +32,7 @@ import {
   updateTransaction,
 } from "@/lib/db/crud";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
+import { isSpendableBankHolding } from "@/lib/holding-spend";
 import { rememberAccount, rememberHolding, rememberTxType } from "@/lib/last-account";
 import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
 import { compressReceiptFile } from "@/lib/receipt";
@@ -113,12 +115,17 @@ export function TransactionEditor({
   const [linkedHoldRefundTxId, setLinkedHoldRefundTxId] = useState<string | null>(
     null,
   );
+  const [deletedAccountMap, setDeletedAccountMap] = useState<
+    Record<string, Account>
+  >({});
   const [deletedCategoryLookup, setDeletedCategoryLookup] = useState<{
     id: string;
     category: Category | null;
   } | null>(null);
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const investDialogRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -179,13 +186,12 @@ export function TransactionEditor({
     setError(null);
   }
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useBodyScrollLock(true);
+  useFocusTrap(
+    transaction.type === "invest" ? investDialogRef : formRef,
+    true,
+    onClose,
+  );
 
   const filteredCategories = useMemo(
     () => categories.filter((category) => category.kind === type),
@@ -193,14 +199,54 @@ export function TransactionEditor({
   );
 
   const effectiveAccountId = accountId || accounts[0]?.id || "";
+  const isPreservedDeletedAccount =
+    Boolean(effectiveAccountId) &&
+    !accounts.some((account) => account.id === effectiveAccountId);
+  const missingTransferTargetId =
+    isTransfer &&
+    transaction.transfer_account_id &&
+    !accounts.some((account) => account.id === transaction.transfer_account_id)
+      ? transaction.transfer_account_id
+      : null;
+
+  useEffect(() => {
+    const idsToFetch = [
+      isPreservedDeletedAccount ? effectiveAccountId : null,
+      missingTransferTargetId,
+    ].filter((id): id is string => Boolean(id));
+    if (idsToFetch.length === 0) return;
+    let cancelled = false;
+    void Promise.all(idsToFetch.map((id) => db.accounts.get(id))).then(
+      (rows) => {
+        if (cancelled) return;
+        const next: Record<string, Account> = {};
+        for (const row of rows) {
+          if (row) next[row.id] = row;
+        }
+        if (Object.keys(next).length > 0) {
+          setDeletedAccountMap((prev) => ({ ...prev, ...next }));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreservedDeletedAccount, effectiveAccountId, missingTransferTargetId]);
+
   const selectedAccount =
-    accounts.find((account) => account.id === effectiveAccountId) ?? null;
+    accounts.find((account) => account.id === effectiveAccountId) ??
+    (effectiveAccountId ? deletedAccountMap[effectiveAccountId] ?? null : null);
   const transferTargetAccount =
     isTransfer && transaction.transfer_account_id
       ? (accounts.find(
           (account) => account.id === transaction.transfer_account_id,
-        ) ?? null)
+        ) ??
+        deletedAccountMap[transaction.transfer_account_id] ??
+        null)
       : null;
+  const spendableHoldings = holdings.filter((holding) =>
+    isSpendableBankHolding(holding.kind),
+  );
   const borrowedPending =
     !isTransfer && type === "expense" && borrowedEnabled && !borrowedSettled;
   const bankMove =
@@ -458,6 +504,7 @@ export function TransactionEditor({
     if (
       isTransfer &&
       bankMove &&
+      spendableHoldings.length > 0 &&
       (Boolean(transaction.holding_id) ||
         transferTargetAccount?.type === "credit") &&
       !holdingId
@@ -646,14 +693,21 @@ export function TransactionEditor({
 
   if (transaction.type === "invest") {
     return (
-      <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+      <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
         <button
           type="button"
           aria-label="關閉"
+          tabIndex={-1}
           className="absolute inset-0 bg-[var(--ink)]/40"
           onClick={onClose}
         />
-        <div className="relative z-10 w-full max-w-lg rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-lg sm:mx-4 sm:rounded-2xl">
+        <div
+          ref={investDialogRef}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          className="sheet-enter relative z-10 w-full max-w-lg rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-w-xl md:rounded-3xl md:pb-4"
+        >
           <h2 className="text-base font-semibold text-[var(--ink)]">定期定額</h2>
           <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
             {transaction.note || "這筆"}{" "}
@@ -684,23 +738,29 @@ export function TransactionEditor({
 
   return (
     <>
-      <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+      <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
         <button
           type="button"
           aria-label="關閉"
+          tabIndex={-1}
           className="absolute inset-0 bg-[var(--ink)]/40"
           onClick={onClose}
         />
         <form
+          ref={formRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="編輯交易"
+          tabIndex={-1}
           onSubmit={onSubmit}
-          className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-lg sm:mx-4 sm:rounded-2xl"
+          className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl md:pb-4"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--ink)]">編輯交易</h2>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-11 px-2 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+              className="touch-target rounded-full px-3 text-sm text-[var(--muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
             >
               關閉
             </button>
@@ -837,16 +897,16 @@ export function TransactionEditor({
             ) : null}
 
             <div className="grid grid-cols-2 gap-3">
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="mb-1 block text-xs text-[var(--muted)]">日期</span>
                 <input
                   type="date"
                   value={date}
                   onChange={(event) => setDate(event.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                  className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
                 />
               </label>
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="mb-1 block text-xs text-[var(--muted)]">
                   {isTransfer ? "轉出帳戶" : "帳戶"}
                 </span>
@@ -854,8 +914,15 @@ export function TransactionEditor({
                   value={effectiveAccountId}
                   disabled={isTransfer}
                   onChange={(event) => setAccountId(event.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] disabled:opacity-70"
+                  className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] disabled:opacity-70"
                 >
+                  {isPreservedDeletedAccount ? (
+                    <option value={effectiveAccountId}>
+                      {deletedAccountMap[effectiveAccountId]
+                        ? `${deletedAccountMap[effectiveAccountId].name}（已刪除）`
+                        : "原帳戶（已刪除）"}
+                    </option>
+                  ) : null}
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.name}

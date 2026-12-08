@@ -8,7 +8,7 @@ import Link from "next/link";
 
 export default function OfflinePage() {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm">
         <span
           className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent)] text-2xl leading-none text-[var(--surface)]"

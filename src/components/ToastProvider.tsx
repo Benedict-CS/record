@@ -145,7 +145,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="toast-viewport pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-full max-w-lg flex-col gap-2 px-4"
+        className="toast-viewport pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-full max-w-lg flex-col gap-2 px-4 md:max-w-xl"
       >
         {toasts.map((toast) => (
           <div

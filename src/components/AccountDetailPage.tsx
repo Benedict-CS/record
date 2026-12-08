@@ -59,26 +59,26 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
             </p>
           </section>
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+            <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
               <p className="text-[11px] text-[var(--muted)]">流入</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+              <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                 {formatMoney(summary.income, currency)}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+            <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
               <p className="text-[11px] text-[var(--muted)]">實際花掉</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+              <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
                 {formatMoney(summary.expense, currency)}
               </p>
               {summary.expense < summary.expenseCash ? (
-                <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">
                   實付 {formatMoney(summary.expenseCash, currency)}
                 </p>
               ) : null}
             </div>
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+            <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
               <p className="text-[11px] text-[var(--muted)]">被扣住</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+              <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
                 {formatMoney(summary.held, currency)}
               </p>
             </div>

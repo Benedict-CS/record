@@ -53,11 +53,11 @@ export function TrendLineChart({
   const tickInterval = Math.max(0, Math.ceil(points.length / 7) - 1);
 
   return (
-    <div className="h-[210px] w-full sm:h-[240px]">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="h-[210px] min-w-0 w-full sm:h-[240px] md:h-[280px]">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <LineChart
           data={points}
-          margin={{ top: 8, right: 8, left: -14, bottom: 0 }}
+          margin={{ top: 8, right: 8, left: -10, bottom: 0 }}
         >
           <CartesianGrid
             stroke="var(--line)"
@@ -76,9 +76,13 @@ export function TrendLineChart({
             tick={{ fill: "var(--muted)", fontSize: 10 }}
             axisLine={false}
             tickLine={false}
-            width={46}
+            width={50}
             tickFormatter={(value: number) =>
-              value >= 1000 ? `${Math.round(value / 1000)}k` : String(value)
+              value >= 1_000_000
+                ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+                : value >= 1000
+                  ? `${Math.round(value / 1000)}k`
+                  : String(value)
             }
           />
           <Tooltip
@@ -89,6 +93,7 @@ export function TrendLineChart({
             labelFormatter={(label) =>
               fullLabels.get(String(label)) ?? String(label)
             }
+            wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
             contentStyle={{
               background: "var(--surface)",
               border: "1px solid var(--line)",

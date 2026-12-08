@@ -20,6 +20,7 @@ const FOCUSABLE = [
 
 let scrollLockCount = 0;
 let previousBodyOverflow = "";
+const focusTrapStack: symbol[] = [];
 
 /** Locks body scroll while any modal surface is open (nesting-safe). */
 export function useBodyScrollLock(active: boolean) {
@@ -59,12 +60,16 @@ export function useFocusTrap(
     const container = containerRef.current;
     if (!container) return;
 
+    const trapId = Symbol("focus-trap");
+    focusTrapStack.push(trapId);
+
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const preferred = container.querySelector<HTMLElement>("[data-autofocus]");
     const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE);
     (preferred ?? firstFocusable ?? container).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (focusTrapStack[focusTrapStack.length - 1] !== trapId) return;
       if (event.key === "Escape") {
         event.preventDefault();
         escapeRef.current();
@@ -96,6 +101,8 @@ export function useFocusTrap(
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      const index = focusTrapStack.lastIndexOf(trapId);
+      if (index !== -1) focusTrapStack.splice(index, 1);
       previouslyFocused?.focus?.();
     };
   }, [containerRef, active]);
@@ -134,7 +141,7 @@ export function BottomSheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
         aria-label={closeLabel}
@@ -149,7 +156,7 @@ export function BottomSheet({
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className="sheet-enter relative z-10 flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none"
+        className="sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl"
       >
         {title ? (
           <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
@@ -185,9 +192,9 @@ export function BottomSheet({
           className={
             bodyClassName ??
             [
-              "min-h-0 flex-1 overflow-y-auto px-4 py-4",
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4",
               // The footer already carries the safe-area padding when present.
-              footer ? "" : "pb-[max(1rem,env(safe-area-inset-bottom))]",
+              footer ? "" : "pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4",
             ].join(" ")
           }
         >
@@ -195,7 +202,7 @@ export function BottomSheet({
         </div>
 
         {footer ? (
-          <div className="border-t border-[var(--line)] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="border-t border-[var(--line)] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3">
             {footer}
           </div>
         ) : null}

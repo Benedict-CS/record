@@ -494,43 +494,43 @@ export function RecurringPage({
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs text-[var(--muted)]">金額</span>
               <input
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="0"
-                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
               />
             </label>
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs text-[var(--muted)]">每月幾號</span>
               <input
                 inputMode="numeric"
                 value={day}
                 onChange={(event) => setDay(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
               />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs text-[var(--muted)]">開始月份</span>
               <input
                 type="month"
                 value={startMonth}
                 onChange={(event) => setStartMonth(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
               />
             </label>
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs text-[var(--muted)]">結束月份</span>
               <input
                 type="month"
                 value={endMonth}
                 onChange={(event) => setEndMonth(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
               />
             </label>
           </div>
@@ -730,8 +730,8 @@ export function RecurringPage({
                 key={rule.id}
                 className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[var(--ink)]">
                       {rule.name}
                     </p>
@@ -762,26 +762,26 @@ export function RecurringPage({
                       <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">⚠️ {rule.last_error}</p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--line)]/60 pt-2 sm:border-t-0 sm:pt-0">
                     <button
                       type="button"
                       onClick={() => void handlePostSingle(rule)}
                       disabled={postingRuleId === rule.id}
-                      className="min-h-9 rounded-lg bg-[var(--accent)]/10 px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/20 active:scale-95 disabled:opacity-60"
+                      className="min-h-10 rounded-lg bg-[var(--accent)]/10 px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/20 active:scale-95 disabled:opacity-60"
                     >
                       {postingRuleId === rule.id ? "入帳中…" : rule.last_error ? "重試" : "立即入帳"}
                     </button>
                     <button
                       type="button"
                       onClick={() => beginEdit(rule)}
-                      className="min-h-9 px-1 text-xs text-[var(--accent)] active:scale-95"
+                      className="min-h-10 px-2 text-xs text-[var(--accent)] active:scale-95"
                     >
                       編輯
                     </button>
                     <button
                       type="button"
                       onClick={() => void onDelete(rule)}
-                      className="min-h-9 px-1 text-xs text-rose-700 dark:text-rose-400 active:scale-95"
+                      className="min-h-10 px-2 text-xs text-rose-700 dark:text-rose-400 active:scale-95"
                     >
                       停止
                     </button>

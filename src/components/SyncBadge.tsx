@@ -107,7 +107,6 @@ export function SyncBadge() {
 
   const label = busy || status === "syncing" ? "同步中" : LABELS[status];
   const detail = message ? `，${message}` : "";
-  const shortError = status === "error" && message ? message : null;
 
   return (
     <button
@@ -115,6 +114,7 @@ export function SyncBadge() {
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      onContextMenu={(event) => event.preventDefault()}
       onClick={(event) => {
         if (fromPointer.current) {
           fromPointer.current = false;
@@ -125,7 +125,7 @@ export function SyncBadge() {
       aria-label={`同步狀態：${label}${detail}。點擊立即同步，長按完整同步`}
       aria-busy={status === "syncing" || busy}
       className={[
-        "inline-flex min-h-11 max-w-[13rem] flex-col items-end justify-center rounded-xl border px-3 py-1.5 text-left active:bg-[var(--paper)]",
+        "inline-flex h-9 shrink-0 select-none items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap active:bg-[var(--paper)]",
         status === "error"
           ? "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
           : status === "offline"
@@ -140,20 +140,13 @@ export function SyncBadge() {
           : "點擊同步／長按完整同步"
       }
     >
-      <span className="inline-flex items-center gap-2 text-xs font-medium">
-        <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-            busy ? DOTS.syncing : DOTS[status]
-          }`}
-          aria-hidden
-        />
-        <span aria-hidden>{label}</span>
-      </span>
-      {shortError ? (
-        <span className="mt-0.5 line-clamp-3 max-w-full text-[10px] leading-tight opacity-90">
-          {shortError}
-        </span>
-      ) : null}
+      <span
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+          busy ? DOTS.syncing : DOTS[status]
+        }`}
+        aria-hidden
+      />
+      <span aria-hidden>{label}</span>
     </button>
   );
 }

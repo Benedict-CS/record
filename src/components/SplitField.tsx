@@ -226,7 +226,7 @@ export function SplitField({
                   placeholder={`朋友 ${index + 1}`}
                   aria-label="分帳名字"
                   maxLength={SPLIT_NAME_MAX}
-                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  className="min-h-11 min-w-[4.5rem] flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                 />
                 <input
                   type="number"
@@ -241,7 +241,7 @@ export function SplitField({
                   }}
                   placeholder="金額"
                   aria-label="分帳金額"
-                  className="min-h-11 w-24 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  className="min-h-11 w-20 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)] sm:w-24 sm:px-2.5"
                 />
                 <button
                   type="button"

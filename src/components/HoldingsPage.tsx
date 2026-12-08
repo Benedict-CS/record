@@ -37,6 +37,11 @@ import {
 } from "@/lib/holding-kinds";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
 import {
+  preferredStoredId,
+  rememberHolding,
+  useRememberedHolding,
+} from "@/lib/last-account";
+import {
   holdingInterest,
   holdingsInterestSummary,
   monthlyProjection,
@@ -200,7 +205,13 @@ function PayCreditCardSheet({
       ? String(defaultCard.unpaidDebt)
       : "",
   );
-  const [holdingId, setHoldingId] = useState(spendableHoldings[0]?.id ?? "");
+  const [holdingId, setHoldingId] = useState("");
+  const rememberedHolding = useRememberedHolding(bookId);
+  const effectiveHoldingId = preferredStoredId(
+    holdingId,
+    rememberedHolding,
+    spendableHoldings.map((holding) => holding.id),
+  );
   const [date, setDate] = useState(todayLocal);
   const [note, setNote] = useState("繳信用卡費");
   const [submitting, setSubmitting] = useState(false);
@@ -225,7 +236,7 @@ function PayCreditCardSheet({
       setError("找不到銀行類型帳戶，請先在帳戶頁建立銀行帳戶");
       return;
     }
-    if (!holdingId) {
+    if (!effectiveHoldingId) {
       setError("請選擇要扣款的銀行存款");
       return;
     }
@@ -244,11 +255,12 @@ function PayCreditCardSheet({
       await payCreditCardBill(bookId, {
         creditAccountId: selectedCard.account.id,
         bankAccountId: bankAccount.id,
-        holdingId,
+        holdingId: effectiveHoldingId,
         amount: parsedAmount,
         date,
         note,
       });
+      rememberHolding(bookId, effectiveHoldingId);
       void runSync();
       onPaid(
         `已繳「${selectedCard.account.name}」${formatMoney(parsedAmount, currency)}`,
@@ -370,7 +382,7 @@ function PayCreditCardSheet({
             </p>
           ) : (
             <select
-              value={holdingId}
+              value={effectiveHoldingId}
               onChange={(event) => {
                 setHoldingId(event.target.value);
                 setError(null);
@@ -393,7 +405,7 @@ function PayCreditCardSheet({
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">
               繳款日期
             </span>
@@ -404,10 +416,10 @@ function PayCreditCardSheet({
                 setDate(event.target.value);
                 setError(null);
               }}
-              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">
               備註
             </span>
@@ -416,7 +428,7 @@ function PayCreditCardSheet({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="繳信用卡費"
-              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div>
@@ -535,7 +547,7 @@ function SetCreditDebtSheet({
               );
               if (nextCard) {
                 setDebtText(
-                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "0",
+                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "",
                 );
               }
               setError(null);
@@ -842,14 +854,14 @@ export function HoldingsPage() {
                   <button
                     type="button"
                     onClick={() => setDebtSheetOpen(true)}
-                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-xs font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95"
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95"
                   >
                     設定待繳（不扣款）
                   </button>
                   <button
                     type="button"
                     onClick={() => setPaySheetOpen(true)}
-                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
                   >
                     繳信用卡費
                   </button>
@@ -929,7 +941,7 @@ export function HoldingsPage() {
             新增存款
           </button>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1 sm:-mx-4 sm:px-4">
             <button
               type="button"
               onClick={() => setKindFilter("all")}
@@ -968,7 +980,7 @@ export function HoldingsPage() {
               這個種類還沒有存款。可自己新增，例如定存、ShopeePay、Touch n Go。
             </p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {visible.map((holding) => {
                 const interest = holdingInterest(holding);
                 const maturityBadge = getMaturityBadge(holding.maturity_date, today);

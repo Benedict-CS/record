@@ -210,7 +210,7 @@ export function CalendarPage() {
                   return (
                     <div
                       key={`blank-${index}`}
-                      className="min-h-[4.25rem] rounded-xl"
+                      className="min-h-[4.25rem] rounded-xl md:min-h-[5.25rem]"
                       aria-hidden
                     />
                   );
@@ -254,7 +254,7 @@ export function CalendarPage() {
                     aria-label={labelParts.join("，")}
                     aria-pressed={isSelected}
                     className={[
-                      "flex min-h-[4.25rem] flex-col items-stretch rounded-xl border px-1 py-1.5 text-left transition",
+                      "flex min-h-[4.25rem] min-w-0 flex-col items-stretch overflow-hidden rounded-xl border px-1 py-1.5 text-left transition md:min-h-[5.25rem] md:px-2 md:py-2",
                       isSelected
                         ? "border-[var(--accent)] bg-[var(--accent)]/10"
                         : isToday
@@ -274,17 +274,17 @@ export function CalendarPage() {
                     </span>
                     <span className="mt-auto space-y-0.5 px-0.5 pb-0.5">
                       {bucket && bucket.expense > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight text-rose-700 dark:text-rose-400">
+                        <span className="block truncate text-[10px] tabular-nums leading-tight text-rose-700 dark:text-rose-400 md:text-xs">
                           -{compactMoney(bucket.expense, currency)}
                         </span>
                       ) : null}
                       {bucket && bucket.held > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight font-medium text-blue-600 dark:text-blue-400">
+                        <span className="block truncate text-[10px] tabular-nums leading-tight font-medium text-blue-600 dark:text-blue-400 md:text-xs">
                           扣{compactMoney(bucket.held, currency)}
                         </span>
                       ) : null}
                       {bucket && bucket.income > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight text-emerald-700 dark:text-emerald-400">
+                        <span className="block truncate text-[10px] tabular-nums leading-tight text-emerald-700 dark:text-emerald-400 md:text-xs">
                           +{compactMoney(bucket.income, currency)}
                         </span>
                       ) : null}

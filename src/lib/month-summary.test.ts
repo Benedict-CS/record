@@ -1,6 +1,8 @@
 import {
   categoryBreakdown,
+  computeAccountFlowTotals,
   csvCell,
+  dailyAverageExpense,
   dailyTrend,
   groupTransactionsByDay,
   monthSummary,
@@ -227,5 +229,83 @@ assert(
     monthlyTotalsForYear(withTransfer)[7].income === 1000,
   "transfer excluded from monthlyTotalsForYear",
 );
+
+// Pending borrowed expenses must be isolated consistently across ALL aggregations while staying visible in day buckets.
+const withBorrowed = [
+  tx({ type: "expense", amount: 250, date: "2026-08-10", category_id: "c-food" }),
+  tx({
+    type: "expense",
+    amount: 800,
+    date: "2026-08-10",
+    category_id: "c-food",
+    borrowed_from: "小明",
+    borrowed_settled: false,
+  }),
+  tx({
+    type: "expense",
+    amount: 400,
+    date: "2026-08-11",
+    category_id: "c-food",
+    borrowed_from: "小華",
+    borrowed_settled: true,
+  }),
+];
+assert(monthSummary(withBorrowed).selfPay === 650, "monthSummary skips pending borrowed only");
+assert(
+  categoryBreakdown(withBorrowed, [], "expense")[0].amount === 650,
+  "categoryBreakdown skips pending borrowed and counts settled borrowed",
+);
+const borrowedDays = groupTransactionsByDay(withBorrowed);
+const aug10 = borrowedDays.find((d) => d.date === "2026-08-10");
+assert(aug10?.transactions.length === 2, "pending borrowed stays visible in day transactions");
+assert(aug10?.expense === 250, "groupTransactionsByDay excludes pending borrowed from day expense");
+assert(
+  monthlyTotalsForYear(withBorrowed)[7].expense === 650,
+  "monthlyTotalsForYear skips pending borrowed",
+);
+assert(
+  yearlyTotals(withBorrowed, 2026, 2026)[0].expense === 650,
+  "yearlyTotals skips pending borrowed",
+);
+assert(
+  dailyTrend(withBorrowed).find((p) => p.date === "2026-08-10")?.expense === 250,
+  "dailyTrend skips pending borrowed",
+);
+assert(
+  dailyAverageExpense(withBorrowed, 10) === 65,
+  "dailyAverageExpense skips pending borrowed",
+);
+
+// computeAccountFlowTotals skips pending borrowed and separates transfers cleanly.
+const bankFlow = computeAccountFlowTotals(
+  [
+    ...withBorrowed,
+    tx({
+      type: "transfer",
+      amount: 500,
+      date: "2026-08-12",
+      account_id: "a1",
+      transfer_account_id: "cc-1",
+    }),
+  ],
+  "a1",
+);
+assert(bankFlow.expense === 650 && bankFlow.expenseCash === 650, "accountFlowTotals skips pending borrowed");
+assert(bankFlow.transferOut === 500 && bankFlow.transferIn === 0, "accountFlowTotals tracks transferOut");
+
+const cardFlow = computeAccountFlowTotals(
+  [
+    tx({ type: "expense", amount: 1200, date: "2026-08-05", account_id: "cc-1" }),
+    tx({
+      type: "transfer",
+      amount: 500,
+      date: "2026-08-12",
+      account_id: "a1",
+      transfer_account_id: "cc-1",
+    }),
+  ],
+  "cc-1",
+);
+assert(cardFlow.transferIn === 500 && cardFlow.expense === 1200, "card accountFlowTotals tracks transferIn and expense");
 
 console.log("month-summary tests passed");

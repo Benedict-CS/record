@@ -1397,14 +1397,12 @@ export async function markBorrowedSettled(id: string): Promise<void> {
   ) {
     return;
   }
-  await db.transactions.update(id, {
-    borrowed_settled: true,
-    ...touchMeta(),
-  });
+  await updateTransaction(id, { borrowed_settled: true });
 }
 
 /**
  * Undo mark borrowed settled: back to pending repayment.
+ * Uses updateTransaction so any linked bank holding deduction is refunded too.
  */
 export async function undoBorrowedSettled(id: string): Promise<void> {
   const existing = await getTransaction(id);
@@ -1416,10 +1414,7 @@ export async function undoBorrowedSettled(id: string): Promise<void> {
   ) {
     return;
   }
-  await db.transactions.update(id, {
-    borrowed_settled: false,
-    ...touchMeta(),
-  });
+  await updateTransaction(id, { borrowed_settled: false });
 }
 
 /** Mark one friend's share in a split expense as settled (paid back). */
@@ -1542,26 +1537,17 @@ export async function listTransactionsForAccount(
     .slice(0, 300);
 }
 
-/** Untruncated 流入／實際花掉／扣住／轉帳 for an account, independent of the 300-row list. */
-export async function accountFlowTotals(
-  bookId: string,
+export function computeAccountFlowTotals(
+  rows: readonly Transaction[],
   accountId: string,
-): Promise<{
+): {
   income: number;
   expense: number;
   expenseCash: number;
   held: number;
   transferIn: number;
   transferOut: number;
-}> {
-  const rows = await bookTransactions(bookId)
-    .filter(
-      (row) =>
-        !row.deleted_at &&
-        row.type !== "invest" &&
-        (row.account_id === accountId || row.transfer_account_id === accountId),
-    )
-    .toArray();
+} {
   let income = 0;
   let expense = 0;
   let expenseCash = 0;
@@ -1569,6 +1555,8 @@ export async function accountFlowTotals(
   let transferIn = 0;
   let transferOut = 0;
   for (const tx of rows) {
+    if (tx.deleted_at || tx.type === "invest") continue;
+    if (isBorrowedPending(tx)) continue;
     if (tx.type === "income" && tx.account_id === accountId) {
       income += tx.amount;
     }
@@ -1596,6 +1584,29 @@ export async function accountFlowTotals(
     transferIn: roundMoney(transferIn),
     transferOut: roundMoney(transferOut),
   };
+}
+
+/** Untruncated 流入／實際花掉／扣住／轉帳 for an account, independent of the 300-row list. */
+export async function accountFlowTotals(
+  bookId: string,
+  accountId: string,
+): Promise<{
+  income: number;
+  expense: number;
+  expenseCash: number;
+  held: number;
+  transferIn: number;
+  transferOut: number;
+}> {
+  const rows = await bookTransactions(bookId)
+    .filter(
+      (row) =>
+        !row.deleted_at &&
+        row.type !== "invest" &&
+        (row.account_id === accountId || row.transfer_account_id === accountId),
+    )
+    .toArray();
+  return computeAccountFlowTotals(rows, accountId);
 }
 
 export async function listBudgets(
@@ -2119,6 +2130,7 @@ export function categoryBreakdown(
   const refundIds =
     type === "income" ? holdRefundIncomeIds(transactions) : new Set<string>();
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     if (tx.type !== type) continue;
     if (type === "income" && isHoldRefundIncome(tx, refundIds)) continue;
     const key = tx.category_id;
@@ -2174,7 +2186,7 @@ export function groupTransactionsByDay(
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
       bucket.income = roundMoney(bucket.income + tx.amount);
     }
-    if (tx.type === "expense") {
+    if (tx.type === "expense" && !isBorrowedPending(tx)) {
       bucket.expense = roundMoney(bucket.expense + expenseDisplayAmount(tx));
     }
     if (tx.type === "hold") {
@@ -2200,6 +2212,7 @@ export function yearlyTotals(
   }));
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     const year = Number(tx.date.slice(0, 4));
     const row = years[year - startYear];
     if (!row) continue;
@@ -2223,6 +2236,7 @@ export function monthlyTotalsForYear(transactions: Transaction[]) {
   // Match monthSummary: a hold refund is not earnings.
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     const month = Number(tx.date.slice(5, 7));
     if (!month || month < 1 || month > 12) continue;
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
@@ -2244,7 +2258,9 @@ export function dailyAverageExpense(
   if (daysInPeriod <= 0) return 0;
   let expense = 0;
   for (const tx of transactions) {
-    if (tx.type === "expense") expense += expenseDisplayAmount(tx);
+    if (tx.type === "expense" && !isBorrowedPending(tx)) {
+      expense += expenseDisplayAmount(tx);
+    }
   }
   return expense / daysInPeriod;
 }
@@ -2269,6 +2285,7 @@ export function dailyTrend(transactions: Transaction[]): DailyTrendPoint[] {
   const map = new Map<string, DailyTrendPoint>();
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     const point = map.get(tx.date) ?? {
       date: tx.date,
       income: 0,

@@ -281,4 +281,44 @@ assert(
   "stored pending borrowed expense does not count as holding deduction",
 );
 
+// Editing a bank transfer payment amount (e.g. 2500 -> 1500) refunds the 1000 difference.
+const editedTransfer = nextHoldingSpend({
+  type: "transfer",
+  amount: 1500,
+  holdingId: "taishin",
+  accountType: "bank",
+  deleted: false,
+});
+const transferEditDeltas = holdingBalanceDeltas(transferOut, editedTransfer);
+assert(
+  transferEditDeltas.length === 1 &&
+    transferEditDeltas[0].holdingId === "taishin" &&
+    transferEditDeltas[0].deltaCents === 100000,
+  "lowering bank transfer payment amount refunds difference to holding",
+);
+
+// Reverting a settled borrowed bank expense back to pending refunds the holding deduction.
+const settledBorrowedStored = storedHoldingSpend({
+  type: "expense",
+  amount: 600,
+  holdingId: "taishin",
+  deleted: false,
+  borrowedPending: false,
+});
+const revertedBorrowedNext = nextHoldingSpend({
+  type: "expense",
+  amount: 600,
+  holdingId: null,
+  accountType: "bank",
+  deleted: false,
+  borrowedPending: true,
+});
+const revertBorrowedDeltas = holdingBalanceDeltas(settledBorrowedStored, revertedBorrowedNext);
+assert(
+  revertBorrowedDeltas.length === 1 &&
+    revertBorrowedDeltas[0].holdingId === "taishin" &&
+    revertBorrowedDeltas[0].deltaCents === 60000,
+  "undoing settled borrowed refunds bank holding",
+);
+
 console.log("holding spend tests ok");

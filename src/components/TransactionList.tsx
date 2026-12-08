@@ -449,7 +449,7 @@ export function TransactionList({
     <div className="space-y-3">
       {groups.map((group, groupIndex) => {
         const dayExpense = group.items
-          .filter((tx) => tx.type === "expense")
+          .filter((tx) => tx.type === "expense" && !isBorrowedPending(tx))
           .reduce((sum, tx) => sum + expenseDisplayAmount(tx), 0);
         const dayHeld = group.items
           .filter((tx) => tx.type === "hold")
@@ -473,7 +473,7 @@ export function TransactionList({
             }
           >
             {groupByDay ? (
-              <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-t-2xl border-b border-[var(--line)] bg-[var(--surface)] py-1 pl-3 pr-1.5">
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-t-2xl border-b border-[var(--line)] bg-[var(--surface)] py-1 pl-3 pr-1.5">
                 <p className="min-w-0 text-xs font-medium text-[var(--ink)]">
                   {formatDayHeading(group.date)}
                   <span className="ml-1.5 font-normal text-[var(--muted)]">
@@ -734,7 +734,7 @@ export function TransactionList({
                     />
                     <button
                       type="button"
-                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_6.75rem] items-center gap-x-2 gap-y-0.5 text-left"
+                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left"
                       onClick={() => {
                         if (selectable) {
                           onToggleSelect?.(tx.id);
@@ -744,7 +744,7 @@ export function TransactionList({
                       }}
                       disabled={!selectable && !onEdit}
                     >
-                      <span className="flex min-w-0 items-center gap-1">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1">
                         <span className="min-w-0 truncate text-sm text-[var(--ink)]">
                           {title}
                         </span>
@@ -769,7 +769,7 @@ export function TransactionList({
                         ) : null}
                       </span>
                       <span
-                        className={`flex w-full flex-col items-end text-right ${color}`}
+                        className={`flex shrink-0 flex-col items-end text-right ${color}`}
                       >
                         <span className="text-sm font-semibold tabular-nums">
                           {sign}
@@ -790,7 +790,7 @@ export function TransactionList({
                         ) : null}
                       </span>
                       {subtitleParts.length > 0 ? (
-                        <span className="col-span-2 min-w-0 truncate text-[11px] text-[var(--muted)]">
+                        <span className="col-span-2 min-w-0 line-clamp-2 text-[11px] leading-snug text-[var(--muted)]">
                           {subtitleParts.join(" · ")}
                         </span>
                       ) : null}
@@ -800,7 +800,7 @@ export function TransactionList({
                         {isHold && !holdReleased ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-blue-200 bg-blue-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-100 active:bg-blue-200 active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-blue-200 bg-blue-50/90 px-2.5 text-xs font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-100 active:bg-blue-200 active:scale-95"
                             aria-label="已退回"
                             title="已退回"
                             onClick={() => void onRelease(tx)}
@@ -811,7 +811,7 @@ export function TransactionList({
                         {reimbPending ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-sky-200 bg-sky-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 active:bg-sky-200 active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-sky-200 bg-sky-50/90 px-2.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 active:bg-sky-200 active:scale-95"
                             aria-label="銷帳"
                             title="銷帳"
                             onClick={() => void onMarkReimbursed(tx)}
@@ -822,7 +822,7 @@ export function TransactionList({
                         {reimbReceived ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
                             aria-label="取消銷帳"
                             title="取消銷帳"
                             onClick={() => void onUndoReimbursed(tx)}
@@ -833,7 +833,7 @@ export function TransactionList({
                         {splitPendingRows.length === 1 ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 active:bg-emerald-200 active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 active:bg-emerald-200 active:scale-95"
                             aria-label={`${splitPendingRows[0].name} 已還`}
                             title={`標記 ${splitPendingRows[0].name} 已還款`}
                             onClick={() => void onSettleSplit(tx, splitPendingRows[0].name)}
@@ -843,7 +843,7 @@ export function TransactionList({
                         ) : splitPendingRows.length > 1 ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 active:bg-emerald-200 active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 active:bg-emerald-200 active:scale-95"
                             aria-label="分帳全還"
                             title="全部標記已還款"
                             onClick={() => void onSettleAllSplits(tx)}
@@ -853,7 +853,7 @@ export function TransactionList({
                         ) : isSplit && splitSettled > 0 ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
                             aria-label="重設分帳為待還"
                             title="重設分帳為待還"
                             onClick={() => void onResetAllSplits(tx)}
@@ -864,7 +864,7 @@ export function TransactionList({
                         {borrowedPending ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={`已還款給 ${borrowedPayerName}`}
                             title={`標記已還款給 ${borrowedPayerName}`}
                             onClick={() => void onMarkBorrowed(tx)}
@@ -875,7 +875,7 @@ export function TransactionList({
                         {borrowedSettled ? (
                           <button
                             type="button"
-                            className="mr-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
+                            className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--muted)] shadow-2xs transition hover:text-[var(--ink)] active:scale-95"
                             aria-label="改回待還款"
                             title="改回待還款"
                             onClick={() => void onUndoBorrowed(tx)}

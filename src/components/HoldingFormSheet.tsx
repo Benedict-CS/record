@@ -157,17 +157,17 @@ export function HoldingFormSheet({
         </label>
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">金額</span>
             <input
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
               placeholder="0"
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
             />
           </label>
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">
               年利率 %
             </span>
@@ -176,7 +176,7 @@ export function HoldingFormSheet({
               onChange={(event) => setRate(event.target.value)}
               inputMode="decimal"
               placeholder="0"
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div>
@@ -203,16 +203,16 @@ export function HoldingFormSheet({
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">起息日</span>
             <input
               type="date"
               value={startDate}
               onChange={(event) => setStartDate(event.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">
               到期日（可空）
             </span>
@@ -220,7 +220,7 @@ export function HoldingFormSheet({
               type="date"
               value={maturity}
               onChange={(event) => setMaturity(event.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div>

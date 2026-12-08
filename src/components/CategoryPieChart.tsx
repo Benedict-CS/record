@@ -37,8 +37,8 @@ export function CategoryPieChart({
           點圓餅或下方分類，可看這個期間每筆明細
         </p>
       ) : null}
-      <div className="h-[220px] w-full sm:h-[260px]">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="h-[220px] min-w-0 w-full sm:h-[260px] md:h-[280px]">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <PieChart>
             <Pie
               data={items}
@@ -64,6 +64,7 @@ export function CategoryPieChart({
             </Pie>
             <Tooltip
               formatter={(value) => formatMoney(Number(value ?? 0), currency)}
+              wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
               contentStyle={{
                 background: "var(--surface)",
                 border: "1px solid var(--line)",

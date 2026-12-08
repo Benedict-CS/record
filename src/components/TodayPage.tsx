@@ -1,38 +1,21 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
+import { TransactionEditor } from "@/components/TransactionEditor";
+import { TransactionList } from "@/components/TransactionList";
 import { monthSummary } from "@/lib/db/crud";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
-import { expenseDisplayAmount } from "@/lib/reimbursement";
 import {
+  useAccounts,
   useCategories,
-  useCategoriesMap,
   useDateTransactions,
   useSeedReady,
 } from "@/lib/hooks/useLedgerData";
 import { periodBalance, periodSpend } from "@/lib/summary-display";
 import type { Transaction } from "@/lib/types";
-
-function rowLabel(
-  tx: Transaction,
-  categoryName: string | undefined,
-): string {
-  const note = tx.note.trim();
-  if (tx.type === "transfer") {
-    return note
-      ? `${note}（繳卡費 / 轉帳，不計入支出）`
-      : "繳卡費 / 轉帳（不計入支出）";
-  }
-  if (note) return note;
-  if (categoryName) return categoryName;
-  if (tx.type === "hold") return "扣住";
-  if (tx.type === "income") return "收入";
-  if (tx.type === "invest") return "定期定額";
-  return "支出";
-}
 
 export function TodayPage() {
   const ready = useSeedReady();
@@ -40,8 +23,9 @@ export function TodayPage() {
   const currency = book?.currency;
   const today = todayLocal();
   const transactions = useDateTransactions(today);
+  const accounts = useAccounts();
   const categories = useCategories();
-  const categoryMap = useCategoriesMap(categories);
+  const [editing, setEditing] = useState<Transaction | null>(null);
   const summary = useMemo(() => monthSummary(transactions), [transactions]);
 
   return (
@@ -102,61 +86,29 @@ export function TodayPage() {
             </Link>
           </div>
 
-          {transactions.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-6 text-center text-sm text-[var(--muted)]">
-              今天還沒記
-            </p>
-          ) : (
-            <ul className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-              {transactions.map((tx, index) => {
-                const category = tx.category_id
-                  ? categoryMap[tx.category_id]
-                  : undefined;
-                const income = tx.type === "income";
-                const hold = tx.type === "hold";
-                const transfer = tx.type === "transfer";
-                return (
-                  <li
-                    key={tx.id}
-                    className={[
-                      "flex min-h-11 items-center justify-between gap-3 px-3 py-1.5",
-                      index > 0 ? "border-t border-[var(--line)]" : "",
-                    ].join(" ")}
-                  >
-                    <span className="min-w-0 truncate text-sm text-[var(--ink)]">
-                      {rowLabel(tx, category?.name)}
-                    </span>
-                    <span
-                      className={[
-                        "shrink-0 text-sm font-semibold tabular-nums",
-                        income
-                          ? "text-emerald-700 dark:text-emerald-400"
-                          : hold
-                            ? "text-blue-600 dark:text-blue-400"
-                            : transfer
-                              ? "text-sky-700 dark:text-sky-400"
-                              : "text-rose-700 dark:text-rose-400",
-                      ].join(" ")}
-                    >
-                      {income ? "+" : transfer ? "" : "−"}
-                      {formatMoney(
-                        tx.type === "expense"
-                          ? expenseDisplayAmount(tx)
-                          : tx.amount,
-                        currency,
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <TransactionList
+            transactions={transactions}
+            accounts={accounts}
+            categories={categories}
+            onEdit={setEditing}
+            framed
+            emptyMessage="今天還沒記"
+          />
 
           <p className="text-xs text-[var(--muted)]">
             把這頁加到主畫面就有一個今天小工具。iPhone 沒有真的桌面 widget。
           </p>
         </div>
       )}
+
+      {editing ? (
+        <TransactionEditor
+          transaction={editing}
+          accounts={accounts}
+          categories={categories}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </AppShell>
   );
 }
