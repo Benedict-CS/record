@@ -27,7 +27,7 @@ import {
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
 import { summarizeFees } from "@/lib/fee";
-import { summarizeStockPortfolio } from "@/lib/stocks";
+import { formatShares, summarizeStockPortfolio } from "@/lib/stocks";
 import {
   calendarDateInYear,
   formatMoney,
@@ -661,8 +661,13 @@ export function ReportsPage() {
             <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs text-[var(--muted)]">股票市值 · 持有 {portfolio.positions.reduce((sum, position) => sum + position.shares, 0).toLocaleString("zh-Hant")} 股</p>
+                  <p className="text-xs text-[var(--muted)]">股票市值 · {portfolio.positions.length} 檔持倉</p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(portfolio.totalMarketValue, currency)}</p>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    {portfolio.positions
+                      .map(({ holding, shares }) => `${holding.ticker || holding.name} ${formatShares(shares)}`)
+                      .join(" · ")}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-[var(--muted)]">未實現損益</p>

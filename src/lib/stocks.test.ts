@@ -5,6 +5,7 @@ import {
   estimateTaiwanStockFee,
   estimateTaiwanStockTax,
   isEtfTicker,
+  roundShares,
   recomputeStockPosition,
   summarizeStockPortfolio,
 } from "./stocks";
@@ -18,6 +19,7 @@ assert.equal(addBusinessDays("2026-12-11", 2), "2026-12-15");
 assert.equal(isEtfTicker("0050"), true);
 assert.equal(isEtfTicker("0056 元大高股息"), true);
 assert.equal(isEtfTicker("2330"), false);
+assert.equal(roundShares(50.12345), 50.1235);
 
 assert.equal(estimateTaiwanStockFee(2000, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(100000, { discount: 0.28, minFee: 1 }), 39);
@@ -121,5 +123,33 @@ const portfolio = summarizeStockPortfolio([stock], trades);
 assert.equal(portfolio.totalMarketValue, 2100);
 assert.equal(portfolio.pendingBuyTotal, 2001);
 assert.equal(portfolio.pendingTrades.length, 1);
+
+const stock56 = {
+  ...stock,
+  id: "s2",
+  name: "0056",
+  ticker: "0056",
+  shares: 100,
+  cost_basis: 4640,
+  amount: 4639,
+  market_price: 46.39,
+};
+const trade56 = {
+  ...trades[0],
+  id: "t3",
+  holding_id: "s2",
+  shares: 100,
+  price: 46.39,
+  total_amount: 4640,
+};
+const separatePositions = summarizeStockPortfolio(
+  [stock, stock56],
+  [...trades, trade56],
+);
+assert.equal(separatePositions.positions.length, 2);
+assert.deepEqual(
+  separatePositions.positions.map((position) => position.shares),
+  [10, 100],
+);
 
 console.log("stocks.test.ts passed");
