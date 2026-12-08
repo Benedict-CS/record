@@ -7,6 +7,7 @@ import { BankHoldingField } from "@/components/BankHoldingField";
 import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
 import { DiscountField } from "@/components/DiscountField";
+import { FeeField } from "@/components/FeeField";
 import { NoteSuggest } from "@/components/NoteSuggest";
 import { ReceiptField } from "@/components/ReceiptField";
 import { SplitField } from "@/components/SplitField";
@@ -23,6 +24,7 @@ import { compressReceiptFile } from "@/lib/receipt";
 import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { formatCalcNumber } from "@/lib/calculator";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
+import { totalWithFee } from "@/lib/fee";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
 import {
   preferredStoredId,
@@ -46,7 +48,7 @@ import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
 type FormType = "income" | "expense" | "hold";
-type KeypadTarget = "amount" | "reimbursable" | "discount";
+type KeypadTarget = "amount" | "reimbursable" | "discount" | "fee";
 
 function toFormType(type: TransactionType | undefined): FormType {
   if (type === "income") return "income";
@@ -89,7 +91,9 @@ export function TransactionForm({
       ? rememberedType
       : "expense";
   const [amount, setAmount] = useState<number | null>(
-    initial && Number.isFinite(initial.amount) ? initial.amount : null,
+    initial && Number.isFinite(initial.amount)
+      ? Math.max(0, initial.amount - (initial.type === "expense" || initial.type === "hold" ? initial.fee_amount ?? 0 : 0))
+      : null,
   );
   const [reimbursable, setReimbursable] = useState<number | null>(
     initial?.reimbursable_amount != null &&
@@ -135,8 +139,10 @@ export function TransactionForm({
   const [discountSource, setDiscountSource] = useState(
     initial?.discount_source ?? "",
   );
-  const [feeAmount, setFeeAmount] = useState(
-    initial?.fee_amount != null ? String(initial.fee_amount) : "",
+  const [feeAmount, setFeeAmount] = useState<number | null>(
+    initial?.fee_amount != null && initial.fee_amount > 0
+      ? initial.fee_amount
+      : null,
   );
   const [formResetKey, setFormResetKey] = useState(0);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
@@ -153,7 +159,11 @@ export function TransactionForm({
     setFormResetKey((k) => k + 1);
     if (initial) {
       setTypeChoice(toFormType(initial.type));
-      setAmount(Number.isFinite(initial.amount) ? initial.amount : null);
+      setAmount(
+        Number.isFinite(initial.amount)
+          ? Math.max(0, initial.amount - (initial.type === "expense" || initial.type === "hold" ? initial.fee_amount ?? 0 : 0))
+          : null,
+      );
       setReimbursable(
         initial.reimbursable_amount != null &&
           Number.isFinite(initial.reimbursable_amount) &&
@@ -181,12 +191,14 @@ export function TransactionForm({
       setSplits(parseSplits(initial.splits));
       setDiscountAmount(normalizeDiscountAmount(initial.discount_amount));
       setDiscountSource(initial.discount_source ?? "");
+      setFeeAmount(initial.fee_amount != null && initial.fee_amount > 0 ? initial.fee_amount : null);
       setReceiptFile(null);
       setClearReceipt(false);
     } else {
       setSplits(null);
       setDiscountAmount(null);
       setDiscountSource("");
+      setFeeAmount(null);
       setBorrowedEnabled(false);
       setBorrowedFrom("");
       setBorrowedAmount(null);
@@ -277,12 +289,17 @@ export function TransactionForm({
     };
   }, [bookId, isEdit, type, effectiveCategoryId]);
 
+  const totalAmount = totalWithFee(
+    amount,
+    type === "expense" || type === "hold" ? feeAmount : null,
+  );
+
   const estimatedSelfPay =
     type === "expense" &&
-    amount != null &&
+    totalAmount != null &&
     reimbursable != null &&
     reimbursable > 0
-      ? Math.max(0, amount - reimbursable)
+      ? Math.max(0, totalAmount - reimbursable)
       : null;
 
   const recurringRules = useRecurringRules();
@@ -336,7 +353,7 @@ export function TransactionForm({
       type === "expense" &&
       reimbursable != null &&
       reimbursable > 0 &&
-      reimbursable > amount
+      reimbursable > (totalAmount ?? 0)
     ) {
       setError("待報銷金額不可大於實付");
       return;
@@ -346,7 +363,7 @@ export function TransactionForm({
       borrowedEnabled &&
       borrowedAmount != null &&
       amount != null &&
-      borrowedAmount > amount
+      borrowedAmount > (totalAmount ?? 0)
     ) {
       setError("代墊金額不可大於實付金額");
       return;
@@ -355,7 +372,7 @@ export function TransactionForm({
       type === "expense" &&
       splits &&
       amount != null &&
-      splitsOverAmount(amount, splits)
+      splitsOverAmount(totalAmount ?? 0, splits)
     ) {
       setError("別人的份額加起來超過這筆金額");
       return;
@@ -363,7 +380,7 @@ export function TransactionForm({
     if (
       type === "expense" &&
       amount != null &&
-      deductionsOverAmount(amount, reimbursable, splits)
+      deductionsOverAmount(totalAmount ?? 0, reimbursable, splits)
     ) {
       setError("待報銷加上分帳金額不可大於實付金額");
       return;
@@ -400,7 +417,7 @@ export function TransactionForm({
 
       const payload = {
         type,
-        amount,
+        amount: totalAmount ?? 0,
         date,
         note: note.trim(),
         account_id: effectiveAccountId,
@@ -430,7 +447,7 @@ export function TransactionForm({
           type === "expense" && borrowedEnabled
             ? borrowedAmount != null && borrowedAmount > 0
               ? borrowedAmount
-              : amount
+              : totalAmount ?? 0
             : null,
         borrowed_settled:
           type === "expense" && borrowedEnabled
@@ -445,8 +462,8 @@ export function TransactionForm({
             ? normalizeDiscountSource(discountSource)
             : null,
         fee_amount:
-          (type === "expense" || type === "hold") && Number(feeAmount) > 0
-            ? Number(feeAmount)
+          (type === "expense" || type === "hold") && feeAmount != null && feeAmount > 0
+            ? feeAmount
             : null,
       };
 
@@ -465,7 +482,7 @@ export function TransactionForm({
         setSplits(null);
         setDiscountAmount(null);
         setDiscountSource("");
-        setFeeAmount("");
+        setFeeAmount(null);
         setFormResetKey((k) => k + 1);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -610,7 +627,7 @@ export function TransactionForm({
         {type === "expense" ? (
           <DiscountField
             key={`discount-${initial?.id ?? "new"}-${formResetKey}`}
-            paidAmount={amount}
+            paidAmount={totalAmount}
             discountAmount={discountAmount}
             onDiscountAmountChange={setDiscountAmount}
             discountSource={discountSource}
@@ -621,19 +638,14 @@ export function TransactionForm({
         ) : null}
 
         {type === "expense" || type === "hold" ? (
-          <label className="block">
-            <span className="mb-1 block text-xs text-[var(--muted)]">手續費（選填，已包含在金額內）</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              value={feeAmount}
-              onChange={(event) => setFeeAmount(event.target.value)}
-              placeholder="例如：轉帳費 15 元"
-              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums text-[var(--ink)]"
-            />
-          </label>
+          <FeeField
+            key={`fee-${initial?.id ?? "new"}-${formResetKey}`}
+            amount={amount}
+            feeAmount={feeAmount}
+            onFeeAmountChange={setFeeAmount}
+            onOpenKeypad={() => setKeypadTarget("fee")}
+            currency={book?.currency}
+          />
         ) : null}
 
         {type === "expense" ? (
@@ -868,7 +880,11 @@ export function TransactionForm({
               ? discountAmount !== null
                 ? formatCalcNumber(discountAmount)
                 : ""
-              : amount !== null
+              : keypadTarget === "fee"
+                ? feeAmount !== null
+                  ? formatCalcNumber(feeAmount)
+                  : ""
+                : amount !== null
                 ? formatCalcNumber(amount)
                 : ""
         }
@@ -878,6 +894,8 @@ export function TransactionForm({
             setReimbursable(value > 0 ? value : null);
           } else if (keypadTarget === "discount") {
             setDiscountAmount(value > 0 ? value : null);
+          } else if (keypadTarget === "fee") {
+            setFeeAmount(value > 0 ? value : null);
           } else {
             setAmount(value);
           }

@@ -45,7 +45,7 @@ export function StockPortfolioPanel({ holdings, bankHoldings }: { holdings: Hold
   const numericPrice = Number(price || 0);
   const gross = Math.round(numericShares * numericPrice);
   const feeEstimate = tradeHolding && action !== "dividend"
-    ? sourceTransactionId ? 1 : estimateTaiwanStockFee(gross)
+    ? sourceTransactionId ? 1 : estimateTaiwanStockFee(gross, { discount: 0.28, minFee: 1 })
     : 0;
   const taxEstimate = tradeHolding && action === "sell" && isEtfTicker(tradeHolding.ticker || tradeHolding.name)
     ? estimateTaiwanStockTax(gross, true)

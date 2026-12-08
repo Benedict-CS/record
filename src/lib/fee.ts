@@ -3,6 +3,15 @@ import type { StockTrade, Transaction } from "./types";
 
 export const FEE_PRESETS = [1, 12, 15, 20] as const;
 
+/** The amount recorded against cash/card includes the base purchase plus its fee. */
+export function totalWithFee(baseAmount: number | null, feeAmount: number | null): number | null {
+  if (baseAmount == null || !Number.isFinite(baseAmount)) return null;
+  const fee = feeAmount != null && Number.isFinite(feeAmount) && feeAmount > 0
+    ? feeAmount
+    : 0;
+  return roundMoney(baseAmount + fee);
+}
+
 /** Normalize a fee amount; non-positive or non-finite returns null. */
 export function normalizeFeeAmount(value: unknown): number | null {
   if (value == null || value === "") return null;

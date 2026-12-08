@@ -7,6 +7,7 @@ import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { CategoryPickerGrid } from "@/components/CategoryPickerGrid";
 import { DiscountField } from "@/components/DiscountField";
+import { FeeField } from "@/components/FeeField";
 import { NoteSuggest } from "@/components/NoteSuggest";
 import { ReceiptField } from "@/components/ReceiptField";
 import { SplitField } from "@/components/SplitField";
@@ -32,6 +33,7 @@ import {
   updateTransaction,
 } from "@/lib/db/crud";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
+import { totalWithFee } from "@/lib/fee";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
 import { rememberAccount, rememberHolding, rememberTxType } from "@/lib/last-account";
 import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
@@ -44,7 +46,7 @@ import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
 type FormType = "income" | "expense" | "hold";
-type KeypadTarget = "amount" | "reimbursable" | "discount";
+type KeypadTarget = "amount" | "reimbursable" | "discount" | "fee";
 
 function toFormType(type: TransactionType): FormType {
   if (type === "income") return "income";
@@ -69,7 +71,9 @@ export function TransactionEditor({
   const confirm = useConfirm();
   const [type, setType] = useState<FormType>(toFormType(transaction.type));
   const [amount, setAmount] = useState<number | null>(
-    Number.isFinite(transaction.amount) ? transaction.amount : null,
+    Number.isFinite(transaction.amount)
+      ? Math.max(0, transaction.amount - (transaction.type === "expense" || transaction.type === "hold" ? transaction.fee_amount ?? 0 : 0))
+      : null,
   );
   const [reimbursable, setReimbursable] = useState<number | null>(
     transaction.reimbursable_amount != null &&
@@ -109,8 +113,10 @@ export function TransactionEditor({
   const [discountSource, setDiscountSource] = useState(
     transaction.discount_source ?? "",
   );
-  const [feeAmount, setFeeAmount] = useState(
-    transaction.fee_amount != null ? String(transaction.fee_amount) : "",
+  const [feeAmount, setFeeAmount] = useState<number | null>(
+    transaction.fee_amount != null && transaction.fee_amount > 0
+      ? transaction.fee_amount
+      : null,
   );
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -156,7 +162,11 @@ export function TransactionEditor({
   if (seededFrom !== transaction) {
     setSeededFrom(transaction);
     setType(toFormType(transaction.type));
-    setAmount(Number.isFinite(transaction.amount) ? transaction.amount : null);
+    setAmount(
+      Number.isFinite(transaction.amount)
+        ? Math.max(0, transaction.amount - (transaction.type === "expense" || transaction.type === "hold" ? transaction.fee_amount ?? 0 : 0))
+        : null,
+    );
     setReimbursable(
       transaction.reimbursable_amount != null &&
         Number.isFinite(transaction.reimbursable_amount) &&
@@ -183,6 +193,7 @@ export function TransactionEditor({
     setSplits(parseSplits(transaction.splits));
     setDiscountAmount(normalizeDiscountAmount(transaction.discount_amount));
     setDiscountSource(transaction.discount_source ?? "");
+    setFeeAmount(transaction.fee_amount != null && transaction.fee_amount > 0 ? transaction.fee_amount : null);
     setReceiptPreview(null);
     setReceiptFile(null);
     setClearReceipt(false);
@@ -344,12 +355,17 @@ export function TransactionEditor({
     };
   }, [book?.id, isTransfer, type, effectiveCategoryId]);
 
+  const totalAmount = totalWithFee(
+    amount,
+    !isTransfer && (type === "expense" || type === "hold") ? feeAmount : null,
+  );
+
   const estimatedSelfPay =
     type === "expense" &&
-    amount != null &&
+    totalAmount != null &&
     reimbursable != null &&
     reimbursable > 0
-      ? Math.max(0, amount - reimbursable)
+      ? Math.max(0, totalAmount - reimbursable)
       : null;
 
   async function onRelease() {
@@ -543,7 +559,7 @@ export function TransactionEditor({
       type === "expense" &&
       reimbursable != null &&
       reimbursable > 0 &&
-      reimbursable > amount
+      reimbursable > (totalAmount ?? 0)
     ) {
       setError("待報銷金額不可大於實付");
       return;
@@ -554,7 +570,7 @@ export function TransactionEditor({
       borrowedEnabled &&
       borrowedAmount != null &&
       amount != null &&
-      borrowedAmount > amount
+      borrowedAmount > (totalAmount ?? 0)
     ) {
       setError("代墊金額不可大於實付金額");
       return;
@@ -568,14 +584,14 @@ export function TransactionEditor({
       return;
     }
 
-    if (!isTransfer && type === "expense" && splits && splitsOverAmount(amount, splits)) {
+    if (!isTransfer && type === "expense" && splits && splitsOverAmount(totalAmount ?? 0, splits)) {
       setError("別人的份額加起來超過這筆總金額");
       return;
     }
     if (
       !isTransfer &&
       type === "expense" &&
-      deductionsOverAmount(amount, reimbursable, splits)
+      deductionsOverAmount(totalAmount ?? 0, reimbursable, splits)
     ) {
       setError("待報銷加上分帳金額不可大於實付金額");
       return;
@@ -618,7 +634,7 @@ export function TransactionEditor({
           borrowed_settled: null,
           discount_amount: null,
           discount_source: null,
-          fee_amount: Number(feeAmount) > 0 ? Number(feeAmount) : null,
+          fee_amount: transaction.fee_amount ?? null,
         });
         if (book?.id && effectiveAccountId) rememberAccount(book.id, effectiveAccountId);
         if (book?.id && bankMove && holdingId) rememberHolding(book.id, holdingId);
@@ -629,7 +645,7 @@ export function TransactionEditor({
 
       await updateTransaction(transaction.id, {
         type,
-        amount,
+        amount: totalAmount ?? 0,
         date,
         note: note.trim(),
         account_id: effectiveAccountId,
@@ -658,7 +674,7 @@ export function TransactionEditor({
           type === "expense" && borrowedEnabled
             ? borrowedAmount != null && borrowedAmount > 0
               ? borrowedAmount
-              : amount
+              : totalAmount ?? 0
             : null,
         borrowed_settled:
           type === "expense" && borrowedEnabled
@@ -671,8 +687,8 @@ export function TransactionEditor({
             ? normalizeDiscountSource(discountSource)
             : null,
         fee_amount:
-          (type === "expense" || type === "hold") && Number(feeAmount) > 0
-            ? Number(feeAmount)
+          (type === "expense" || type === "hold") && feeAmount != null && feeAmount > 0
+            ? feeAmount
             : null,
       });
       rememberTxType(type);
@@ -863,7 +879,7 @@ export function TransactionEditor({
             {!isTransfer && type === "expense" ? (
               <DiscountField
                 key={`discount-${transaction.id}`}
-                paidAmount={amount}
+                paidAmount={totalAmount}
                 discountAmount={discountAmount}
                 onDiscountAmountChange={setDiscountAmount}
                 discountSource={discountSource}
@@ -873,20 +889,15 @@ export function TransactionEditor({
               />
             ) : null}
 
-            {isTransfer || type === "expense" || type === "hold" ? (
-              <label className="block">
-                <span className="mb-1 block text-xs text-[var(--muted)]">手續費（選填，已包含在金額內）</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={feeAmount}
-                  onChange={(event) => setFeeAmount(event.target.value)}
-                  placeholder="例如：轉帳費 15 元"
-                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums text-[var(--ink)]"
-                />
-              </label>
+            {!isTransfer && (type === "expense" || type === "hold") ? (
+              <FeeField
+                key={`fee-${transaction.id}`}
+                amount={amount}
+                feeAmount={feeAmount}
+                onFeeAmountChange={setFeeAmount}
+                onOpenKeypad={() => setKeypadTarget("fee")}
+                currency={book?.currency}
+              />
             ) : null}
 
             {!isTransfer && type === "expense" ? (
@@ -1036,7 +1047,7 @@ export function TransactionEditor({
                     <TreatTagField checked={treat} onChange={setTreat} />
                     <BorrowedField
                       key={`borrowed-${transaction.id}`}
-                      amount={amount}
+                      amount={totalAmount}
                       currency={book?.currency}
                       enabled={borrowedEnabled}
                       onEnabledChange={setBorrowedEnabled}
@@ -1050,7 +1061,7 @@ export function TransactionEditor({
                     />
                     <SplitField
                       key={`split-${transaction.id}`}
-                      amount={amount}
+                      amount={totalAmount}
                       currency={book?.currency}
                       value={splits}
                       onChange={setSplits}
@@ -1183,7 +1194,11 @@ export function TransactionEditor({
               ? discountAmount !== null
                 ? formatCalcNumber(discountAmount)
                 : ""
-              : amount !== null
+              : keypadTarget === "fee"
+                ? feeAmount !== null
+                  ? formatCalcNumber(feeAmount)
+                  : ""
+                : amount !== null
                 ? formatCalcNumber(amount)
                 : ""
         }
@@ -1193,6 +1208,8 @@ export function TransactionEditor({
             setReimbursable(value > 0 ? value : null);
           } else if (keypadTarget === "discount") {
             setDiscountAmount(value > 0 ? value : null);
+          } else if (keypadTarget === "fee") {
+            setFeeAmount(value > 0 ? value : null);
           } else {
             setAmount(value);
           }

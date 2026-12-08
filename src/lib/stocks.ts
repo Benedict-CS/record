@@ -48,9 +48,9 @@ export function roundPrice(value: number): number {
 
 /**
  * Estimate Taiwan stock broker commission.
- * Use the published statutory rate and a conservative NT$20 minimum by default.
- * Brokerage discounts and promotional NT$1 DCA fees vary by order type and
- * customer; the UI lets users replace this estimate with the contract amount.
+ * Apply Taiwan's listed-stock statutory rate with an optional brokerage discount.
+ * The order's actual fee may vary by broker and promotion, so callers should
+ * label this as an estimate and let the user replace it with the contract amount.
  */
 export function estimateTaiwanStockFee(
   grossAmount: number,
@@ -58,7 +58,7 @@ export function estimateTaiwanStockFee(
 ): number {
   if (!Number.isFinite(grossAmount) || grossAmount <= 0) return 0;
   const discount = options.discount ?? 1;
-  const minFee = options.minFee ?? 20;
+  const minFee = options.minFee ?? 0;
   const raw = Math.floor(grossAmount * 0.001425 * discount);
   return Math.max(minFee, raw);
 }

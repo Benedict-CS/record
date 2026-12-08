@@ -21,7 +21,8 @@ assert.equal(isEtfTicker("2330"), false);
 
 assert.equal(estimateTaiwanStockFee(2000, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(100000, { discount: 0.28, minFee: 1 }), 39);
-assert.equal(estimateTaiwanStockFee(2000), 20);
+assert.equal(estimateTaiwanStockFee(4590, { discount: 0.28, minFee: 1 }), 1);
+assert.equal(estimateTaiwanStockFee(4639, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(100000), 142);
 assert.equal(estimateTaiwanStockTax(100000, true), 100);
 assert.equal(estimateTaiwanStockTax(100000, false), 300);

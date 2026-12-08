@@ -4,6 +4,7 @@ import {
   hasFee,
   normalizeFeeAmount,
   summarizeFees,
+  totalWithFee,
 } from "./fee";
 
 assert.equal(normalizeFeeAmount(null), null);
@@ -12,6 +13,9 @@ assert.equal(normalizeFeeAmount(0), null);
 assert.equal(normalizeFeeAmount(-5), null);
 assert.equal(normalizeFeeAmount(15), 15);
 assert.equal(normalizeFeeAmount("12.345"), 12.35);
+assert.equal(totalWithFee(4590, 1), 4591);
+assert.equal(totalWithFee(9500, 15), 9515);
+assert.equal(totalWithFee(null, 15), null);
 
 assert.equal(hasFee({ type: "expense", fee_amount: 15 }), true);
 assert.equal(hasFee({ type: "income", fee_amount: 15 }), false);
