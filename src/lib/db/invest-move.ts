@@ -1,3 +1,4 @@
+import { getClientId } from "@/lib/client-id";
 import { db } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/format";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
@@ -11,6 +12,7 @@ function centsOf(amount: number) {
 function stamp() {
   return {
     updated_at: new Date().toISOString(),
+    client_id: getClientId(),
     sync_status: "pending" as const,
   };
 }

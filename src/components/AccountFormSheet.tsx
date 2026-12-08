@@ -90,7 +90,10 @@ export function AccountFormSheet({
           </span>
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
             placeholder="例如：玉山銀行"
             data-autofocus
             className="min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)]"
@@ -106,7 +109,10 @@ export function AccountFormSheet({
                 <button
                   key={item.value}
                   type="button"
-                  onClick={() => setType(item.value)}
+                  onClick={() => {
+                    setType(item.value);
+                    setError(null);
+                  }}
                   aria-pressed={selected}
                   className={[
                     "min-h-14 rounded-xl border px-3 py-2.5 text-left transition-colors",

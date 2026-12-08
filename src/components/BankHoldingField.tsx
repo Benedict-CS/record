@@ -44,7 +44,7 @@ export function BankHoldingField({
           onChange={(event) => onChange(event.target.value)}
           className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
         >
-          <option value="">請選擇</option>
+          <option value="">不更動存款（僅記帳）</option>
           {options.map((holding) => {
             const bank = holding.institution.trim();
             const label = bank ? `${holding.name} · ${bank}` : holding.name;

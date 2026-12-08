@@ -43,10 +43,12 @@ export function storedHoldingSpend(input: {
   amount: number;
   holdingId: string | null | undefined;
   deleted: boolean;
+  borrowedPending?: boolean;
 }): HoldingSpendLink {
   const holdingId = input.holdingId ?? null;
   const linked =
     !input.deleted &&
+    !input.borrowedPending &&
     Boolean(holdingId) &&
     (input.type === "expense" ||
       input.type === "income" ||
@@ -66,8 +68,10 @@ export function nextHoldingSpend(input: {
   holdingId: string | null | undefined;
   accountType: string | null | undefined;
   deleted: boolean;
+  borrowedPending?: boolean;
 }): HoldingSpendLink {
   if (input.accountType !== "bank") return NO_HOLDING_LINK;
+  if (input.borrowedPending) return NO_HOLDING_LINK;
   if (
     input.type !== "expense" &&
     input.type !== "income" &&

@@ -256,4 +256,29 @@ assert(
   "soft-deleting a bank transfer payment refunds the bank holding",
 );
 
+const borrowedPendingBank = nextHoldingSpend({
+  type: "expense",
+  amount: 500,
+  holdingId: "taishin",
+  accountType: "bank",
+  deleted: false,
+  borrowedPending: true,
+});
+assert(
+  borrowedPendingBank.holdingId === null && borrowedPendingBank.amount === 0,
+  "pending borrowed expense does not deduct bank holding",
+);
+
+const borrowedPendingStored = storedHoldingSpend({
+  type: "expense",
+  amount: 500,
+  holdingId: "taishin",
+  deleted: false,
+  borrowedPending: true,
+});
+assert(
+  borrowedPendingStored.holdingId === null && borrowedPendingStored.amount === 0,
+  "stored pending borrowed expense does not count as holding deduction",
+);
+
 console.log("holding spend tests ok");

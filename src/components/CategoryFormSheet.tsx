@@ -103,17 +103,19 @@ export function CategoryFormSheet({
   const [color, setColor] = useState<string>(category?.color || DEFAULT_COLOR);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    setError(null);
     const trimmed = name.trim();
     if (!trimmed || saving || deleting) return;
     setSaving(true);
     try {
       await onSubmit({ name: trimmed, kind, icon, color });
       onClose();
-    } catch {
-      // The caller reports failures via a toast; keep the form open to retry.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "儲存分類失敗");
     } finally {
       setSaving(false);
     }
@@ -168,7 +170,10 @@ export function CategoryFormSheet({
           </span>
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
             data-autofocus
             enterKeyHint="done"
             className="w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-3 text-base outline-none focus:border-[var(--accent)]"
@@ -193,7 +198,10 @@ export function CategoryFormSheet({
               <button
                 key={value}
                 type="button"
-                onClick={() => setKind(value)}
+                onClick={() => {
+                  setKind(value);
+                  setError(null);
+                }}
                 aria-pressed={kind === value}
                 className={[
                   "min-h-11 rounded-xl px-3 py-2.5 text-sm font-medium",
@@ -273,6 +281,8 @@ export function CategoryFormSheet({
             })}
           </div>
         </div>
+
+        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
       </form>
     </BottomSheet>
   );

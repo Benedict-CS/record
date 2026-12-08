@@ -201,6 +201,8 @@ export function TransactionEditor({
           (account) => account.id === transaction.transfer_account_id,
         ) ?? null)
       : null;
+  const borrowedPending =
+    !isTransfer && type === "expense" && borrowedEnabled && !borrowedSettled;
   const bankMove =
     (isTransfer || type === "expense" || type === "income") &&
     selectedAccount?.type === "bank";
@@ -507,6 +509,14 @@ export function TransactionEditor({
       setError("代墊金額不可大於實付金額");
       return;
     }
+    if (
+      borrowedPending &&
+      selectedAccount?.type === "credit" &&
+      accounts.some((a) => a.type !== "credit")
+    ) {
+      setError("他人先墊（待還款）尚未付款，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
+      return;
+    }
 
     if (!isTransfer && type === "expense" && splits && splitsOverAmount(amount, splits)) {
       setError("別人的份額加起來超過這筆總金額");
@@ -551,7 +561,7 @@ export function TransactionEditor({
           splits: null,
           reimbursable_amount: null,
           reimbursement_status: null,
-          holding_id: bankMove && holdingId ? holdingId : null,
+          holding_id: bankMove && !borrowedPending && holdingId ? holdingId : null,
           tag: null,
           borrowed_from: null,
           borrowed_amount: null,
@@ -587,7 +597,7 @@ export function TransactionEditor({
                 ? "received"
                 : "pending")
             : null,
-        holding_id: bankMove && holdingId ? holdingId : null,
+        holding_id: bankMove && !borrowedPending && holdingId ? holdingId : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
         borrowed_from:
           type === "expense" && borrowedEnabled
@@ -615,7 +625,7 @@ export function TransactionEditor({
         rememberCategory(type, String(effectiveCategoryId));
       }
       if (book?.id && effectiveAccountId) rememberAccount(book.id, effectiveAccountId);
-      if (book?.id && bankMove && holdingId) rememberHolding(book.id, holdingId);
+      if (book?.id && bankMove && !borrowedPending && holdingId) rememberHolding(book.id, holdingId);
       void runSync();
       onClose();
     } catch (err) {
@@ -855,7 +865,7 @@ export function TransactionEditor({
               </label>
             </div>
 
-            {bankMove ? (
+            {bankMove && !borrowedPending ? (
               <BankHoldingField
                 holdings={holdings}
                 value={holdingId}
@@ -865,7 +875,13 @@ export function TransactionEditor({
               />
             ) : null}
 
-            {cashMove ? (
+            {borrowedPending ? (
+              <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] leading-relaxed text-[#92400E]">
+                他人先墊（待還款）期間不會從你的銀行存款扣款，也不會計入信用卡待繳。
+              </p>
+            ) : null}
+
+            {cashMove && !borrowedPending ? (
               <p className="text-[11px] leading-relaxed text-[var(--muted)]">
                 現金不會自動改動存款，請自己到存款頁調整現金。
               </p>

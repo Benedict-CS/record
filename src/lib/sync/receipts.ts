@@ -1,3 +1,4 @@
+import { getClientId } from "@/lib/client-id";
 import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
 import { db } from "@/lib/db/schema";
 import { isLocalReceiptPath } from "@/lib/receipt";
@@ -16,6 +17,7 @@ export async function pushLocalReceipts(
       await deleteReceipt(row.id);
       continue;
     }
+    if (tx.user_id !== userId) continue;
     if (tx.receipt_path && !isLocalReceiptPath(tx.receipt_path)) continue;
     try {
       const blob = await (await fetch(row.data_url)).blob();
@@ -28,6 +30,7 @@ export async function pushLocalReceipts(
       await db.transactions.update(row.id, {
         receipt_path: path,
         updated_at: new Date().toISOString(),
+        client_id: getClientId(),
         sync_status: "pending",
       });
     } catch {

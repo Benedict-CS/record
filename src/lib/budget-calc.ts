@@ -90,8 +90,8 @@ export function resolveEffectiveMonthBudget(params: {
 /**
  * Resolves the effective annual budget for a category (or overall):
  * 1. Explicit annual budget (month = 0)
- * 2. Fallback: annualized from monthly budget(s) in that year
- * 3. Fallback for overall: sum of effective category annual budgets
+ * 2. Fallback for overall: sum of effective category annual budgets (beats single-month extrapolation)
+ * 3. Fallback: annualized from monthly budget(s) in that year
  */
 export function resolveEffectiveYearBudget(params: {
   categoryId: string | null;

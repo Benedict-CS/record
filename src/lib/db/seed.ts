@@ -212,7 +212,7 @@ export async function seedBookContents(
  * default books/accounts/categories were inserted in duplicate. Collapse
  * those extras and re-point child rows at the survivor.
  */
-async function dedupeSeedDuplicates() {
+export async function dedupeSeedDuplicates() {
   const mark = tombstone();
 
   const books = (await db.books.toArray()).filter((row) => !row.deleted_at);
@@ -246,6 +246,7 @@ async function dedupeSeedDuplicates() {
         db.budgets,
         db.templates,
         db.holdings,
+        db.recurring_rules,
       ] as const) {
         const children = await table
           .where("book_id")
@@ -347,6 +348,19 @@ async function dedupeSeedDuplicates() {
             });
           }
         }
+        const rules = await db.recurring_rules
+          .where("book_id")
+          .equals(book.id)
+          .filter((row) => row.account_id === extra.id)
+          .toArray();
+        for (const rule of rules) {
+          await db.recurring_rules.update(rule.id, {
+            account_id: keep.id,
+            updated_at: nowIso(),
+            client_id: getClientId(),
+            sync_status: "pending",
+          });
+        }
         await db.accounts.update(extra.id, mark);
       }
     }
@@ -360,8 +374,27 @@ async function dedupeSeedDuplicates() {
     );
     for (const group of categoryGroups.values()) {
       if (group.length < 2) continue;
-      const keep = group[0];
-      for (const extra of group.slice(1)) {
+      const scored = await Promise.all(
+        group.map(async (category) => {
+          const txCount = await db.transactions
+            .where("book_id")
+            .equals(book.id)
+            .filter((row) => !row.deleted_at && row.category_id === category.id)
+            .count();
+          return {
+            category,
+            txCount,
+            synced: category.sync_status === "synced" ? 1 : 0,
+          };
+        }),
+      );
+      scored.sort((a, b) => {
+        if (b.txCount !== a.txCount) return b.txCount - a.txCount;
+        if (b.synced !== a.synced) return b.synced - a.synced;
+        return a.category.sort_order - b.category.sort_order;
+      });
+      const keep = scored[0].category;
+      for (const { category: extra } of scored.slice(1)) {
         const txs = await db.transactions
           .where("book_id")
           .equals(book.id)
@@ -395,6 +428,19 @@ async function dedupeSeedDuplicates() {
           .toArray();
         for (const template of templates) {
           await db.templates.update(template.id, {
+            category_id: keep.id,
+            updated_at: nowIso(),
+            client_id: getClientId(),
+            sync_status: "pending",
+          });
+        }
+        const rules = await db.recurring_rules
+          .where("book_id")
+          .equals(book.id)
+          .filter((row) => row.category_id === extra.id)
+          .toArray();
+        for (const rule of rules) {
+          await db.recurring_rules.update(rule.id, {
             category_id: keep.id,
             updated_at: nowIso(),
             client_id: getClientId(),

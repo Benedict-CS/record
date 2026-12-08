@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
@@ -179,10 +180,17 @@ function PayCreditCardSheet({
     [holdings],
   );
 
-  const bankAccount = useMemo(
-    () => accounts.find((account) => account.type === "bank") ?? null,
+  const bankAccounts = useMemo(
+    () => accounts.filter((account) => account.type === "bank"),
     [accounts],
   );
+  const [bankAccountId, setBankAccountId] = useState(
+    bankAccounts[0]?.id ?? "",
+  );
+  const bankAccount =
+    bankAccounts.find((account) => account.id === bankAccountId) ??
+    bankAccounts[0] ??
+    null;
 
   const [creditAccountId, setCreditAccountId] = useState(
     defaultCard?.account.id ?? "",
@@ -257,7 +265,7 @@ function PayCreditCardSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="已扣款／繳清信用卡費"
+      title="繳信用卡費"
       description="⚠️ 僅在銀行已經實際扣款時使用；送出後會直接從所選存款扣掉這筆金額"
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
@@ -329,6 +337,28 @@ function PayCreditCardSheet({
             className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
           />
         </div>
+
+        {bankAccounts.length > 1 ? (
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">
+              扣款銀行帳戶
+            </span>
+            <select
+              value={bankAccount?.id ?? ""}
+              onChange={(event) => {
+                setBankAccountId(event.target.value);
+                setError(null);
+              }}
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            >
+              {bankAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <label className="block">
           <span className="mb-1 block text-xs text-[var(--muted)]">
@@ -755,11 +785,19 @@ export function HoldingsPage() {
           />
 
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
-            <p className="text-xs text-[var(--muted)]">
-              {creditSummary.accounts.length > 0
-                ? `${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費）`
-                : `${book?.name ?? "帳本"}存款總額`}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-[var(--muted)]">
+                {creditSummary.accounts.length > 0
+                  ? `${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費）`
+                  : `${book?.name ?? "帳本"}存款總額`}
+              </p>
+              <Link
+                href="/accounts"
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                管理帳戶 ›
+              </Link>
+            </div>
             <p
               className={[
                 "mt-1 text-2xl font-semibold tabular-nums",
@@ -813,7 +851,7 @@ export function HoldingsPage() {
                     onClick={() => setPaySheetOpen(true)}
                     className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
                   >
-                    已扣款／繳清
+                    繳信用卡費
                   </button>
                 </div>
               </div>

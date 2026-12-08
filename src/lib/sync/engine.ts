@@ -1,4 +1,4 @@
-import { ensureOwnerLedger } from "@/lib/db/seed";
+import { dedupeSeedDuplicates, ensureOwnerLedger } from "@/lib/db/seed";
 import { todayLocal } from "@/lib/format";
 import {
   getOwnerId,
@@ -236,6 +236,8 @@ async function collapseDuplicateBooks() {
       }
     }
   }
+
+  await dedupeSeedDuplicates();
 }
 
 /** Keep one holding per book+name+kind+institution; prefer higher principal. */
@@ -650,20 +652,34 @@ async function mergeRemoteBudgets(remoteRows: CloudBudget[]) {
 async function mergeRemoteTemplates(remoteRows: CloudTemplate[]) {
   if (!remoteRows.length) return;
   const locals = await db.templates.bulkGet(remoteRows.map((row) => row.id));
-  const toPut: CloudTemplate[] = [];
+  const toPut: Array<CloudTemplate & { sync_status: SyncStatus }> = [];
   for (let i = 0; i < remoteRows.length; i += 1) {
     const remote = remoteRows[i];
-    const normalised = { ...remote, amount: Number(remote.amount) };
     const local = locals[i];
     if (local?.sync_status === "pending") continue;
+    const remoteHasHolding = Object.prototype.hasOwnProperty.call(
+      remote,
+      "holding_id",
+    );
+    const holding = preserveUnsyncedField({
+      remoteHasKey: remoteHasHolding,
+      remoteValue: remote.holding_id,
+      localValue: local?.holding_id,
+      remoteUpdatedAt: remote.updated_at,
+      localUpdatedAt: local?.updated_at,
+    });
+    const normalised: CloudTemplate & { sync_status: SyncStatus } = {
+      ...remote,
+      amount: Number(remote.amount),
+      holding_id: holding.value,
+      sync_status: holding.needsUpload ? "pending" : "synced",
+    };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(normalised);
     }
   }
   if (toPut.length) {
-    await db.templates.bulkPut(
-      toPut.map((row) => ({ ...row, sync_status: "synced" as const })),
-    );
+    await db.templates.bulkPut(toPut);
   }
 }
 

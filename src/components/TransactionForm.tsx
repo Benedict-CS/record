@@ -106,6 +106,7 @@ export function TransactionForm({
     initial?.account_id ?? defaultAccountId ?? "",
   );
   const [holdingId, setHoldingId] = useState(initial?.holding_id ?? "");
+  const [holdingTouched, setHoldingTouched] = useState(Boolean(initial));
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
   const [treat, setTreat] = useState(initial?.tag === TREAT_TAG);
@@ -162,6 +163,7 @@ export function TransactionForm({
       setAccountId(initial.account_id);
       setCategoryId(initial.category_id ?? "");
       setHoldingId(initial.holding_id ?? "");
+      setHoldingTouched(true);
       setTreat(initial.tag === TREAT_TAG);
       setBorrowedEnabled(Boolean(initial.borrowed_from));
       setBorrowedFrom(initial.borrowed_from ?? "");
@@ -186,6 +188,8 @@ export function TransactionForm({
       setBorrowedFrom("");
       setBorrowedAmount(null);
       setBorrowedSettled(false);
+      setHoldingId("");
+      setHoldingTouched(false);
       setReceiptPreview(null);
       setReceiptFile(null);
       setClearReceipt(false);
@@ -199,12 +203,20 @@ export function TransactionForm({
     return categories.filter((category) => category.kind === type);
   }, [categories, type]);
 
+  const borrowedPending =
+    type === "expense" && borrowedEnabled && !borrowedSettled;
   const rememberedAccount = useRememberedAccount(bookId);
   const rememberedHolding = useRememberedHolding(bookId);
+  const nonCreditAccounts = accounts.filter(
+    (account) => account.type !== "credit",
+  );
   const effectiveAccountId = preferredStoredId(
     accountId,
     defaultAccountId || rememberedAccount,
-    accounts.map((account) => account.id),
+    (borrowedPending && !accountId && nonCreditAccounts.length > 0
+      ? nonCreditAccounts
+      : accounts
+    ).map((account) => account.id),
   );
   const selectedAccount =
     accounts.find((account) => account.id === effectiveAccountId) ?? null;
@@ -217,11 +229,14 @@ export function TransactionForm({
   const spendableHoldings = holdings.filter((holding) =>
     isSpendableBankHolding(holding.kind),
   );
-  const effectiveHoldingId = preferredStoredId(
-    holdingId,
-    !isEdit && bankMove ? rememberedHolding : "",
-    spendableHoldings.map((holding) => holding.id),
-  );
+  const spendableHoldingIds = spendableHoldings.map((holding) => holding.id);
+  const effectiveHoldingId = !bankMove
+    ? ""
+    : holdingTouched
+      ? holdingId && (isEdit || spendableHoldingIds.includes(holdingId))
+        ? holdingId
+        : ""
+      : preferredStoredId("", rememberedHolding, spendableHoldingIds);
   const rememberedCategory = useRememberedCategory(type);
   const effectiveCategoryId =
     type === "hold"
@@ -350,14 +365,12 @@ export function TransactionForm({
       setError("待報銷加上分帳金額不可大於實付金額");
       return;
     }
-    if (bankMove && !isEdit && !effectiveHoldingId) {
-      setError(
-        spendableHoldings.length === 0
-          ? "請先到存款新增活存或定存（例如台新、郵局）"
-          : type === "income"
-            ? "請選擇要入帳的銀行"
-            : "請選擇要扣款的銀行",
-      );
+    if (
+      borrowedPending &&
+      selectedAccount?.type === "credit" &&
+      nonCreditAccounts.length > 0
+    ) {
+      setError("他人先墊（待還款）尚未付款，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
       return;
     }
     if (isEdit && initial) {
@@ -401,7 +414,10 @@ export function TransactionForm({
                 ? ("received" as const)
                 : ("pending" as const))
             : null,
-        holding_id: bankMove && effectiveHoldingId ? effectiveHoldingId : null,
+        holding_id:
+          bankMove && !borrowedPending && effectiveHoldingId
+            ? effectiveHoldingId
+            : null,
         tag: type === "expense" && treat ? TREAT_TAG : null,
         borrowed_from:
           type === "expense" && borrowedEnabled
@@ -446,14 +462,17 @@ export function TransactionForm({
         setReceiptFile(null);
         setReceiptPreview(null);
         setClearReceipt(false);
-        if (spendableHoldings.length !== 1) setHoldingId("");
+        if (!holdingTouched || holdingId !== "") {
+          setHoldingTouched(false);
+          setHoldingId("");
+        }
       }
       if ((type === "expense" || type === "income") && effectiveCategoryId) {
         rememberCategory(type, String(effectiveCategoryId));
       }
       rememberTxType(type);
       if (bookId && effectiveAccountId) rememberAccount(bookId, effectiveAccountId);
-      if (bookId && bankMove && effectiveHoldingId) {
+      if (bookId && bankMove && !borrowedPending && effectiveHoldingId) {
         rememberHolding(bookId, effectiveHoldingId);
       }
       void runSync();
@@ -563,8 +582,7 @@ export function TransactionForm({
 
         <div className="block">
           <span className="mb-1 block text-xs text-[var(--muted)]">
-            {type === "expense" ? "實付金額" : "金額"}
-            {type === "hold" ? "" : "（請客可填 0）"}
+            {type === "expense" ? "實付金額（請客可填 0）" : "金額"}
           </span>
           <button
             type="button"
@@ -725,23 +743,32 @@ export function TransactionForm({
           </label>
         </div>
 
-        {bankMove ? (
+        {bankMove && !borrowedPending ? (
           <BankHoldingField
             holdings={holdings}
             value={effectiveHoldingId}
-            onChange={setHoldingId}
+            onChange={(nextId) => {
+              setHoldingTouched(true);
+              setHoldingId(nextId);
+            }}
             currency={book?.currency}
             purpose={type === "income" ? "income" : "expense"}
           />
         ) : null}
 
-        {cashMove ? (
+        {borrowedPending ? (
+          <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] leading-relaxed text-[#92400E]">
+            他人先墊（待還款）期間不會從你的銀行存款扣款，也不會計入信用卡待繳。
+          </p>
+        ) : null}
+
+        {cashMove && !borrowedPending ? (
           <p className="text-[11px] leading-relaxed text-[var(--muted)]">
             現金不會自動改動存款，請自己到存款頁調整現金。
           </p>
         ) : null}
 
-        {creditMove ? (
+        {creditMove && !borrowedPending ? (
           <p className="rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 py-2 text-[11px] leading-relaxed text-[#1E40AF]">
             {type === "expense"
               ? "信用卡支出會計入本月花費與待繳卡費，暫不扣銀行活存；扣款時到「存款」點「繳信用卡費」即可。"

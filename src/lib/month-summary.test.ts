@@ -196,4 +196,36 @@ const csv = transactionsToCsv(
 assert(csv.includes('"a,b"'), "notes with commas stay in one column");
 assert(csv.includes("hold_status"), "csv includes hold and reimbursement columns");
 
+// Transfer (e.g. credit card bill payment) appears in day buckets but never inflates expense/income totals.
+const withTransfer = [
+  tx({ type: "income", amount: 1000, date: "2026-08-01" }),
+  tx({ type: "expense", amount: 300, date: "2026-08-02" }),
+  tx({
+    type: "transfer",
+    amount: 500,
+    date: "2026-08-02",
+    account_id: "bank-1",
+    transfer_account_id: "cc-1",
+    note: "繳信用卡費",
+  }),
+];
+const transferSummary = monthSummary(withTransfer);
+assert(transferSummary.income === 1000, "transfer excluded from summary income");
+assert(transferSummary.expense === 300, "transfer excluded from summary expense");
+assert(transferSummary.selfPay === 300, "transfer excluded from summary selfPay");
+assert(transferSummary.net === 700, "transfer excluded from summary net");
+const transferDays = groupTransactionsByDay(withTransfer);
+const aug2 = transferDays.find((d) => d.date === "2026-08-02");
+assert(aug2?.transactions.length === 2, "transfer stays visible in day transactions");
+assert(aug2?.expense === 300 && aug2?.income === 0, "transfer does not inflate day totals");
+assert(
+  categoryBreakdown(withTransfer, [], "expense").reduce((s, i) => s + i.amount, 0) === 300,
+  "transfer excluded from expense categoryBreakdown",
+);
+assert(
+  monthlyTotalsForYear(withTransfer)[7].expense === 300 &&
+    monthlyTotalsForYear(withTransfer)[7].income === 1000,
+  "transfer excluded from monthlyTotalsForYear",
+);
+
 console.log("month-summary tests passed");

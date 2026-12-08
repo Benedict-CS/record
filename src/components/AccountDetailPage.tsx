@@ -83,6 +83,28 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
               </p>
             </div>
           </div>
+          {summary.transferIn > 0 || summary.transferOut > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 py-2 text-xs text-[#1E40AF]">
+              {summary.transferIn > 0 ? (
+                <span className="tabular-nums">
+                  {account.type === "credit" ? "已繳卡費／轉入" : "轉入"}：
+                  <strong className="font-semibold">
+                    {formatMoney(summary.transferIn, currency)}
+                  </strong>
+                  <span className="ml-1 text-[11px] text-[#2563EB]">（不計入收入）</span>
+                </span>
+              ) : null}
+              {summary.transferOut > 0 ? (
+                <span className="tabular-nums">
+                  {account.type === "bank" ? "繳卡費／轉出" : "轉出"}：
+                  <strong className="font-semibold">
+                    {formatMoney(summary.transferOut, currency)}
+                  </strong>
+                  <span className="ml-1 text-[11px] text-[#2563EB]">（不計入支出）</span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           <TransactionList
             transactions={transactions}
             accounts={accounts}

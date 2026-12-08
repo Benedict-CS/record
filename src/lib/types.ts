@@ -170,6 +170,7 @@ export interface Template extends SyncMeta {
   account_id: string;
   category_id: string | null;
   transfer_account_id: string | null;
+  holding_id?: string | null;
   sort_order: number;
 }
 

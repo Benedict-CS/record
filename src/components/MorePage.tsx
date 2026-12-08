@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { accountLabel } from "@/lib/account-name";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { todayLocal } from "@/lib/format";
 import { getMaturingHoldings } from "@/lib/holding-maturity";
 import { useHoldings } from "@/lib/hooks/useLedgerData";
+import { getSyncStatus, subscribeSyncStatus } from "@/lib/sync/engine";
+import type { SyncUiStatus } from "@/lib/types";
 
 interface MoreLinkItem {
   href: string;
@@ -22,10 +24,32 @@ interface MoreSection {
   items: MoreLinkItem[];
 }
 
+const SYNC_BADGE_MAP: Record<
+  SyncUiStatus,
+  { label: string; color: string } | null
+> = {
+  offline: { label: "離線", color: "text-zinc-600" },
+  syncing: { label: "同步中", color: "text-sky-700" },
+  synced: { label: "已同步", color: "text-[var(--accent)]" },
+  error: { label: "同步失敗", color: "text-rose-600" },
+  local: null,
+};
+
 export function MorePage() {
   const { user } = useAuth();
   const holdings = useHoldings();
   const today = todayLocal();
+  const [syncStatus, setSyncStatus] = useState<SyncUiStatus>(
+    () => getSyncStatus().status,
+  );
+
+  useEffect(() => {
+    return subscribeSyncStatus((status) => {
+      setSyncStatus(status);
+    });
+  }, []);
+
+  const syncBadge = user ? SYNC_BADGE_MAP[syncStatus] : null;
 
   const maturingHoldings = useMemo(
     () => getMaturingHoldings(holdings, today),
@@ -62,8 +86,8 @@ export function MorePage() {
           description: user
             ? `已登入 ${accountLabel(user)} · 密碼修改、雲端同步與備份`
             : "開啟跨裝置雲端同步與備份",
-          badge: user ? "已同步" : undefined,
-          badgeColor: "text-[var(--accent)]",
+          badge: syncBadge?.label,
+          badgeColor: syncBadge?.color,
         },
       ],
     },

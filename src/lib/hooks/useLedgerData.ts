@@ -356,8 +356,22 @@ export function useAccountFlowTotals(accountId: string | null) {
     () =>
       bookId && accountId
         ? accountFlowTotals(bookId, accountId)
-        : Promise.resolve({ income: 0, expense: 0, expenseCash: 0, held: 0 }),
-    { income: 0, expense: 0, expenseCash: 0, held: 0 },
+        : Promise.resolve({
+            income: 0,
+            expense: 0,
+            expenseCash: 0,
+            held: 0,
+            transferIn: 0,
+            transferOut: 0,
+          }),
+    {
+      income: 0,
+      expense: 0,
+      expenseCash: 0,
+      held: 0,
+      transferIn: 0,
+      transferOut: 0,
+    },
     [bookId, accountId],
   );
 }

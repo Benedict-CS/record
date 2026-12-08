@@ -21,6 +21,11 @@ function rowLabel(
   categoryName: string | undefined,
 ): string {
   const note = tx.note.trim();
+  if (tx.type === "transfer") {
+    return note
+      ? `${note}（繳卡費 / 轉帳，不計入支出）`
+      : "繳卡費 / 轉帳（不計入支出）";
+  }
   if (note) return note;
   if (categoryName) return categoryName;
   if (tx.type === "hold") return "扣住";
@@ -69,6 +74,17 @@ export function TodayPage() {
                 </p>
               </div>
             </div>
+            {summary.held > 0 ? (
+              <p className="mt-2 border-t border-[var(--line)]/60 pt-2 text-xs tabular-nums text-blue-600 dark:text-blue-400">
+                扣住：
+                <strong className="font-semibold text-blue-700 dark:text-blue-300">
+                  {formatMoney(summary.held, currency)}
+                </strong>
+                <span className="ml-1 text-[11px] text-[var(--muted)]">
+                  （不計入支出）
+                </span>
+              </p>
+            ) : null}
           </section>
 
           <div className="grid grid-cols-2 gap-2">
@@ -98,6 +114,7 @@ export function TodayPage() {
                   : undefined;
                 const income = tx.type === "income";
                 const hold = tx.type === "hold";
+                const transfer = tx.type === "transfer";
                 return (
                   <li
                     key={tx.id}
@@ -116,10 +133,12 @@ export function TodayPage() {
                           ? "text-emerald-700 dark:text-emerald-400"
                           : hold
                             ? "text-blue-600 dark:text-blue-400"
-                            : "text-rose-700 dark:text-rose-400",
+                            : transfer
+                              ? "text-sky-700 dark:text-sky-400"
+                              : "text-rose-700 dark:text-rose-400",
                       ].join(" ")}
                     >
-                      {income ? "+" : "−"}
+                      {income ? "+" : transfer ? "" : "−"}
                       {formatMoney(
                         tx.type === "expense"
                           ? expenseDisplayAmount(tx)

@@ -46,6 +46,7 @@ const TYPE_OPTIONS: { id: TypeFilter; label: string }[] = [
   { id: "expense", label: "支出" },
   { id: "income", label: "收入" },
   { id: "hold", label: "扣住" },
+  { id: "transfer", label: "繳卡費/轉帳" },
 ];
 
 const SORT_OPTIONS: { id: SortKey; label: string }[] = [
@@ -435,7 +436,7 @@ export function SearchPage() {
                 <span className="mb-1.5 block text-xs text-[var(--muted)]">
                   類型
                 </span>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-5 gap-1.5">
                   {TYPE_OPTIONS.map((option) => (
                     <button
                       key={option.id}

@@ -13,6 +13,7 @@ import {
   softDeleteRecurringRule,
   updateRecurringRule,
 } from "@/lib/db/recurring-post";
+import { db } from "@/lib/db/schema";
 import { formatMoney, todayLocal } from "@/lib/format";
 import {
   MAX_SCHEDULED_MONTHS,
@@ -109,11 +110,41 @@ export function RecurringPage({
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [holdingId, setHoldingId] = useState("");
+  const [holdingTouched, setHoldingTouched] = useState(false);
   const [targetId, setTargetId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [postingRuleId, setPostingRuleId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
+  const [prevBookId, setPrevBookId] = useState(bookId);
+
+  if (prevBookId !== bookId) {
+    setPrevBookId(bookId);
+    setEditingId(null);
+    setName("");
+    setAmount("");
+    setKind("expense");
+    setDay(
+      String(
+        initialDay != null && initialDay >= 1 && initialDay <= 31
+          ? initialDay
+          : now.getDate(),
+      ),
+    );
+    setStartMonth(defaultMonth);
+    setEndMonth("");
+    setReimbursableOn(false);
+    setReimbursableAmount("");
+    setHoldOn(false);
+    setHoldAmount("");
+    setHoldName("");
+    setAccountId("");
+    setCategoryId("");
+    setHoldingId("");
+    setHoldingTouched(false);
+    setTargetId("");
+    setError(null);
+  }
 
   useEffect(() => {
     if (!bookId) return;
@@ -130,12 +161,30 @@ export function RecurringPage({
     if (!bookId || postingRuleId) return;
     setPostingRuleId(rule.id);
     try {
-      const posted = await postDueRecurring(bookId, todayLocal(), rule.id);
+      const today = todayLocal();
+      const posted = await postDueRecurring(bookId, today, rule.id);
+      const updated = await db.recurring_rules.get(rule.id);
       void runSync();
-      if (posted > 0) {
+      if (updated?.last_error) {
+        show(updated.last_error, { variant: "error" });
+      } else if (posted > 0) {
         show(`已入帳 ${rule.name}`, { variant: "success" });
       } else {
-        show(`${rule.name} 本期已入帳過`, { variant: "success" });
+        const next = nextUpcomingCharge({
+          startMonth: rule.start_month,
+          endMonth: rule.end_month,
+          dayOfMonth: rule.day_of_month,
+          lastPosted: updated?.last_posted ?? rule.last_posted,
+          today,
+        });
+        if (next && next.daysUntil > 0) {
+          show(
+            `${rule.name} 尚未到扣款日（${next.date.slice(5).replace("-", "/")}）`,
+            { variant: "info" },
+          );
+        } else {
+          show(`${rule.name} 本期已入帳過`, { variant: "info" });
+        }
       }
     } catch (err) {
       show(err instanceof Error ? err.message : "入帳失敗", { variant: "error" });
@@ -165,11 +214,12 @@ export function RecurringPage({
   const categories = kind === "income" ? incomeCategories : expenseCategories;
   const sources = holdings.filter((row) => isSpendableBankHolding(row.kind));
   const targets = holdings.filter((row) => row.kind === "fund" || row.kind === "stock");
-  const selectedHoldingId = preferredStoredId(
-    holdingId,
-    rememberedHolding,
-    sources.map((row) => row.id),
-  );
+  const sourceIds = sources.map((row) => row.id);
+  const selectedHoldingId = holdingTouched
+    ? holdingId && sourceIds.includes(holdingId)
+      ? holdingId
+      : ""
+    : preferredStoredId("", rememberedHolding, sourceIds);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -247,18 +297,12 @@ export function RecurringPage({
       return;
     }
     const sourceId = selectedHoldingId;
-    if ((kind === "invest" || bankLinked) && !sourceId) {
+    if (kind === "invest" && !sourceId) {
       setError(
         sources.length === 0
           ? "請先到存款新增活存或定存"
-          : kind === "income"
-            ? "請選擇入帳銀行"
-            : "請選擇扣款銀行",
+          : "請選擇扣款銀行",
       );
-      return;
-    }
-    if (kind === "invest" && !sourceId) {
-      setError("請選擇扣款銀行");
       return;
     }
     if (kind === "invest" && !targetId) {
@@ -337,6 +381,7 @@ export function RecurringPage({
     setAccountId("");
     setCategoryId("");
     setHoldingId("");
+    setHoldingTouched(false);
     setTargetId("");
     setError(null);
   }
@@ -359,6 +404,7 @@ export function RecurringPage({
     setAccountId(rule.account_id);
     setCategoryId(rule.category_id ?? "");
     setHoldingId(rule.holding_id ?? "");
+    setHoldingTouched(true);
     setTargetId(rule.target_holding_id ?? "");
     setError(null);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -617,10 +663,15 @@ export function RecurringPage({
               ) : (
                 <select
                   value={selectedHoldingId}
-                  onChange={(event) => setHoldingId(event.target.value)}
+                  onChange={(event) => {
+                    setHoldingTouched(true);
+                    setHoldingId(event.target.value);
+                  }}
                   className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm"
                 >
-                  <option value="">請選擇</option>
+                  <option value="">
+                    {kind === "invest" ? "請選擇" : "不更動存款（僅記帳）"}
+                  </option>
                   {sources.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}（{formatMoney(row.amount, currency)}）

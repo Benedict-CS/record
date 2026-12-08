@@ -1,3 +1,4 @@
+import { isBorrowedPending } from "./borrowed";
 import { roundMoney } from "./calculator";
 import type { Account, AccountBalance, Transaction } from "./types";
 
@@ -8,7 +9,13 @@ type CreditAccountLike = Pick<
 
 type CreditTxLike = Pick<
   Transaction,
-  "type" | "amount" | "account_id" | "transfer_account_id" | "deleted_at"
+  | "type"
+  | "amount"
+  | "account_id"
+  | "transfer_account_id"
+  | "deleted_at"
+  | "borrowed_from"
+  | "borrowed_settled"
 >;
 
 export interface CreditCardAccountDebt<
@@ -74,6 +81,7 @@ export function creditCardDebtSummary<
 
   for (const tx of transactions) {
     if (tx.deleted_at) continue;
+    if (isBorrowedPending(tx)) continue;
     if (tx.type === "income") {
       add(tx.account_id, tx.amount);
     } else if (tx.type === "expense" || tx.type === "hold") {
@@ -110,6 +118,7 @@ export function openingBalanceForTargetDebt(
   let txDelta = 0;
   for (const tx of transactions) {
     if (tx.deleted_at) continue;
+    if (isBorrowedPending(tx)) continue;
     if (tx.type === "income" && tx.account_id === creditAccountId) {
       txDelta = roundMoney(txDelta + tx.amount);
     } else if (

@@ -603,7 +603,7 @@ export function TransactionList({
                 const subtitleParts = isTransfer
                   ? [
                       !groupByDay && !framed ? tx.date : null,
-                      `從 ${transferSourceName} → ${transferTargetName}（不計入支出）`,
+                      `繳卡費 / 轉帳（不計入支出） · 從 ${transferSourceName} → ${transferTargetName}`,
                       !isCreditPayment && note ? note : null,
                     ].filter(Boolean)
                   : [

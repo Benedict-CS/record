@@ -99,22 +99,20 @@ async function writeGenerated(
           : null;
       const movesBank = input.type === "expense" || input.type === "income";
 
-      let accountId = rule.account_id;
-      const acc = await db.accounts.get(accountId);
+      const acc = await db.accounts.get(rule.account_id);
       if (!acc || acc.deleted_at || acc.book_id !== rule.book_id) {
-        const fallbackAcc = await db.accounts
-          .where("book_id")
-          .equals(rule.book_id)
-          .filter((a) => !a.deleted_at)
-          .first();
-        if (fallbackAcc) accountId = fallbackAcc.id;
+        throw new Error("這筆固定項目的帳戶已刪除，請編輯改選帳戶");
       }
 
-      let holdingId = movesBank ? rule.holding_id : null;
+      const holdingId = movesBank ? rule.holding_id : null;
       if (holdingId) {
         const h = await db.holdings.get(holdingId);
         if (!h || h.deleted_at || h.book_id !== rule.book_id) {
-          holdingId = null;
+          throw new Error(
+            input.type === "income"
+              ? "找不到要入帳的銀行存款，請編輯改選存款"
+              : "找不到要扣款的銀行存款，請編輯改選存款",
+          );
         }
       }
 
@@ -124,7 +122,7 @@ async function writeGenerated(
         amount: input.amount,
         date: input.date,
         note: input.note,
-        account_id: accountId,
+        account_id: acc.id,
         category_id: rule.category_id,
         holding_id: holdingId,
         hold_status: input.type === "hold" ? "held" : null,
@@ -400,10 +398,6 @@ async function alignPeriod(rule: RecurringRule, period: string) {
 
   if (rule.kind === "income") {
     await dropGeneratedHold(holdId);
-    const posted = await db.transactions.get(mainId);
-    if (posted && !posted.deleted_at && posted.type === "invest") {
-      await dropGenerated(rule.id, period);
-    }
     await alignCashRow(rule, {
       id: mainId,
       type: "income",
@@ -414,10 +408,6 @@ async function alignPeriod(rule: RecurringRule, period: string) {
     return;
   }
 
-  const main = await db.transactions.get(mainId);
-  if (main && !main.deleted_at && main.type === "invest") {
-    await dropGenerated(rule.id, period);
-  }
   const { spent, held } = splitCharge(rule);
   await alignCashRow(rule, {
     id: mainId,
@@ -452,20 +442,17 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
     if (existing && existing.type !== "invest") {
       await softDeleteTransaction(id);
     }
-    const row = await db.transactions.get(id);
-    if (row?.deleted_at) return;
     if (
-      row &&
-      !row.deleted_at &&
-      row.type === "invest" &&
-      row.holding_id &&
-      row.target_holding_id
+      existing &&
+      existing.type === "invest" &&
+      existing.holding_id &&
+      existing.target_holding_id
     ) {
       await reverseInvestMove({
         bookId: rule.book_id,
-        sourceId: row.holding_id,
-        targetId: row.target_holding_id,
-        amount: row.amount,
+        sourceId: existing.holding_id,
+        targetId: existing.target_holding_id,
+        amount: existing.amount,
       });
     }
     await applyInvestMove({
@@ -495,7 +482,7 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
       client_id: getClientId(),
       sync_status: "pending" as const,
     };
-    if (row) await db.transactions.update(id, next);
+    if (existing) await db.transactions.update(id, next);
     else {
       await db.transactions.add({
         ...next,
@@ -551,8 +538,18 @@ async function alignCashRow(
         await writeGenerated(rule, input);
         return;
       }
-      if (existing.type === "invest") {
-        await dropGenerated(rule.id, input.date.slice(0, 7));
+      if (
+        existing.type === "invest" &&
+        existing.holding_id &&
+        existing.target_holding_id
+      ) {
+        await reverseInvestMove({
+          bookId: rule.book_id,
+          sourceId: existing.holding_id,
+          targetId: existing.target_holding_id,
+          amount: existing.amount,
+          lenient: true,
+        });
       }
       await updateTransaction(input.id, {
         type: input.type,
@@ -567,7 +564,11 @@ async function alignCashRow(
             : null,
         hold_status: input.type === "hold" ? "held" : null,
         reimbursable_amount: reimbursable,
-        reimbursement_status: reimbursable ? "pending" : null,
+        reimbursement_status: reimbursable
+          ? existing.reimbursement_status === "received"
+            ? "received"
+            : "pending"
+          : null,
       });
     },
   );

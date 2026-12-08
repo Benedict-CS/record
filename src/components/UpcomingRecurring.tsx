@@ -8,6 +8,7 @@ import { formatMoney, todayLocal } from "@/lib/format";
 import { useAccounts, useRecurringRules } from "@/lib/hooks/useLedgerData";
 import { nextUpcomingCharge, upcomingChargeLabel } from "@/lib/recurring";
 import { postDueRecurring } from "@/lib/db/recurring-post";
+import { db } from "@/lib/db/schema";
 import { runSync } from "@/lib/sync/engine";
 import type { RecurringRule } from "@/lib/types";
 
@@ -73,13 +74,21 @@ export function UpcomingRecurring() {
         // If due tomorrow, pass next.date to post ahead of time for that period
         const postDate = next.daysUntil > 0 ? next.date : today;
         const count = await postDueRecurring(bookId, postDate, rule.id);
+        const updated = await db.recurring_rules.get(rule.id);
         void runSync();
-        if (count > 0) {
+        if (updated?.last_error) {
+          show(updated.last_error, { variant: "error" });
+        } else if (count > 0) {
           show(
             next.daysUntil > 0
               ? `已提前入帳 ${rule.name}`
               : `已入帳 ${rule.name}`,
             { variant: "success" },
+          );
+        } else if (next.daysUntil > 0) {
+          show(
+            `${rule.name} 尚未到扣款日（${next.date.slice(5).replace("-", "/")}）`,
+            { variant: "info" },
           );
         } else {
           show(`${rule.name} 本期已入帳過`, { variant: "info" });

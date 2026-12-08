@@ -134,11 +134,20 @@ export function ReportsPage() {
   );
   const activeTransactions =
     scope === "month" ? monthCounted : scopedCounted;
+  const previousMonthCutoffDay = Math.min(
+    Number(today.slice(8, 10)),
+    daysInMonth(previousMonthRef.year, previousMonthRef.month),
+  );
+  const previousMonthCutoff = `${previousMonthRef.year}-${pad2(previousMonthRef.month)}-${pad2(previousMonthCutoffDay)}`;
   const previousYearCutoff = calendarDateInYear(year - 1, today);
   const previousTransactions = useMemo(
     () =>
       scope === "month"
-        ? previousMonthTransactions
+        ? isCurrentMonth
+          ? previousMonthTransactions.filter(
+              (tx) => tx.date <= previousMonthCutoff,
+            )
+          : previousMonthTransactions
         : isCurrentYear
           ? previousYearTransactions.filter(
               (tx) => tx.date <= previousYearCutoff,
@@ -146,7 +155,9 @@ export function ReportsPage() {
           : previousYearTransactions,
     [
       scope,
+      isCurrentMonth,
       previousMonthTransactions,
+      previousMonthCutoff,
       isCurrentYear,
       previousYearTransactions,
       previousYearCutoff,
@@ -385,7 +396,9 @@ export function ReportsPage() {
           : `${LEDGER_START_YEAR} 年至今`;
   const previousLabel =
     scope === "month"
-      ? `${previousMonthRef.year} 年 ${previousMonthRef.month} 月`
+      ? isCurrentMonth
+        ? `${previousMonthRef.year} 年 ${previousMonthRef.month} 月 1–${previousMonthCutoffDay} 日`
+        : `${previousMonthRef.year} 年 ${previousMonthRef.month} 月`
       : isCurrentYear
         ? `${year - 1} 年 1 月 1 日–${Number(previousYearCutoff.slice(5, 7))} 月 ${Number(previousYearCutoff.slice(8, 10))} 日`
         : `${year - 1} 年`;

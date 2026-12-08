@@ -26,7 +26,7 @@ import {
   softDeleteBudget,
   upsertBudget,
 } from "@/lib/db/crud";
-import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
+import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import {
   useAllBudgetsForYear,
@@ -223,10 +223,17 @@ export function BudgetsPage() {
     ? activeTimeProgress.timeRatio
     : undefined;
 
-  const summary = useMemo(() => monthSummary(transactions), [transactions]);
+  const countedTransactions = useMemo(
+    () => (isCurrentPeriod ? throughToday(transactions, today) : transactions),
+    [isCurrentPeriod, transactions, today],
+  );
+  const summary = useMemo(
+    () => monthSummary(countedTransactions),
+    [countedTransactions],
+  );
   const breakdown = useMemo(
-    () => categoryBreakdown(transactions, categories, "expense"),
-    [transactions, categories],
+    () => categoryBreakdown(countedTransactions, categories, "expense"),
+    [countedTransactions, categories],
   );
   const spentByCategory = useMemo(
     () =>
@@ -240,10 +247,6 @@ export function BudgetsPage() {
       Object.fromEntries(
         breakdown.map((item) => [item.categoryId ?? "", item.treatAmount ?? 0]),
       ),
-    [breakdown],
-  );
-  const treatTotal = useMemo(
-    () => breakdown.reduce((sum, item) => sum + (item.treatAmount ?? 0), 0),
     [breakdown],
   );
 

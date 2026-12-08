@@ -10,6 +10,7 @@ import {
 } from "react";
 import { AmountKeypad } from "@/components/AmountKeypad";
 import { AppShell } from "@/components/AppShell";
+import { BankHoldingField } from "@/components/BankHoldingField";
 import { useBook } from "@/components/BookProvider";
 import { formatCalcNumber } from "@/lib/calculator";
 import {
@@ -22,6 +23,7 @@ import { formatMoney } from "@/lib/format";
 import {
   useAccounts,
   useCategories,
+  useHoldings,
   useSeedReady,
   useTemplates,
 } from "@/lib/hooks/useLedgerData";
@@ -29,6 +31,7 @@ import { runSync } from "@/lib/sync/engine";
 import type {
   Account,
   Category,
+  Holding,
   Template,
   TransactionType,
 } from "@/lib/types";
@@ -55,11 +58,13 @@ type TemplateDraft = {
   account_id: string;
   category_id: string | null;
   transfer_account_id: string | null;
+  holding_id: string | null;
 };
 
 function TemplateForm({
   accounts,
   categories,
+  holdings,
   initial,
   submitLabel,
   onSave,
@@ -67,6 +72,7 @@ function TemplateForm({
 }: {
   accounts: Account[];
   categories: Category[];
+  holdings: Holding[];
   initial?: Template | null;
   submitLabel: string;
   onSave: (draft: TemplateDraft) => Promise<void>;
@@ -82,6 +88,7 @@ function TemplateForm({
   const [accountId, setAccountId] = useState(
     initial?.account_id ?? accounts[0]?.id ?? "",
   );
+  const [holdingId, setHoldingId] = useState(initial?.holding_id ?? "");
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
   const [transferAccountId, setTransferAccountId] = useState(
     initial?.transfer_account_id ?? "",
@@ -99,6 +106,11 @@ function TemplateForm({
   );
 
   const effectiveAccountId = accountId || accounts[0]?.id || "";
+  const selectedAccount =
+    accounts.find((account) => account.id === effectiveAccountId) ?? null;
+  const bankMove =
+    (type === "expense" || type === "income" || type === "transfer") &&
+    selectedAccount?.type === "bank";
   const effectiveCategoryId =
     type === "transfer" || type === "hold"
       ? ""
@@ -144,6 +156,7 @@ function TemplateForm({
         category_id:
           type === "transfer" || type === "hold" ? null : effectiveCategoryId,
         transfer_account_id: type === "transfer" ? transferAccountId : null,
+        holding_id: bankMove && holdingId ? holdingId : null,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "儲存失敗");
@@ -227,6 +240,16 @@ function TemplateForm({
             ))}
           </select>
         </label>
+
+        {bankMove ? (
+          <BankHoldingField
+            holdings={holdings}
+            value={holdingId}
+            onChange={setHoldingId}
+            currency={book?.currency}
+            purpose={type === "income" ? "income" : "expense"}
+          />
+        ) : null}
 
         {type === "transfer" ? (
           <label className="block">
@@ -318,6 +341,7 @@ export function TemplatesPage() {
   const templates = useTemplates().filter((row) => row.type !== "transfer");
   const accounts = useAccounts();
   const categories = useCategories();
+  const holdings = useHoldings();
 
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -348,6 +372,10 @@ export function TemplatesPage() {
   const categoryMap = useMemo(
     () => Object.fromEntries(categories.map((item) => [item.id, item.name])),
     [categories],
+  );
+  const holdingMap = useMemo(
+    () => Object.fromEntries(holdings.map((item) => [item.id, item.name])),
+    [holdings],
   );
 
   async function onApply(template: Template) {
@@ -404,6 +432,7 @@ export function TemplatesPage() {
               <TemplateForm
                 accounts={accounts}
                 categories={categories}
+                holdings={holdings}
                 submitLabel="建立範本"
                 onCancel={() => setCreating(false)}
                 onSave={async (draft) => {
@@ -455,7 +484,11 @@ export function TemplatesPage() {
                       ? `扣住 · ${accountMap[template.account_id] ?? "帳戶"}`
                       : `${
                           categoryMap[template.category_id ?? ""] ?? "未分類"
-                        } · ${accountMap[template.account_id] ?? "帳戶"}`;
+                        } · ${accountMap[template.account_id] ?? "帳戶"}${
+                          template.holding_id && holdingMap[template.holding_id]
+                            ? `（${holdingMap[template.holding_id]}）`
+                            : ""
+                        }`;
 
                 return (
                   <li
@@ -470,6 +503,7 @@ export function TemplatesPage() {
                         <TemplateForm
                           accounts={accounts}
                           categories={categories}
+                          holdings={holdings}
                           initial={template}
                           submitLabel="儲存"
                           onCancel={() => setEditingId(null)}

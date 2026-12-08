@@ -47,7 +47,7 @@ import {
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
-import { normalizeBorrowedName } from "@/lib/borrowed";
+import { isBorrowedPending, normalizeBorrowedName } from "@/lib/borrowed";
 import type {
   Account,
   AccountBalance,
@@ -121,6 +121,7 @@ async function commitHoldingSpend(input: {
     account_id: string;
     holding_id: string | null | undefined;
     deleted: boolean;
+    borrowedPending?: boolean;
   };
 }): Promise<string | null> {
   const account = input.next.deleted
@@ -132,6 +133,7 @@ async function commitHoldingSpend(input: {
     holdingId: input.next.holding_id,
     accountType: account?.type ?? null,
     deleted: input.next.deleted,
+    borrowedPending: input.next.borrowedPending,
   });
   const previousLink = input.previous
     ? storedHoldingSpend({
@@ -139,6 +141,7 @@ async function commitHoldingSpend(input: {
         amount: input.previous.amount,
         holdingId: input.previous.holding_id,
         deleted: Boolean(input.previous.deleted_at),
+        borrowedPending: isBorrowedPending(input.previous),
       })
     : NO_HOLDING_LINK;
 
@@ -318,7 +321,7 @@ export async function listTransactionsForMonth(
   const rows = await db.transactions
     .where("[book_id+date]")
     .between([bookId, start], [bookId, end], true, false)
-    .filter((row) => !row.deleted_at && row.type !== "transfer")
+    .filter((row) => !row.deleted_at)
     .reverse()
     .toArray();
 
@@ -414,7 +417,7 @@ export async function listTransactionsBetween(
   const rows = await db.transactions
     .where("[book_id+date]")
     .between([bookId, start], [bookId, endExclusive], true, false)
-    .filter((row) => !row.deleted_at && row.type !== "transfer")
+    .filter((row) => !row.deleted_at)
     .reverse()
     .toArray();
   return rows;
@@ -427,7 +430,7 @@ export async function listTransactionsForDate(
   const rows = await db.transactions
     .where("[book_id+date]")
     .equals([bookId, date])
-    .filter((row) => !row.deleted_at && row.type !== "transfer")
+    .filter((row) => !row.deleted_at)
     .toArray();
 
   const categories = await listCategories(bookId);
@@ -458,9 +461,15 @@ export async function searchTransactions(
 ): Promise<Transaction[]> {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const categories = await listCategories(bookId);
+  const [categories, accounts] = await Promise.all([
+    listCategories(bookId),
+    listAccounts(bookId),
+  ]);
   const categoryMap = new Map(
     categories.map((category) => [category.id, category.name.toLowerCase()]),
+  );
+  const accountMap = new Map(
+    accounts.map((account) => [account.id, account.name.toLowerCase()]),
   );
 
   const startKey = options.startDate || Dexie.minKey;
@@ -490,7 +499,6 @@ export async function searchTransactions(
     .reverse()
     .filter((row) => {
       if (row.deleted_at) return false;
-      if (row.type === "transfer") return false;
       if (options.type && row.type !== options.type) return false;
       if (categorySet && (!row.category_id || !categorySet.has(row.category_id))) {
         return false;
@@ -521,6 +529,16 @@ export async function searchTransactions(
         ? row.discount_source.toLowerCase()
         : "";
       const discountKeywords = hasDiscount(row) ? "折抵 點數 優惠券 折扣" : "";
+      const transferKeywords =
+        row.type === "transfer"
+          ? [
+              "繳卡費 轉帳 信用卡 不計入支出",
+              accountMap.get(row.account_id) ?? "",
+              row.transfer_account_id
+                ? (accountMap.get(row.transfer_account_id) ?? "")
+                : "",
+            ].join(" ")
+          : "";
       return (
         note.includes(q) ||
         cat.includes(q) ||
@@ -530,6 +548,7 @@ export async function searchTransactions(
         splitNames.includes(q) ||
         discountSource.includes(q) ||
         discountKeywords.includes(q) ||
+        transferKeywords.includes(q) ||
         String(row.amount).includes(q) ||
         row.date.includes(q)
       );
@@ -547,12 +566,26 @@ export async function createAccount(
     opening_balance?: number;
   },
 ): Promise<Account> {
+  const trimmedName = input.name.trim();
+  const duplicate = await db.accounts
+    .where("book_id")
+    .equals(bookId)
+    .filter(
+      (row) =>
+        !row.deleted_at &&
+        row.type === input.type &&
+        row.name.trim() === trimmedName,
+    )
+    .first();
+  if (duplicate) {
+    throw new Error("已有相同名稱和類型的帳戶");
+  }
   const maxSort = await db.accounts.where("book_id").equals(bookId).count();
   const book = await db.books.get(bookId);
   const account: Account = {
     ...baseMeta(),
     book_id: bookId,
-    name: input.name.trim(),
+    name: trimmedName,
     type: input.type,
     currency: input.currency ?? book?.currency ?? "TWD",
     sort_order: maxSort,
@@ -573,8 +606,28 @@ export async function updateAccount(
 ): Promise<void> {
   const existing = await db.accounts.get(id);
   if (!existing || existing.deleted_at) return;
+  const nextName =
+    patch.name !== undefined ? patch.name.trim() : existing.name.trim();
+  const nextType = patch.type ?? existing.type;
+  if (patch.name !== undefined || patch.type !== undefined) {
+    const duplicate = await db.accounts
+      .where("book_id")
+      .equals(existing.book_id)
+      .filter(
+        (row) =>
+          !row.deleted_at &&
+          row.id !== id &&
+          row.type === nextType &&
+          row.name.trim() === nextName,
+      )
+      .first();
+    if (duplicate) {
+      throw new Error("已有相同名稱和類型的帳戶");
+    }
+  }
   await db.accounts.update(id, {
     ...patch,
+    ...(patch.name !== undefined ? { name: nextName } : {}),
     ...touchMeta(),
   });
 }
@@ -599,11 +652,15 @@ export async function createCategory(
     color?: string;
   },
 ): Promise<Category> {
+  const trimmedName = input.name.trim();
   const sameKind = await db.categories
     .where("book_id")
     .equals(bookId)
     .filter((row) => row.kind === input.kind && !row.deleted_at)
     .toArray();
+  if (sameKind.some((row) => row.name.trim() === trimmedName)) {
+    throw new Error("已有相同名稱的分類");
+  }
   const pinned = sameKind.find((row) => isPinnedLastCategory(row));
   // Keep 其他支出 / 其他收入 at the end: insert before the pinned catch-all.
   const sort_order = pinned
@@ -612,7 +669,7 @@ export async function createCategory(
   const category: Category = {
     ...baseMeta(),
     book_id: bookId,
-    name: input.name.trim(),
+    name: trimmedName,
     kind: input.kind,
     icon: input.icon ?? "dots",
     color: input.color ?? "#0f7a5f",
@@ -638,8 +695,28 @@ export async function updateCategory(
 ): Promise<void> {
   const existing = await db.categories.get(id);
   if (!existing || existing.deleted_at) return;
+  const nextName =
+    patch.name !== undefined ? patch.name.trim() : existing.name.trim();
+  const nextKind = patch.kind ?? existing.kind;
+  if (patch.name !== undefined || patch.kind !== undefined) {
+    const duplicate = await db.categories
+      .where("book_id")
+      .equals(existing.book_id)
+      .filter(
+        (row) =>
+          !row.deleted_at &&
+          row.id !== id &&
+          row.kind === nextKind &&
+          row.name.trim() === nextName,
+      )
+      .first();
+    if (duplicate) {
+      throw new Error("已有相同名稱的分類");
+    }
+  }
   await db.categories.update(id, {
     ...patch,
+    ...(patch.name !== undefined ? { name: nextName } : {}),
     updated_at: nowIso(),
     client_id: getClientId(),
     sync_status: "pending",
@@ -750,6 +827,7 @@ export async function createTransaction(
     db.holdings,
     db.accounts,
     async () => {
+      const borrowedPending = isBorrowedPending(tx);
       if (input.id) {
         const inTx = await db.transactions.get(input.id);
         if (inTx && !inTx.deleted_at) {
@@ -764,8 +842,9 @@ export async function createTransaction(
               type: tx.type,
               amount: tx.amount,
               account_id: tx.account_id,
-              holding_id: input.holding_id,
+              holding_id: borrowedPending ? null : input.holding_id,
               deleted: false,
+              borrowedPending,
             },
           });
           await db.transactions.update(input.id, tx);
@@ -779,8 +858,9 @@ export async function createTransaction(
           type: tx.type,
           amount: tx.amount,
           account_id: tx.account_id,
-          holding_id: input.holding_id,
+          holding_id: borrowedPending ? null : input.holding_id,
           deleted: false,
+          borrowedPending,
         },
       });
       await db.transactions.add(tx);
@@ -984,6 +1064,7 @@ export async function updateTransaction(
         }
       }
 
+      const borrowedPending = Boolean(borrowed_from) && !borrowed_settled;
       const holding_id = await commitHoldingSpend({
         bookId: existing.book_id,
         previous: existing,
@@ -991,11 +1072,13 @@ export async function updateTransaction(
           type: nextType,
           amount: nextAmount,
           account_id: patch.account_id ?? existing.account_id,
-          holding_id:
-            patch.holding_id !== undefined
+          holding_id: borrowedPending
+            ? null
+            : patch.holding_id !== undefined
               ? patch.holding_id
               : existing.holding_id,
           deleted: false,
+          borrowedPending,
         },
       });
 
@@ -1013,6 +1096,8 @@ export async function updateTransaction(
         reimbursable_amount,
         reimbursement_status,
         holding_id,
+        target_holding_id:
+          nextType === "invest" ? existing.target_holding_id : null,
         tag: normalizeTransactionTag(
           nextType,
           patch.tag !== undefined ? patch.tag : existing.tag,
@@ -1095,6 +1180,17 @@ export async function softDeleteTransaction(
     if (row.type === "hold" && row.release_transaction_id) {
       const income = await db.transactions.get(row.release_transaction_id);
       if (income && !income.deleted_at) {
+        await commitHoldingSpend({
+          bookId: income.book_id,
+          previous: income,
+          next: {
+            type: income.type,
+            amount: income.amount,
+            account_id: income.account_id,
+            holding_id: income.holding_id,
+            deleted: true,
+          },
+        });
         await db.transactions.update(income.id, tombstone);
         result.deletedIds.push(income.id);
       }
@@ -1150,6 +1246,7 @@ export async function restoreTransaction(id: string): Promise<void> {
       if (!existing) return;
       if (existing.deleted_at) {
         const account = await db.accounts.get(existing.account_id);
+        const borrowedPending = isBorrowedPending(existing);
         await commitHoldingSpend({
           bookId: existing.book_id,
           previous: existing,
@@ -1158,8 +1255,11 @@ export async function restoreTransaction(id: string): Promise<void> {
             amount: existing.amount,
             account_id: existing.account_id,
             holding_id:
-              account?.type === "bank" ? existing.holding_id : null,
+              !borrowedPending && account?.type === "bank"
+                ? existing.holding_id
+                : null,
             deleted: false,
+            borrowedPending,
           },
         });
         if (
@@ -1167,16 +1267,12 @@ export async function restoreTransaction(id: string): Promise<void> {
           existing.holding_id &&
           existing.target_holding_id
         ) {
-          try {
-            await applyInvestMove({
-              bookId: existing.book_id,
-              sourceId: existing.holding_id,
-              targetId: existing.target_holding_id,
-              amount: existing.amount,
-            });
-          } catch {
-            // Holding was removed after the purchase; still restore the row.
-          }
+          await applyInvestMove({
+            bookId: existing.book_id,
+            sourceId: existing.holding_id,
+            targetId: existing.target_holding_id,
+            amount: existing.amount,
+          });
         }
       }
       await db.transactions.update(id, {
@@ -1446,7 +1542,7 @@ export async function listTransactionsForAccount(
     .slice(0, 300);
 }
 
-/** Untruncated 流入／實際花掉／扣住 for an account, independent of the 300-row list. */
+/** Untruncated 流入／實際花掉／扣住／轉帳 for an account, independent of the 300-row list. */
 export async function accountFlowTotals(
   bookId: string,
   accountId: string,
@@ -1455,6 +1551,8 @@ export async function accountFlowTotals(
   expense: number;
   expenseCash: number;
   held: number;
+  transferIn: number;
+  transferOut: number;
 }> {
   const rows = await bookTransactions(bookId)
     .filter(
@@ -1468,6 +1566,8 @@ export async function accountFlowTotals(
   let expense = 0;
   let expenseCash = 0;
   let held = 0;
+  let transferIn = 0;
+  let transferOut = 0;
   for (const tx of rows) {
     if (tx.type === "income" && tx.account_id === accountId) {
       income += tx.amount;
@@ -1481,10 +1581,11 @@ export async function accountFlowTotals(
     }
     if (tx.type === "transfer") {
       if (tx.account_id === accountId) {
-        expense += tx.amount;
-        expenseCash += tx.amount;
+        transferOut += tx.amount;
       }
-      if (tx.transfer_account_id === accountId) income += tx.amount;
+      if (tx.transfer_account_id === accountId) {
+        transferIn += tx.amount;
+      }
     }
   }
   return {
@@ -1492,6 +1593,8 @@ export async function accountFlowTotals(
     expense: roundMoney(expense),
     expenseCash: roundMoney(expenseCash),
     held: roundMoney(held),
+    transferIn: roundMoney(transferIn),
+    transferOut: roundMoney(transferOut),
   };
 }
 
@@ -1593,6 +1696,7 @@ export async function createTemplate(
     account_id: string;
     category_id?: string | null;
     transfer_account_id?: string | null;
+    holding_id?: string | null;
     sort_order?: number;
   },
 ): Promise<Template> {
@@ -1607,6 +1711,7 @@ export async function createTemplate(
     account_id: input.account_id,
     category_id: input.category_id ?? null,
     transfer_account_id: input.transfer_account_id ?? null,
+    holding_id: input.holding_id ?? null,
     sort_order: input.sort_order ?? maxSort,
   };
   await db.templates.add(template);
@@ -1625,6 +1730,7 @@ export async function updateTemplate(
       | "account_id"
       | "category_id"
       | "transfer_account_id"
+      | "holding_id"
       | "sort_order"
     >
   >,
@@ -1669,6 +1775,18 @@ export async function applyTemplate(
       throw new Error("這個範本的分類已刪除，請先改範本");
     }
   }
+  const movesBank =
+    account.type === "bank" &&
+    (template.type === "expense" ||
+      template.type === "income" ||
+      template.type === "transfer");
+  const holdingId = movesBank ? (template.holding_id ?? null) : null;
+  if (holdingId) {
+    const holding = await db.holdings.get(holdingId);
+    if (!holding || holding.deleted_at || holding.book_id !== template.book_id) {
+      throw new Error("這個範本的銀行存款已刪除，請先改範本");
+    }
+  }
   return createTransaction(template.book_id, {
     type: template.type,
     amount: template.amount,
@@ -1677,6 +1795,7 @@ export async function applyTemplate(
     account_id: template.account_id,
     category_id: template.category_id,
     transfer_account_id: template.transfer_account_id,
+    holding_id: holdingId,
   });
 }
 
@@ -1696,6 +1815,7 @@ export async function createTemplateFromTransaction(
     account_id: tx.account_id,
     category_id: tx.category_id,
     transfer_account_id: tx.transfer_account_id,
+    holding_id: tx.holding_id,
   });
 }
 
@@ -1716,6 +1836,7 @@ export async function accountBalances(
   };
 
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     if (tx.type === "income") {
       add(tx.account_id, tx.amount);
     } else if (tx.type === "expense" || tx.type === "hold") {
@@ -1937,6 +2058,7 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
   let reimbursableReceived = 0;
   let splitSettled = 0;
   for (const tx of transactions) {
+    if (isBorrowedPending(tx)) continue;
     if (tx.type === "income") {
       if (isHoldRefundIncome(tx, refundIds)) continue;
       income += tx.amount;

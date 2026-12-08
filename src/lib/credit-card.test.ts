@@ -185,4 +185,38 @@ assert(
   `adjusted opening_balance produces exact unpaidDebt 14143, got ${adjustedSummary.totalUnpaidDebt}`,
 );
 
+// 7. Pending borrowed expense does not add to credit card unpaid debt before repayment
+const borrowedPendingSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 1000, account_id: "cc-1" }),
+    makeTx({
+      type: "expense",
+      amount: 600,
+      account_id: "cc-1",
+      borrowed_from: "小明",
+      borrowed_settled: false,
+    }),
+  ],
+);
+assert(
+  borrowedPendingSummary.totalUnpaidDebt === 1000,
+  `pending borrowed expense must not inflate unpaidDebt, got ${borrowedPendingSummary.totalUnpaidDebt}`,
+);
+
+const targetOpeningWithBorrowed = openingBalanceForTargetDebt("cc-1", 1000, [
+  makeTx({ type: "expense", amount: 400, account_id: "cc-1" }),
+  makeTx({
+    type: "expense",
+    amount: 600,
+    account_id: "cc-1",
+    borrowed_from: "小明",
+    borrowed_settled: false,
+  }),
+]);
+assert(
+  targetOpeningWithBorrowed === -600,
+  `openingBalanceForTargetDebt ignores pending borrowed expense, got ${targetOpeningWithBorrowed}`,
+);
+
 console.log("credit card tests ok");
