@@ -24,6 +24,7 @@ import {
   normalizeDiscountAmount,
   normalizeDiscountSource,
 } from "@/lib/discount";
+import { normalizeFeeAmount } from "@/lib/fee";
 import {
   NO_HOLDING_LINK,
   holdingBalanceDeltas,
@@ -757,6 +758,7 @@ export async function createTransaction(
     borrowed_settled?: boolean | null;
     discount_amount?: number | null;
     discount_source?: string | null;
+    fee_amount?: number | null;
     id?: string;
   },
 ): Promise<Transaction> {
@@ -780,6 +782,9 @@ export async function createTransaction(
     : null;
   const discountSource =
     discountAmount != null ? normalizeDiscountSource(input.discount_source) : null;
+  const supportsFee =
+    input.type === "expense" || input.type === "transfer" || input.type === "hold";
+  const feeAmount = supportsFee ? normalizeFeeAmount(input.fee_amount) : null;
   const tx: Transaction = {
     ...baseMeta(),
     ...(input.id ? { id: input.id } : {}),
@@ -820,6 +825,7 @@ export async function createTransaction(
         : null,
     discount_amount: discountAmount,
     discount_source: discountSource,
+    fee_amount: feeAmount,
   };
   await db.transaction(
     "rw",
@@ -984,6 +990,7 @@ export async function updateTransaction(
       | "borrowed_settled"
       | "discount_amount"
       | "discount_source"
+      | "fee_amount"
     >
   >,
 ): Promise<void> {
@@ -1064,6 +1071,16 @@ export async function updateTransaction(
         }
       }
 
+      const supportsFee =
+        nextType === "expense" || nextType === "transfer" || nextType === "hold";
+      const fee_amount = supportsFee
+        ? normalizeFeeAmount(
+            patch.fee_amount !== undefined
+              ? patch.fee_amount
+              : existing.fee_amount,
+          )
+        : null;
+
       const borrowedPending = Boolean(borrowed_from) && !borrowed_settled;
       const holding_id = await commitHoldingSpend({
         bookId: existing.book_id,
@@ -1113,6 +1130,7 @@ export async function updateTransaction(
         borrowed_settled,
         discount_amount,
         discount_source,
+        fee_amount,
         updated_at: nowIso(),
         client_id: getClientId(),
         sync_status: "pending",
@@ -1344,6 +1362,7 @@ export async function duplicateTransaction(
       existing.type === "expense" && existing.discount_amount
         ? (existing.discount_source ?? null)
         : null,
+    fee_amount: existing.fee_amount ?? null,
   });
 }
 
@@ -1934,6 +1953,11 @@ export async function createHolding(
     note?: string;
     color?: string;
     icon?: string;
+    ticker?: string | null;
+    shares?: number | null;
+    cost_basis?: number | null;
+    market_price?: number | null;
+    realized_pnl?: number | null;
   },
 ): Promise<Holding> {
   const maxSort = await db.holdings.where("book_id").equals(bookId).count();
@@ -1952,6 +1976,11 @@ export async function createHolding(
     color: input.color ?? "#0f7a5f",
     icon: input.icon ?? "wallet",
     sort_order: maxSort,
+    ticker: input.ticker ?? null,
+    shares: input.shares ?? 0,
+    cost_basis: input.cost_basis ?? 0,
+    market_price: input.market_price ?? null,
+    realized_pnl: input.realized_pnl ?? 0,
   };
   await db.holdings.add(holding);
   return holding;
@@ -1974,6 +2003,11 @@ export async function updateHolding(
       | "color"
       | "icon"
       | "sort_order"
+      | "ticker"
+      | "shares"
+      | "cost_basis"
+      | "market_price"
+      | "realized_pnl"
     >
   >,
 ): Promise<void> {
@@ -2345,6 +2379,7 @@ export function transactionsToCsv(
     "borrowed_settled",
     "discount_amount",
     "discount_source",
+    "fee_amount",
   ];
   const lines = transactions.map((tx) =>
     [
@@ -2366,6 +2401,7 @@ export function transactionsToCsv(
       csvCell(tx.borrowed_settled != null ? String(tx.borrowed_settled) : ""),
       csvCell(tx.discount_amount),
       csvCell(tx.discount_source),
+      csvCell(tx.fee_amount),
     ].join(","),
   );
   return [header.map(csvCell).join(","), ...lines].join("\n");

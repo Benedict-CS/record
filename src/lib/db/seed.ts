@@ -247,6 +247,7 @@ export async function dedupeSeedDuplicates() {
         db.templates,
         db.holdings,
         db.recurring_rules,
+        db.stock_trades,
       ] as const) {
         const children = await table
           .where("book_id")

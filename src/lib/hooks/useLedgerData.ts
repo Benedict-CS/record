@@ -29,6 +29,7 @@ import {
   type SearchTransactionsOptions,
 } from "@/lib/db/crud";
 import { listRecurringRules } from "@/lib/db/recurring-post";
+import { listStockTrades } from "@/lib/db/stock-trades";
 import {
   creditCardDebtSummaryFromBalances,
   type CreditCardDebtSummary,
@@ -43,6 +44,7 @@ import type {
   CategoryKind,
   Holding,
   RecurringRule,
+  StockTrade,
   Template,
   Transaction,
 } from "@/lib/types";
@@ -413,6 +415,15 @@ export function useCategoriesMap(categories: Category[]) {
   );
 }
 
+export function useStockTrades() {
+  const { bookId } = useBook();
+  return useLiveList<StockTrade>(
+    () => (bookId ? listStockTrades(bookId) : Promise.resolve([])),
+    [bookId],
+    bookId,
+  );
+}
+
 export type {
   Account,
   AccountBalance,
@@ -421,6 +432,7 @@ export type {
   Category,
   Holding,
   RecurringRule,
+  StockTrade,
   Template,
   Transaction,
 };

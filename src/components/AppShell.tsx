@@ -88,16 +88,6 @@ export function AppShell({
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">
-              {pathname !== "/accounts" && !pathname.startsWith("/accounts/") ? (
-                <Link
-                  href="/accounts"
-                  aria-label="帳戶"
-                  title="帳戶管理"
-                  className="inline-flex h-9 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium whitespace-nowrap text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
-                >
-                  帳戶
-                </Link>
-              ) : null}
               {pathname !== "/search" ? (
                 <Link
                   href="/search"

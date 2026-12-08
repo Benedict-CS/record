@@ -30,6 +30,7 @@ import type {
   CloudCategory,
   CloudHolding,
   CloudRecurringRule,
+  CloudStockTrade,
   CloudTemplate,
   CloudTransaction,
   SyncStatus,
@@ -216,6 +217,7 @@ async function collapseDuplicateBooks() {
         db.templates,
         db.holdings,
         db.recurring_rules,
+        db.stock_trades,
       ] as const) {
         const children = await table
           .where("book_id")
@@ -503,6 +505,10 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       remote,
       "discount_source",
     );
+    const remoteHasFeeAmount = Object.prototype.hasOwnProperty.call(
+      remote,
+      "fee_amount",
+    );
     const fieldTimes = {
       remoteUpdatedAt: remote.updated_at,
       localUpdatedAt: local?.updated_at,
@@ -585,6 +591,14 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       localValue: local?.discount_source,
       ...fieldTimes,
     });
+    const feeAmountField = preserveUnsyncedField({
+      remoteHasKey: remoteHasFeeAmount,
+      remoteValue:
+        remote.fee_amount != null ? String(remote.fee_amount) : null,
+      localValue:
+        local?.fee_amount != null ? String(local.fee_amount) : null,
+      ...fieldTimes,
+    });
     const needsUpload =
       holding.needsUpload ||
       tag.needsUpload ||
@@ -595,7 +609,8 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       borrowedAmountField.needsUpload ||
       borrowedSettledField.needsUpload ||
       discountAmountField.needsUpload ||
-      discountSourceField.needsUpload;
+      discountSourceField.needsUpload ||
+      feeAmountField.needsUpload;
     const normalised: CloudTransaction & { sync_status: SyncStatus } = {
       ...remote,
       amount: Number(remote.amount),
@@ -627,6 +642,8 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
           ? Number(discountAmountField.value)
           : null,
       discount_source: discountSourceField.value,
+      fee_amount:
+        feeAmountField.value != null ? Number(feeAmountField.value) : null,
       sync_status: needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -694,7 +711,10 @@ async function mergeRemoteTemplates(remoteRows: CloudTemplate[]) {
 function isMissingRelation(error: unknown) {
   if (!error || typeof error !== "object") return false;
   const row = error as { code?: string; message?: string };
-  return row.code === "PGRST205" || (row.message ?? "").includes("recurring_rules");
+  return (
+    row.code === "PGRST205" ||
+    (row.code === "42P01" && /relation .* does not exist/i.test(row.message ?? ""))
+  );
 }
 
 async function mergeRemoteRecurring(remoteRows: CloudRecurringRule[]) {
@@ -766,26 +786,86 @@ async function mergeRemoteRecurring(remoteRows: CloudRecurringRule[]) {
 async function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
   if (!remoteRows.length) return;
   const locals = await db.holdings.bulkGet(remoteRows.map((row) => row.id));
-  const toPut: Array<
-    CloudHolding & { amount: number; annual_rate: number }
-  > = [];
+  const toPut: Array<CloudHolding & { sync_status: SyncStatus }> = [];
   for (let i = 0; i < remoteRows.length; i += 1) {
     const remote = remoteRows[i];
-    const normalised = {
+    const local = locals[i];
+    if (local?.sync_status === "pending") continue;
+    const remoteRecord = remote as unknown as Record<string, unknown>;
+    const hasTicker = Object.prototype.hasOwnProperty.call(remoteRecord, "ticker");
+    const hasShares = Object.prototype.hasOwnProperty.call(remoteRecord, "shares");
+    const hasCost = Object.prototype.hasOwnProperty.call(remoteRecord, "cost_basis");
+    const hasMarketPrice = Object.prototype.hasOwnProperty.call(
+      remoteRecord,
+      "market_price",
+    );
+    const hasRealized = Object.prototype.hasOwnProperty.call(
+      remoteRecord,
+      "realized_pnl",
+    );
+    const tickerField = preserveUnsyncedField({
+      remoteHasKey: hasTicker,
+      remoteValue: remote.ticker,
+      localValue: local?.ticker,
+      remoteUpdatedAt: remote.updated_at,
+      localUpdatedAt: local?.updated_at,
+    });
+    const normalised: CloudHolding & { sync_status: SyncStatus } = {
       ...remote,
       amount: Number(remote.amount),
       annual_rate: Number(remote.annual_rate),
+      ticker: tickerField.value,
+      shares: hasShares ? Number(remote.shares ?? 0) : (local?.shares ?? 0),
+      cost_basis: hasCost
+        ? Number(remote.cost_basis ?? 0)
+        : (local?.cost_basis ?? 0),
+      market_price: hasMarketPrice
+        ? remote.market_price != null
+          ? Number(remote.market_price)
+          : null
+        : (local?.market_price ?? null),
+      realized_pnl: hasRealized
+        ? Number(remote.realized_pnl ?? 0)
+        : (local?.realized_pnl ?? 0),
+      sync_status: tickerField.needsUpload ? "pending" : "synced",
     };
-    const local = locals[i];
-    if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(normalised);
     }
   }
   if (toPut.length) {
-    await db.holdings.bulkPut(
-      toPut.map((row) => ({ ...row, sync_status: "synced" as const })),
-    );
+    await db.holdings.bulkPut(toPut);
+  }
+}
+
+async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
+  if (!remoteRows.length) return;
+  const locals = await db.stock_trades.bulkGet(remoteRows.map((row) => row.id));
+  const toPut: Array<CloudStockTrade & { sync_status: SyncStatus }> = [];
+  for (let i = 0; i < remoteRows.length; i += 1) {
+    const remote = remoteRows[i];
+    const local = locals[i];
+    if (local?.sync_status === "pending") continue;
+    if (!local || remoteWins(remote.updated_at, local.updated_at)) {
+      toPut.push({
+        ...remote,
+        bank_holding_id: remote.bank_holding_id ?? null,
+        settlement_date: remote.settlement_date ?? null,
+        settlement_status:
+          remote.settlement_status === "pending" ? "pending" : "settled",
+        shares: Number(remote.shares ?? 0),
+        price: Number(remote.price ?? 0),
+        fee: Number(remote.fee ?? 0),
+        tax: Number(remote.tax ?? 0),
+        total_amount: Number(remote.total_amount ?? 0),
+        source_tx_id: remote.source_tx_id ?? null,
+        note: remote.note ?? "",
+        sync_status: "synced",
+      });
+    }
+  }
+  if (toPut.length) {
+    await db.stock_trades.bulkPut(toPut);
   }
 }
 
@@ -830,7 +910,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
       ? new Date(new Date(since).getTime() - 2000).toISOString()
       : null;
 
-  async function fetchTable(table: string) {
+  async function fetchTable(table: string, overrideFull = false) {
     const seenFirstIds = new Set<string>();
     const rows: Record<string, unknown>[] = [];
     // 200 pages is 200k rows. Past that, fail the sync so last_pulled_at
@@ -844,7 +924,9 @@ async function pullAll(userId: string, options: PullOptions = {}) {
         .order("updated_at", { ascending: true })
         .order("id", { ascending: true })
         .range(from, from + PULL_PAGE_SIZE - 1);
-      if (sinceWithOverlap) query = query.gt("updated_at", sinceWithOverlap);
+      if (sinceWithOverlap && !overrideFull) {
+        query = query.gt("updated_at", sinceWithOverlap);
+      }
       const { data, error } = await query;
       if (error) throw error;
       const taken = takePullPage(
@@ -857,6 +939,11 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     throw new Error(`${table} 的雲端資料超過一次同步能拉完的筆數`);
   }
 
+  const stockBootFlag = `ledger_pulled_stock_trades_v1:${userId}`;
+  const needStockBootstrap =
+    typeof localStorage !== "undefined" &&
+    localStorage.getItem(stockBootFlag) !== "1";
+
   // Parallel network pulls across all tables; merge stays sequential by dependency order.
   const [
     books,
@@ -867,6 +954,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     templates,
     holdings,
     recurringResult,
+    stockTradesResult,
   ] = await Promise.all([
     fetchTable("books"),
     fetchTable("accounts"),
@@ -876,6 +964,10 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     fetchTable("templates"),
     fetchTable("holdings"),
     fetchTable("recurring_rules").catch((error) => {
+      if (!isMissingRelation(error)) throw error;
+      return null;
+    }),
+    fetchTable("stock_trades", needStockBootstrap).catch((error) => {
       if (!isMissingRelation(error)) throw error;
       return null;
     }),
@@ -891,6 +983,12 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   if (recurringResult) {
     await mergeRemoteRecurring(recurringResult as CloudRecurringRule[]);
   }
+  if (stockTradesResult) {
+    await mergeRemoteStockTrades(stockTradesResult as CloudStockTrade[]);
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(stockBootFlag, "1");
+    }
+  }
 
   // Defer last_pulled_at until push succeeds so a failed push can re-pull.
   return pullStartedAt;
@@ -899,7 +997,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
 async function pushPending(userId: string): Promise<"column" | "table" | null> {
   const supabase = createClient();
 
-  const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules] =
+  const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules, stockTrades] =
     await Promise.all([
       db.books.where("sync_status").equals("pending").toArray(),
       db.accounts.where("sync_status").equals("pending").toArray(),
@@ -909,6 +1007,7 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       db.templates.where("sync_status").equals("pending").toArray(),
       db.holdings.where("sync_status").equals("pending").toArray(),
       db.recurring_rules.where("sync_status").equals("pending").toArray(),
+      db.stock_trades.where("sync_status").equals("pending").toArray(),
     ]);
 
   // Never push a live empty seed twin when a synced twin already exists for
@@ -987,6 +1086,7 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       borrowed_settled: row.borrowed_settled ?? null,
       discount_amount: row.discount_amount ?? null,
       discount_source: row.discount_source ?? null,
+      fee_amount: row.fee_amount ?? null,
     }));
   const ownedBudgets = budgets
     .filter((row) => row.user_id === userId)
@@ -1121,12 +1221,42 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
     compounding: row.compounding || "none",
     amount: Number(row.amount ?? 0),
     annual_rate: Number(row.annual_rate ?? 0),
+    ticker: row.ticker ?? null,
+    shares: Number(row.shares ?? 0),
+    cost_basis: Number(row.cost_basis ?? 0),
+    market_price: row.market_price != null ? Number(row.market_price) : null,
+    realized_pnl: Number(row.realized_pnl ?? 0),
   }));
   await upsertTable(
     "holdings",
     holdingsPayload as Record<string, unknown>[],
     (pushed) => markLocalSynced(db.holdings, pushed),
   );
+  const ownedStockTrades = stockTrades
+    .filter((row) => row.user_id === userId)
+    .map((row) => ({
+      ...stripSyncStatus(row),
+      bank_holding_id: row.bank_holding_id ?? null,
+      settlement_date: row.settlement_date ?? null,
+      settlement_status: row.settlement_status ?? "settled",
+      shares: Number(row.shares ?? 0),
+      price: Number(row.price ?? 0),
+      fee: Number(row.fee ?? 0),
+      tax: Number(row.tax ?? 0),
+      total_amount: Number(row.total_amount ?? 0),
+      source_tx_id: row.source_tx_id ?? null,
+      note: row.note ?? "",
+    }));
+  try {
+    await upsertTable(
+      "stock_trades",
+      ownedStockTrades as Record<string, unknown>[],
+      (pushed) => markLocalSynced(db.stock_trades, pushed),
+    );
+  } catch (error) {
+    if (!isMissingRelation(error)) throw error;
+    schemaGap = schemaGap ?? "table";
+  }
   const ownedRules = recurringRules
     .filter((row) => row.user_id === userId)
     .map((row) => ({
@@ -1286,6 +1416,21 @@ export async function runSync(options: RunSyncOptions = {}): Promise<void> {
     releaseIdle();
     syncIdle = Promise.resolve();
   }
+}
+
+let mutationSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Debounced background sync after local mutations so rapid consecutive edits
+ * coalesce into a single push/pull cycle, saving Supabase egress & quota.
+ */
+export function scheduleMutationSync(delayMs = 1200): void {
+  if (typeof window === "undefined") return;
+  if (mutationSyncTimer) clearTimeout(mutationSyncTimer);
+  mutationSyncTimer = setTimeout(() => {
+    mutationSyncTimer = null;
+    void runSync();
+  }, delayMs);
 }
 
 /** Queue a background sync, throttled for visibility/online auto triggers. */

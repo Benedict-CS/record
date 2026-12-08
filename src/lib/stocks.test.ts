@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import {
+  addBusinessDays,
+  computeTradeTotal,
+  estimateTaiwanStockFee,
+  estimateTaiwanStockTax,
+  isEtfTicker,
+  recomputeStockPosition,
+  summarizeStockPortfolio,
+} from "./stocks";
+import type { Holding, StockTrade } from "./types";
+
+// 2026-12-08 is Tuesday -> T+2 is Thursday 2026-12-10
+assert.equal(addBusinessDays("2026-12-08", 2), "2026-12-10");
+// 2026-12-11 is Friday -> T+2 skips Sat/Sun -> Tuesday 2026-12-15
+assert.equal(addBusinessDays("2026-12-11", 2), "2026-12-15");
+
+assert.equal(isEtfTicker("0050"), true);
+assert.equal(isEtfTicker("0056 元大高股息"), true);
+assert.equal(isEtfTicker("2330"), false);
+
+assert.equal(estimateTaiwanStockFee(2000, { discount: 0.28, minFee: 1 }), 1);
+assert.equal(estimateTaiwanStockFee(100000, { discount: 0.28, minFee: 1 }), 39);
+assert.equal(estimateTaiwanStockFee(2000), 20);
+assert.equal(estimateTaiwanStockFee(100000), 142);
+assert.equal(estimateTaiwanStockTax(100000, true), 100);
+assert.equal(estimateTaiwanStockTax(100000, false), 300);
+
+assert.equal(
+  computeTradeTotal({ action: "buy", shares: 10, price: 200, fee: 1, tax: 0 }),
+  2001,
+);
+assert.equal(
+  computeTradeTotal({ action: "sell", shares: 10, price: 220, fee: 1, tax: 2 }),
+  2197,
+);
+
+const stock: Holding = {
+  id: "s1",
+  user_id: "u1",
+  book_id: "b1",
+  name: "0050 元大台灣50",
+  kind: "stock",
+  institution: "國泰證券",
+  amount: 0,
+  annual_rate: 0,
+  compounding: "none",
+  start_date: "2026-12-08",
+  maturity_date: null,
+  note: "",
+  color: "#0f7a5f",
+  icon: "chart",
+  sort_order: 0,
+  ticker: "0050",
+  shares: 0,
+  cost_basis: 0,
+  market_price: 210,
+  realized_pnl: 0,
+  updated_at: "2026-12-08T00:00:00Z",
+  deleted_at: null,
+  client_id: "c1",
+  sync_status: "synced",
+};
+
+const trades: StockTrade[] = [
+  {
+    id: "t1",
+    user_id: "u1",
+    book_id: "b1",
+    holding_id: "s1",
+    bank_holding_id: "bank1",
+    action: "buy",
+    trade_date: "2026-12-08",
+    settlement_date: "2026-12-10",
+    settlement_status: "pending",
+    shares: 10,
+    price: 200,
+    fee: 1,
+    tax: 0,
+    total_amount: 2001,
+    note: "首次買入",
+    updated_at: "2026-12-08T01:00:00Z",
+    deleted_at: null,
+    client_id: "c1",
+    sync_status: "synced",
+  },
+  {
+    id: "t2",
+    user_id: "u1",
+    book_id: "b1",
+    holding_id: "s1",
+    bank_holding_id: "bank1",
+    action: "dividend",
+    trade_date: "2026-12-20",
+    settlement_date: "2026-12-20",
+    settlement_status: "settled",
+    shares: 10,
+    price: 5,
+    fee: 0,
+    tax: 0,
+    total_amount: 50,
+    note: "現金股利",
+    updated_at: "2026-12-20T01:00:00Z",
+    deleted_at: null,
+    client_id: "c1",
+    sync_status: "synced",
+  },
+];
+
+const pos = recomputeStockPosition(stock, trades);
+assert.equal(pos.shares, 10);
+assert.equal(pos.costBasis, 2001);
+assert.equal(pos.marketValue, 2100);
+assert.equal(pos.unrealizedPnl, 99);
+assert.equal(pos.dividendsTotal, 50);
+assert.equal(pos.totalReturn, 149);
+assert.equal(pos.pendingBuyAmount, 2001);
+
+const portfolio = summarizeStockPortfolio([stock], trades);
+assert.equal(portfolio.totalMarketValue, 2100);
+assert.equal(portfolio.pendingBuyTotal, 2001);
+assert.equal(portfolio.pendingTrades.length, 1);
+
+console.log("stocks.test.ts passed");

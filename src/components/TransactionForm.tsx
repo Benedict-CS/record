@@ -135,6 +135,9 @@ export function TransactionForm({
   const [discountSource, setDiscountSource] = useState(
     initial?.discount_source ?? "",
   );
+  const [feeAmount, setFeeAmount] = useState(
+    initial?.fee_amount != null ? String(initial.fee_amount) : "",
+  );
   const [formResetKey, setFormResetKey] = useState(0);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -441,6 +444,10 @@ export function TransactionForm({
           type === "expense" && normalizeDiscountAmount(discountAmount) != null
             ? normalizeDiscountSource(discountSource)
             : null,
+        fee_amount:
+          (type === "expense" || type === "hold") && Number(feeAmount) > 0
+            ? Number(feeAmount)
+            : null,
       };
 
       if (isEdit && initial) {
@@ -458,6 +465,7 @@ export function TransactionForm({
         setSplits(null);
         setDiscountAmount(null);
         setDiscountSource("");
+        setFeeAmount("");
         setFormResetKey((k) => k + 1);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -610,6 +618,22 @@ export function TransactionForm({
             onOpenKeypad={() => setKeypadTarget("discount")}
             currency={book?.currency}
           />
+        ) : null}
+
+        {type === "expense" || type === "hold" ? (
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">手續費（選填，已包含在金額內）</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={feeAmount}
+              onChange={(event) => setFeeAmount(event.target.value)}
+              placeholder="例如：轉帳費 15 元"
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums text-[var(--ink)]"
+            />
+          </label>
         ) : null}
 
         {type === "expense" ? (

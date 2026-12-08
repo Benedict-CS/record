@@ -12,6 +12,7 @@ export type HoldingFormValues = {
   name: string;
   kind: HoldingKind;
   institution: string;
+  ticker: string | null;
   amount: number;
   annual_rate: number;
   compounding: InterestCompounding;
@@ -37,6 +38,7 @@ export function HoldingFormSheet({
   const [name, setName] = useState(holding?.name ?? "");
   const [kind, setKind] = useState<HoldingKind>(holding?.kind ?? "savings");
   const [institution, setInstitution] = useState(holding?.institution ?? "");
+  const [ticker, setTicker] = useState(holding?.ticker ?? "");
   const [amount, setAmount] = useState(holding ? String(holding.amount) : "");
   const [rate, setRate] = useState(holding ? String(holding.annual_rate) : "");
   const [compounding, setCompounding] = useState<InterestCompounding>(
@@ -70,7 +72,11 @@ export function HoldingFormSheet({
       setError("請輸入名稱");
       return;
     }
-    const nextAmount = Number(amount || 0);
+    if (kind === "stock" && !ticker.trim()) {
+      setError("請輸入股票代號，例如 0050");
+      return;
+    }
+    const nextAmount = kind === "stock" ? (holding?.amount ?? 0) : Number(amount || 0);
     const nextRate = Number(rate || 0);
     if (!Number.isFinite(nextAmount) || nextAmount < 0) {
       setError("金額無效");
@@ -90,6 +96,7 @@ export function HoldingFormSheet({
         name: trimmed,
         kind,
         institution: institution.trim(),
+        ticker: kind === "stock" ? ticker.trim().toUpperCase() || null : null,
         amount: nextAmount,
         annual_rate: nextRate,
         compounding:
@@ -123,6 +130,19 @@ export function HoldingFormSheet({
           />
         </label>
 
+        {kind === "stock" ? (
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">股票代號</span>
+            <input
+              value={ticker}
+              onChange={(event) => setTicker(event.target.value)}
+              placeholder="例如：0050、0056"
+              autoCapitalize="characters"
+              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+        ) : null}
+
         <div>
           <span className="mb-1.5 block text-xs text-[var(--muted)]">種類</span>
           <div className="flex flex-wrap gap-1.5">
@@ -134,8 +154,8 @@ export function HoldingFormSheet({
                 className={[
                   "min-h-11 rounded-xl px-3 text-xs transition active:scale-95",
                   kind === item.id
-                    ? "bg-[var(--accent)] text-white"
-                    : "bg-[var(--paper)] text-[var(--muted)]",
+                    ? "border border-[#A7DCC7] bg-[#E9F5F0] font-semibold text-[#08785C]"
+                    : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
                 ].join(" ")}
               >
                 {item.label}
@@ -156,7 +176,7 @@ export function HoldingFormSheet({
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-2">
+        {kind !== "stock" ? <div className="grid grid-cols-2 gap-2">
           <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">金額</span>
             <input
@@ -179,9 +199,9 @@ export function HoldingFormSheet({
               className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
             />
           </label>
-        </div>
+        </div> : null}
 
-        <div>
+        {kind !== "stock" ? <div>
           <span className="mb-1.5 block text-xs text-[var(--muted)]">計息方式</span>
           <div className="grid grid-cols-4 gap-1.5">
             {COMPOUNDING_OPTIONS.map((item) => (
@@ -200,9 +220,9 @@ export function HoldingFormSheet({
               </button>
             ))}
           </div>
-        </div>
+        </div> : null}
 
-        <div className="grid grid-cols-2 gap-2">
+        {kind !== "stock" ? <div className="grid grid-cols-2 gap-2">
           <label className="block min-w-0">
             <span className="mb-1 block text-xs text-[var(--muted)]">起息日</span>
             <input
@@ -223,9 +243,9 @@ export function HoldingFormSheet({
               className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
-        </div>
+        </div> : null}
 
-        {previewMonthly > 0 ? (
+        {kind !== "stock" && previewMonthly > 0 ? (
           <p className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs leading-relaxed text-[var(--muted)]">
             預估月利息{" "}
             <span className="tabular-nums text-[var(--ink)]">
@@ -254,7 +274,7 @@ export function HoldingFormSheet({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-12 w-full rounded-md bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+          className="min-h-12 w-full rounded-xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 text-sm font-semibold text-[#08785C] disabled:opacity-60"
         >
           {saving ? "儲存中…" : holding ? "更新" : "新增"}
         </button>

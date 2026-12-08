@@ -94,6 +94,8 @@ export interface Transaction extends SyncMeta {
   discount_amount?: number | null;
   /** Expense only: point/coupon source, e.g. 全支付, PX Pay, 國泰小樹點, 優惠券. */
   discount_source?: string | null;
+  /** Transaction fee included inside `amount` (e.g. bank transfer fee 15 in 9515). */
+  fee_amount?: number | null;
 }
 
 /** One person on a split expense. Amounts are that person's share. */
@@ -280,9 +282,42 @@ export interface Holding extends SyncMeta {
   color: string;
   icon: string;
   sort_order: number;
+  /** Stock only: symbol/ticker like 0050, 0056. */
+  ticker?: string | null;
+  /** Stock only: total held shares (supports fractional / odd lots). */
+  shares?: number | null;
+  /** Stock only: total cost basis including buy fees. */
+  cost_basis?: number | null;
+  /** Stock only: latest market price per share. */
+  market_price?: number | null;
+  /** Stock only: cumulative realized gain/loss + dividends. */
+  realized_pnl?: number | null;
 }
 
 export type CloudHolding = Omit<Holding, "sync_status">;
+
+export type StockTradeAction = "buy" | "sell" | "dividend";
+export type SettlementStatus = "settled" | "pending";
+
+export interface StockTrade extends SyncMeta {
+  book_id: string;
+  holding_id: string;
+  bank_holding_id: string | null;
+  action: StockTradeAction;
+  trade_date: string;
+  settlement_date: string | null;
+  settlement_status: SettlementStatus;
+  shares: number;
+  price: number;
+  fee: number;
+  tax: number;
+  total_amount: number;
+  /** Links a recurring `invest` transaction whose shares/price were later filled in. */
+  source_tx_id?: string | null;
+  note: string;
+}
+
+export type CloudStockTrade = Omit<StockTrade, "sync_status">;
 
 export interface HoldingInterest {
   holding: Holding;

@@ -109,6 +109,9 @@ export function TransactionEditor({
   const [discountSource, setDiscountSource] = useState(
     transaction.discount_source ?? "",
   );
+  const [feeAmount, setFeeAmount] = useState(
+    transaction.fee_amount != null ? String(transaction.fee_amount) : "",
+  );
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [clearReceipt, setClearReceipt] = useState(false);
@@ -615,6 +618,7 @@ export function TransactionEditor({
           borrowed_settled: null,
           discount_amount: null,
           discount_source: null,
+          fee_amount: Number(feeAmount) > 0 ? Number(feeAmount) : null,
         });
         if (book?.id && effectiveAccountId) rememberAccount(book.id, effectiveAccountId);
         if (book?.id && bankMove && holdingId) rememberHolding(book.id, holdingId);
@@ -665,6 +669,10 @@ export function TransactionEditor({
         discount_source:
           type === "expense" && normalizeDiscountAmount(discountAmount) != null
             ? normalizeDiscountSource(discountSource)
+            : null,
+        fee_amount:
+          (type === "expense" || type === "hold") && Number(feeAmount) > 0
+            ? Number(feeAmount)
             : null,
       });
       rememberTxType(type);
@@ -863,6 +871,22 @@ export function TransactionEditor({
                 onOpenKeypad={() => setKeypadTarget("discount")}
                 currency={book?.currency}
               />
+            ) : null}
+
+            {isTransfer || type === "expense" || type === "hold" ? (
+              <label className="block">
+                <span className="mb-1 block text-xs text-[var(--muted)]">手續費（選填，已包含在金額內）</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={feeAmount}
+                  onChange={(event) => setFeeAmount(event.target.value)}
+                  placeholder="例如：轉帳費 15 元"
+                  className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums text-[var(--ink)]"
+                />
+              </label>
             ) : null}
 
             {!isTransfer && type === "expense" ? (

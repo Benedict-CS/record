@@ -57,10 +57,10 @@ export default function RootLayout({
   return (
     <html
       lang="zh-Hant"
-      className={`${display.variable} ${body.variable} h-full`}
+      className={`${display.variable} ${body.variable}`}
       style={{ colorScheme: "light" }}
     >
-      <body className="min-h-full antialiased">
+      <body className="min-h-dvh antialiased">
         <AuthProvider>
           <BookProvider>
             <ToastProvider>

@@ -1,0 +1,345 @@
+import { roundMoney } from "./calculator";
+import type { Holding, StockTrade, StockTradeAction } from "./types";
+
+/**
+ * Add N trading/business days (skipping Saturday/Sunday) to an ISO date string.
+ * Taiwan equities settle on T+2 business days (e.g. Tue 12/08 -> Thu 12/10).
+ */
+export function addBusinessDays(isoDate: string, days: number): string {
+  const parts = isoDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return isoDate;
+  }
+  const [y, m, d] = parts;
+  const cursor = new Date(Date.UTC(y, m - 1, d));
+  let remaining = Math.max(0, Math.floor(days));
+  while (remaining > 0) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const weekday = cursor.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) {
+      remaining -= 1;
+    }
+  }
+  const yy = cursor.getUTCFullYear();
+  const mm = String(cursor.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(cursor.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function defaultSettlementDate(tradeDate: string): string {
+  return addBusinessDays(tradeDate, 2);
+}
+
+/** Taiwan ETFs typically start with "00" (e.g. 0050, 0056, 00878, 006208). */
+export function isEtfTicker(tickerOrName: string): boolean {
+  const trimmed = tickerOrName.trim();
+  return /^00\d{2,4}[A-Za-z]?/.test(trimmed);
+}
+
+export function roundShares(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 10000) / 10000;
+}
+
+export function roundPrice(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 10000) / 10000;
+}
+
+/**
+ * Estimate Taiwan stock broker commission.
+ * Use the published statutory rate and a conservative NT$20 minimum by default.
+ * Brokerage discounts and promotional NT$1 DCA fees vary by order type and
+ * customer; the UI lets users replace this estimate with the contract amount.
+ */
+export function estimateTaiwanStockFee(
+  grossAmount: number,
+  options: { discount?: number; minFee?: number } = {},
+): number {
+  if (!Number.isFinite(grossAmount) || grossAmount <= 0) return 0;
+  const discount = options.discount ?? 1;
+  const minFee = options.minFee ?? 20;
+  const raw = Math.floor(grossAmount * 0.001425 * discount);
+  return Math.max(minFee, raw);
+}
+
+/** Estimate Taiwan Securities Transaction Tax on sell orders (0.1% ETF, 0.3% stock). */
+export function estimateTaiwanStockTax(
+  grossAmount: number,
+  isEtf: boolean,
+): number {
+  if (!Number.isFinite(grossAmount) || grossAmount <= 0) return 0;
+  return Math.floor(grossAmount * (isEtf ? 0.001 : 0.003));
+}
+
+export function computeTradeTotal(input: {
+  action: StockTradeAction;
+  shares: number;
+  price: number;
+  fee: number;
+  tax: number;
+  dividendAmount?: number;
+}): number {
+  if (input.action === "dividend") {
+    return roundMoney(Math.max(0, input.dividendAmount ?? input.price));
+  }
+  const gross = Math.round(Math.max(0, input.shares) * Math.max(0, input.price));
+  const fee = roundMoney(Math.max(0, input.fee));
+  const tax = roundMoney(Math.max(0, input.tax));
+  if (input.action === "buy") {
+    return roundMoney(gross + fee);
+  }
+  return roundMoney(Math.max(0, gross - fee - tax));
+}
+
+export interface StockPosition {
+  holding: Holding;
+  shares: number;
+  costBasis: number;
+  avgCost: number;
+  currentPrice: number;
+  marketValue: number;
+  unpricedContribution: number;
+  unrealizedPnl: number;
+  unrealizedPct: number;
+  realizedCapitalPnl: number;
+  dividendsTotal: number;
+  realizedPnl: number;
+  totalReturn: number;
+  totalReturnPct: number;
+  totalFees: number;
+  totalTaxes: number;
+  pendingBuyAmount: number;
+  pendingSellAmount: number;
+}
+
+/**
+ * Recompute shares, weighted-average cost basis, market value, and realized/unrealized P&L
+ * from chronological StockTrade rows for a single stock Holding.
+ */
+export function recomputeStockPosition(
+  holding: Holding,
+  trades: readonly StockTrade[],
+): StockPosition {
+  const ordered = trades
+    .filter((t) => !t.deleted_at && t.holding_id === holding.id)
+    .slice()
+    .sort(
+      (a, b) =>
+        a.trade_date.localeCompare(b.trade_date) ||
+        a.updated_at.localeCompare(b.updated_at) ||
+        a.id.localeCompare(b.id),
+    );
+
+  let shares = 0;
+  let costBasis = 0;
+  let realizedCapitalPnl = 0;
+  let dividendsTotal = 0;
+  let totalFees = 0;
+  let totalTaxes = 0;
+  let pendingBuyAmount = 0;
+  let pendingSellAmount = 0;
+  let lastTradePrice = 0;
+
+  for (const t of ordered) {
+    const fee = Number.isFinite(t.fee) ? Math.max(0, t.fee) : 0;
+    const tax = Number.isFinite(t.tax) ? Math.max(0, t.tax) : 0;
+    totalFees = roundMoney(totalFees + fee);
+    totalTaxes = roundMoney(totalTaxes + tax);
+
+    if (t.action === "buy") {
+      shares = roundShares(shares + Math.max(0, t.shares));
+      costBasis = roundMoney(costBasis + Math.max(0, t.total_amount));
+      if (t.price > 0) lastTradePrice = t.price;
+      if (t.settlement_status === "pending") {
+        pendingBuyAmount = roundMoney(pendingBuyAmount + t.total_amount);
+      }
+    } else if (t.action === "sell") {
+      const sellShares = Math.min(shares, Math.max(0, t.shares));
+      const avgBefore = shares > 0 ? costBasis / shares : 0;
+      const soldCost = roundMoney(avgBefore * sellShares);
+      realizedCapitalPnl = roundMoney(
+        realizedCapitalPnl + (t.total_amount - soldCost),
+      );
+      shares = roundShares(Math.max(0, shares - sellShares));
+      costBasis = shares <= 0 ? 0 : roundMoney(Math.max(0, costBasis - soldCost));
+      if (t.price > 0) lastTradePrice = t.price;
+      if (t.settlement_status === "pending") {
+        pendingSellAmount = roundMoney(pendingSellAmount + t.total_amount);
+      }
+    } else if (t.action === "dividend") {
+      dividendsTotal = roundMoney(dividendsTotal + Math.max(0, t.total_amount));
+    }
+  }
+
+  // Fallback when a stock holding was entered manually without individual trades yet.
+  const hasTrades = ordered.length > 0;
+  if (!hasTrades) {
+    shares = roundShares(Math.max(0, holding.shares ?? 0));
+    costBasis = roundMoney(
+      Math.max(0, holding.cost_basis ?? (shares > 0 ? holding.amount : 0)),
+    );
+    realizedCapitalPnl = roundMoney(holding.realized_pnl ?? 0);
+  }
+
+  const avgCost = shares > 0 ? roundPrice(costBasis / shares) : 0;
+  const currentPrice =
+    holding.market_price != null && holding.market_price > 0
+      ? holding.market_price
+      : lastTradePrice > 0
+        ? lastTradePrice
+        : avgCost;
+  const tradedMarketValue =
+    shares > 0
+      ? roundMoney(shares * currentPrice)
+      : hasTrades
+        ? 0
+        : roundMoney(holding.amount);
+  // Monthly contributions already move into the stock holding before the user
+  // fills in the broker's executed shares. Keep that unpriced cash visible
+  // until one of those contribution rows is reconciled to an actual trade.
+  const unpricedContribution = hasTrades
+    ? roundMoney(Math.max(0, holding.amount - tradedMarketValue))
+    : 0;
+  const marketValue = roundMoney(tradedMarketValue + unpricedContribution);
+  const unrealizedPnl = roundMoney(tradedMarketValue - costBasis);
+  const unrealizedPct = costBasis > 0 ? (unrealizedPnl / costBasis) * 100 : 0;
+  const realizedPnl = roundMoney(realizedCapitalPnl + dividendsTotal);
+  const totalReturn = roundMoney(unrealizedPnl + realizedPnl);
+  const totalInvested = ordered
+    .filter((t) => t.action === "buy")
+    .reduce((sum, t) => sum + t.total_amount, 0);
+  const denominator = totalInvested > 0 ? totalInvested : costBasis;
+  const totalReturnPct = denominator > 0 ? (totalReturn / denominator) * 100 : 0;
+
+  return {
+    holding,
+    shares,
+    costBasis,
+    avgCost,
+    currentPrice,
+    marketValue,
+    unpricedContribution,
+    unrealizedPnl,
+    unrealizedPct,
+    realizedCapitalPnl,
+    dividendsTotal,
+    realizedPnl,
+    totalReturn,
+    totalReturnPct,
+    totalFees,
+    totalTaxes,
+    pendingBuyAmount,
+    pendingSellAmount,
+  };
+}
+
+export interface StockPortfolioSummary {
+  positions: StockPosition[];
+  totalMarketValue: number;
+  totalCostBasis: number;
+  unrealizedPnl: number;
+  unrealizedPct: number;
+  realizedPnl: number;
+  dividendsTotal: number;
+  totalReturn: number;
+  pendingBuyTotal: number;
+  pendingSellTotal: number;
+  pendingTrades: StockTrade[];
+}
+
+export function summarizeStockPortfolio(
+  holdings: readonly Holding[],
+  trades: readonly StockTrade[],
+): StockPortfolioSummary {
+  const stocks = holdings.filter((h) => !h.deleted_at && h.kind === "stock");
+  const positions = stocks.map((h) => recomputeStockPosition(h, trades));
+
+  const totalMarketValue = roundMoney(
+    positions.reduce((sum, p) => sum + p.marketValue, 0),
+  );
+  const totalCostBasis = roundMoney(
+    positions.reduce((sum, p) => sum + p.costBasis, 0),
+  );
+  const unrealizedPnl = roundMoney(
+    positions.reduce((sum, position) => sum + position.unrealizedPnl, 0),
+  );
+  const unrealizedPct =
+    totalCostBasis > 0 ? (unrealizedPnl / totalCostBasis) * 100 : 0;
+  const realizedPnl = roundMoney(
+    positions.reduce((sum, p) => sum + p.realizedPnl, 0),
+  );
+  const dividendsTotal = roundMoney(
+    positions.reduce((sum, p) => sum + p.dividendsTotal, 0),
+  );
+  const totalReturn = roundMoney(unrealizedPnl + realizedPnl);
+
+  const stockIds = new Set(stocks.map((s) => s.id));
+  const pendingTrades = trades
+    .filter(
+      (t) =>
+        !t.deleted_at &&
+        stockIds.has(t.holding_id) &&
+        t.settlement_status === "pending" &&
+        (t.action === "buy" || t.action === "sell"),
+    )
+    .slice()
+    .sort((a, b) =>
+      (a.settlement_date ?? a.trade_date).localeCompare(
+        b.settlement_date ?? b.trade_date,
+      ),
+    );
+
+  const pendingBuyTotal = roundMoney(
+    pendingTrades
+      .filter((t) => t.action === "buy")
+      .reduce((sum, t) => sum + t.total_amount, 0),
+  );
+  const pendingSellTotal = roundMoney(
+    pendingTrades
+      .filter((t) => t.action === "sell")
+      .reduce((sum, t) => sum + t.total_amount, 0),
+  );
+
+  return {
+    positions,
+    totalMarketValue,
+    totalCostBasis,
+    unrealizedPnl,
+    unrealizedPct,
+    realizedPnl,
+    dividendsTotal,
+    totalReturn,
+    pendingBuyTotal,
+    pendingSellTotal,
+    pendingTrades,
+  };
+}
+
+export function formatShares(shares: number): string {
+  const rounded = roundShares(shares);
+  if (Number.isInteger(rounded)) {
+    return `${rounded.toLocaleString("zh-Hant")} 股`;
+  }
+  return `${rounded.toLocaleString("zh-Hant", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 4,
+  })} 股`;
+}
+
+export function settlementHint(
+  trade: Pick<StockTrade, "action" | "trade_date" | "settlement_date" | "settlement_status">,
+  today: string,
+): string | null {
+  if (trade.action === "dividend") return null;
+  const due = trade.settlement_date || defaultSettlementDate(trade.trade_date);
+  const shortDue = due.slice(5).replace("-", "/");
+  if (trade.settlement_status === "settled") {
+    return due > today
+      ? `已預扣（${shortDue} 交割）`
+      : `已交割（${shortDue}）`;
+  }
+  if (due < today) return `交割日 ${shortDue}（請確認扣款）`;
+  if (due === today) return `今日 ${shortDue} 上午 10:00 前扣款`;
+  return `待交割 · ${shortDue} 扣款`;
+}

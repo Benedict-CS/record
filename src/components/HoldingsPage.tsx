@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
@@ -12,6 +11,7 @@ import {
   type HoldingFormValues,
 } from "@/components/HoldingFormSheet";
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
+import { StockPortfolioPanel } from "@/components/StockPortfolioPanel";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import { roundMoney } from "@/lib/calculator";
@@ -51,7 +51,9 @@ import {
   useCreditCardSummary,
   useHoldings,
   useSeedReady,
+  useStockTrades,
 } from "@/lib/hooks/useLedgerData";
+import { summarizeStockPortfolio } from "@/lib/stocks";
 import { runSync } from "@/lib/sync/engine";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
@@ -602,6 +604,7 @@ export function HoldingsPage() {
   const { book, bookId } = useBook();
   const ready = useSeedReady();
   const holdings = useHoldings();
+  const stockTrades = useStockTrades();
   const accounts = useAccounts();
   const creditSummary = useCreditCardSummary();
   const confirm = useConfirm();
@@ -621,7 +624,13 @@ export function HoldingsPage() {
     [holdings],
   );
   const totalHoldings = roundMoney(summary.amount);
-  const netAvailable = roundMoney(totalHoldings - creditSummary.totalUnpaidDebt);
+  const stockSummary = useMemo(
+    () => summarizeStockPortfolio(holdings, stockTrades),
+    [holdings, stockTrades],
+  );
+  const netAvailable = roundMoney(
+    totalHoldings + stockSummary.pendingSellTotal - creditSummary.totalUnpaidDebt,
+  );
 
   const today = todayLocal();
   const maturingHoldings = useMemo(
@@ -713,11 +722,20 @@ export function HoldingsPage() {
   async function handleSubmit(values: HoldingFormValues) {
     try {
       if (editing) {
-        await updateHolding(editing.id, values);
+        await updateHolding(editing.id, {
+          ...values,
+          amount: values.kind === "stock" ? editing.amount : values.amount,
+          ticker: values.ticker,
+        });
         show(`已更新「${values.name}」`, { variant: "success" });
       } else {
         if (!bookId) throw new Error("尚未選擇帳本，請稍後再試");
-        await createHolding(bookId, values);
+        await createHolding(bookId, {
+          ...values,
+          amount: values.kind === "stock" ? 0 : values.amount,
+          ticker: values.ticker,
+          market_price: null,
+        });
         show(`已新增「${values.name}」`, { variant: "success" });
       }
       void runSync();
@@ -787,7 +805,7 @@ export function HoldingsPage() {
       ) : (
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-[var(--muted)]">
-            記錄現金、銀行活存／定存、基金與電子錢包。可自訂種類與年利率，看每月與每年預估利息。
+            管理現金、活存／定存、基金與股票。股票交易、持股股數和損益集中在「股票」分類；股價需手動更新。
           </p>
 
           <MaturityNoticeCard
@@ -801,14 +819,8 @@ export function HoldingsPage() {
               <p className="text-xs text-[var(--muted)]">
                 {creditSummary.accounts.length > 0
                   ? `${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費）`
-                  : `${book?.name ?? "帳本"}存款總額`}
+                  : `${book?.name ?? "帳本"}資產總額`}
               </p>
-              <Link
-                href="/accounts"
-                className="text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                管理帳戶 ›
-              </Link>
             </div>
             <p
               className={[
@@ -819,12 +831,20 @@ export function HoldingsPage() {
               ].join(" ")}
             >
               {formatMoney(
-                creditSummary.accounts.length > 0 ? netAvailable : totalHoldings,
+                creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0
+                  ? netAvailable
+                  : totalHoldings,
                 currency,
               )}
             </p>
-            {creditSummary.accounts.length > 0 ? (
+            {creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0 ? (
               <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                {stockSummary.pendingSellTotal > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">股票賣出待交割（暫列應收）</span>
+                    <span className="font-semibold tabular-nums text-[var(--ink)]">+{formatMoney(stockSummary.pendingSellTotal, currency)}</span>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">
                     目前帳戶總存款（尚未扣款）
@@ -913,8 +933,8 @@ export function HoldingsPage() {
                       className={[
                         "min-h-9 rounded-lg px-2.5 text-xs font-medium",
                         allocMode === id
-                          ? "bg-[var(--ink)] text-[var(--paper)]"
-                          : "text-[var(--muted)]",
+                          ? "border border-[#BFDBFE] bg-[#F0F7FF] text-[#2563EB]"
+                          : "border border-transparent text-[var(--muted)]",
                       ].join(" ")}
                     >
                       {label}
@@ -933,12 +953,12 @@ export function HoldingsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--ink)] px-4 py-3 text-sm font-medium text-[var(--paper)]"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 py-3 text-sm font-semibold text-[#08785C]"
           >
             <span aria-hidden className="text-lg leading-none">
               +
             </span>
-            新增存款
+            新增存款／股票
           </button>
 
           <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1 sm:-mx-4 sm:px-4">
@@ -948,7 +968,7 @@ export function HoldingsPage() {
               className={[
                 "min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition active:scale-95",
                 kindFilter === "all"
-                  ? "bg-[var(--accent)] text-white shadow-xs"
+                  ? "border border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]"
                   : "border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]",
               ].join(" ")}
             >
@@ -965,7 +985,7 @@ export function HoldingsPage() {
                   className={[
                     "min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition active:scale-95",
                     kindFilter === item.id
-                      ? "bg-[var(--accent)] text-white shadow-xs"
+                      ? "border border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]"
                       : "border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]",
                   ].join(" ")}
                 >
@@ -975,7 +995,14 @@ export function HoldingsPage() {
             })}
           </div>
 
-          {visible.length === 0 ? (
+          {kindFilter === "stock" ? (
+            <StockPortfolioPanel
+              holdings={visible}
+              bankHoldings={holdings
+                .filter((item) => item.kind === "savings")
+                .sort((a, b) => a.sort_order - b.sort_order)}
+            />
+          ) : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)]/60 px-3 py-8 text-center text-sm text-[var(--muted)]">
               這個種類還沒有存款。可自己新增，例如定存、ShopeePay、Touch n Go。
             </p>
@@ -1045,13 +1072,13 @@ export function HoldingsPage() {
                       </span>
                     </button>
                     <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
-                      <button
+                      {holding.kind !== "stock" ? <button
                         type="button"
                         onClick={() => setPreview(holding)}
                         className="min-h-11 rounded-xl px-2 text-xs text-[var(--accent)]"
                       >
                         利息明細
-                      </button>
+                      </button> : null}
                       {interest.monthly > 0 ? (
                         <>
                           <button

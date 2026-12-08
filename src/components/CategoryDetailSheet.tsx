@@ -79,7 +79,7 @@ export function CategoryDetailSheet({
   const amountColor = isIncome ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
         aria-label="關閉"

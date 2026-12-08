@@ -7,6 +7,7 @@ import type {
   Holding,
   ReceiptBlob,
   RecurringRule,
+  StockTrade,
   SyncState,
   Template,
   Transaction,
@@ -22,6 +23,7 @@ export class RecordDB extends Dexie {
   templates!: EntityTable<Template, "id">;
   holdings!: EntityTable<Holding, "id">;
   recurring_rules!: EntityTable<RecurringRule, "id">;
+  stock_trades!: EntityTable<StockTrade, "id">;
   receipts!: EntityTable<ReceiptBlob, "id">;
   sync_state!: EntityTable<SyncState, "id">;
 
@@ -467,6 +469,29 @@ export class RecordDB extends Dexie {
             await table.update(row.id, patch);
           }
         }
+      });
+    this.version(15)
+      .stores({
+        books:
+          "id, user_id, currency, updated_at, sync_status, deleted_at, sort_order",
+        accounts:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order",
+        categories:
+          "id, book_id, user_id, kind, updated_at, sync_status, deleted_at, sort_order, [book_id+kind]",
+        transactions:
+          "id, book_id, user_id, date, account_id, category_id, updated_at, sync_status, deleted_at, type, [book_id+date]",
+        budgets:
+          "id, book_id, user_id, year, month, category_id, updated_at, sync_status, deleted_at, [book_id+year+month]",
+        templates:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order, [book_id+sort_order]",
+        holdings:
+          "id, book_id, user_id, kind, updated_at, sync_status, deleted_at, sort_order, [book_id+kind]",
+        recurring_rules:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order, [book_id+sort_order]",
+        stock_trades:
+          "id, book_id, user_id, holding_id, trade_date, settlement_status, updated_at, sync_status, deleted_at, [book_id+trade_date]",
+        receipts: "id, updated_at",
+        sync_state: "id",
       });
   }
 }

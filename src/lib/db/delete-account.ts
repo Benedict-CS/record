@@ -11,6 +11,7 @@ const OWNED_TABLES = [
   "templates",
   "holdings",
   "recurring_rules",
+  "stock_trades",
 ] as const;
 
 export function syncStateId(userId: string) {

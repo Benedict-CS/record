@@ -10,12 +10,13 @@ import type {
   CloudCategory,
   CloudHolding,
   CloudRecurringRule,
+  CloudStockTrade,
   CloudTemplate,
   CloudTransaction,
   SyncMeta,
 } from "@/lib/types";
 
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 
 export interface RecordBackup {
   version: number;
@@ -29,6 +30,8 @@ export interface RecordBackup {
   holdings: CloudHolding[];
   /** Absent on backups exported before monthly rules existed. */
   recurring_rules?: CloudRecurringRule[];
+  /** Absent on backups exported before stock trades existed. */
+  stock_trades?: CloudStockTrade[];
 }
 
 const TABLE_KEYS = [
@@ -40,6 +43,7 @@ const TABLE_KEYS = [
   "templates",
   "holdings",
   "recurring_rules",
+  "stock_trades",
 ] as const;
 
 type TableKey = (typeof TABLE_KEYS)[number];
@@ -58,7 +62,7 @@ export async function exportBackup(): Promise<string> {
   const ownerId = getOwnerId();
   const owned = <T extends { user_id: string | null }>(rows: T[]) =>
     rows.filter((row) => sameOwner(row.user_id, ownerId));
-  const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules] =
+  const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules, stockTrades] =
     await Promise.all([
       db.books.toArray().then(owned),
       db.accounts.toArray().then(owned),
@@ -68,6 +72,7 @@ export async function exportBackup(): Promise<string> {
       db.templates.toArray().then(owned),
       db.holdings.toArray().then(owned),
       db.recurring_rules.toArray().then(owned),
+      db.stock_trades.toArray().then(owned),
     ]);
 
   const payload: RecordBackup = {
@@ -81,6 +86,7 @@ export async function exportBackup(): Promise<string> {
     templates: templates.map(stripSyncStatus),
     holdings: holdings.map(stripSyncStatus),
     recurring_rules: recurringRules.map(stripSyncStatus),
+    stock_trades: stockTrades.map(stripSyncStatus),
   };
 
   return JSON.stringify(payload);
@@ -127,6 +133,7 @@ function parseBackup(json: string): {
     templates: [],
     holdings: [],
     recurring_rules: [],
+    stock_trades: [],
   } as Record<TableKey, ImportRow[]>;
 
   const present = new Set<TableKey>();
@@ -256,6 +263,7 @@ export async function importBackup(
       db.templates,
       db.holdings,
       db.recurring_rules,
+      db.stock_trades,
       db.sync_state,
     ],
     async () => {
@@ -270,6 +278,9 @@ export async function importBackup(
         // Older files omit the table. Leave local rules in place then.
         if (present.has("recurring_rules")) {
           await clearOwnedRows(db.recurring_rules, ownerId);
+        }
+        if (present.has("stock_trades")) {
+          await clearOwnedRows(db.stock_trades, ownerId);
         }
         // Force a full pull after replace so cloud rows missing from the file
         // come back instead of leaving this device on a stale incremental cursor.
@@ -299,6 +310,13 @@ export async function importBackup(
       imported += await writeRows(
         db.recurring_rules,
         rows.recurring_rules,
+        mode,
+        clientId,
+        ownerId,
+      );
+      imported += await writeRows(
+        db.stock_trades,
+        rows.stock_trades,
         mode,
         clientId,
         ownerId,

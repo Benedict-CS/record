@@ -19,7 +19,20 @@ export function QuickAddFab() {
   const categories = useCategories();
   const { show } = useToast();
 
-  if (pathname === "/") return null;
+  const hiddenPrefixes = [
+    "/login",
+    "/settings",
+    "/privacy",
+    "/offline",
+    "/delete-account",
+    "/auth",
+  ];
+  if (
+    pathname === "/" ||
+    hiddenPrefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  ) {
+    return null;
+  }
 
   return (
     <>

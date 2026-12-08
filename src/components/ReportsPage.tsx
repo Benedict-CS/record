@@ -26,6 +26,8 @@ import {
   yearlyTotals,
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
+import { summarizeFees } from "@/lib/fee";
+import { summarizeStockPortfolio } from "@/lib/stocks";
 import {
   calendarDateInYear,
   formatMoney,
@@ -37,11 +39,13 @@ import {
 import { clampLedgerPeriod, LEDGER_START_YEAR } from "@/lib/period-jump";
 import {
   useCategories,
+  useHoldings,
   useLedgerEndYear,
   useMonthTransactions,
   useSeedReady,
   useTransactionsBetween,
   useYearTransactions,
+  useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import type { CategoryBreakdownItem, CategoryKind } from "@/lib/types";
 
@@ -75,6 +79,8 @@ export function ReportsPage() {
   >(null);
 
   const categories = useCategories();
+  const holdings = useHoldings();
+  const stockTrades = useStockTrades();
   const endYear = useLedgerEndYear();
   const rangeBounds = useMemo(
     () => getRangeBounds(customRange),
@@ -180,6 +186,21 @@ export function ReportsPage() {
   const discountSummary = useMemo(
     () => summarizeDiscounts(activeTransactions),
     [activeTransactions],
+  );
+  const portfolio = useMemo(
+    () => summarizeStockPortfolio(holdings, stockTrades),
+    [holdings, stockTrades],
+  );
+  const scopedStockTrades = useMemo(() => stockTrades.filter((trade) => {
+    if (trade.trade_date > today) return false;
+    if (scope === "month") return trade.trade_date.startsWith(`${year}-${pad2(month)}`);
+    if (scope === "year") return trade.trade_date.startsWith(`${year}-`);
+    if (scope === "range") return trade.trade_date >= rangeBounds.start && trade.trade_date < rangeBounds.endExclusive;
+    return true;
+  }), [stockTrades, today, scope, year, month, rangeBounds]);
+  const feeSummary = useMemo(
+    () => summarizeFees(activeTransactions, scopedStockTrades),
+    [activeTransactions, scopedStockTrades],
   );
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
@@ -635,6 +656,29 @@ export function ReportsPage() {
               periodLabel={scope === "month" ? "本月" : scope === "year" ? "本年" : "此期"}
             />
           </section>
+
+          {portfolio.positions.length > 0 ? (
+            <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs text-[var(--muted)]">股票市值 · 持有 {portfolio.positions.reduce((sum, position) => sum + position.shares, 0).toLocaleString("zh-Hant")} 股</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(portfolio.totalMarketValue, currency)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-[var(--muted)]">未實現損益</p>
+                  <p className={`mt-1 text-sm font-semibold tabular-nums ${portfolio.unrealizedPnl < 0 ? "text-rose-700" : "text-emerald-700"}`}>{portfolio.unrealizedPnl > 0 ? "+" : ""}{formatMoney(portfolio.unrealizedPnl, currency)}</p>
+                </div>
+              </div>
+              <p className="mt-2 border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">依手動更新股價估算，已實現損益與股利合計 {formatMoney(portfolio.realizedPnl, currency)}。</p>
+            </section>
+          ) : null}
+
+          {feeSummary.total > 0 ? (
+            <section className="flex items-center justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+              <div><p className="text-xs text-[var(--muted)]">{scope === "month" ? "本月" : scope === "year" ? "本年" : "此期"}手續費與證交稅</p><p className="mt-1 text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(feeSummary.total, currency)}</p></div>
+              <p className="text-right text-[11px] leading-relaxed text-[var(--muted)]">一般記帳 {formatMoney(feeSummary.txFeeTotal, currency)}<br />股票 {formatMoney(feeSummary.stockFeeTotal + feeSummary.stockTaxTotal, currency)}</p>
+            </section>
+          ) : null}
 
           {hasPreviousPeriod ? (
             <section className="space-y-2">
