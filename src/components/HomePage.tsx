@@ -94,6 +94,26 @@ export function HomePage() {
     return () => window.removeEventListener("hashchange", openFromHash);
   }, []);
 
+  useEffect(() => {
+    if (!ready || txLoading) return;
+    const match = window.location.hash.match(/^#day-(\d{4}-\d{2}-\d{2})$/);
+    if (!match) return;
+    const isoDate = match[1];
+    if (
+      Number(isoDate.slice(0, 4)) !== year ||
+      Number(isoDate.slice(5, 7)) !== month ||
+      !transactions.some((transaction) => transaction.date === isoDate)
+    ) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      document
+        .getElementById(`day-${isoDate}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(timeout);
+  }, [ready, txLoading, transactions, year, month]);
+
   // Ensure due recurring transactions are posted whenever user lands on home
   useEffect(() => {
     if (!ready || !bookId) return;

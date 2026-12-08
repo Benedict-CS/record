@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -152,6 +153,7 @@ export function TransactionList({
   categories,
   onEdit,
   onAddForDate,
+  dayHref,
   emptyMessage = "這個月還沒有紀錄，離線也能先記一筆。",
   groupByDay = false,
   /** One shared card with dividers (use for a single-day panel). */
@@ -166,6 +168,8 @@ export function TransactionList({
   onEdit?: (transaction: Transaction) => void;
   /** Opens create-for-this-day. Shown on each day card when grouping by day. */
   onAddForDate?: (date: string) => void;
+  /** Optional route for opening the home ledger on a transaction's date. */
+  dayHref?: (date: string) => string;
   emptyMessage?: string;
   groupByDay?: boolean;
   framed?: boolean;
@@ -797,6 +801,16 @@ export function TransactionList({
                     </button>
                     {!selectable ? (
                       <div className="flex shrink-0 items-center">
+                        {dayHref ? (
+                          <Link
+                            href={dayHref(tx.date)}
+                            aria-label={`查看 ${tx.date} 當日記帳`}
+                            title="查看當日記帳"
+                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2 text-[11px] font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
+                          >
+                            當日
+                          </Link>
+                        ) : null}
                         {isHold && !holdReleased ? (
                           <button
                             type="button"

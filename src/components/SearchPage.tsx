@@ -698,6 +698,7 @@ export function SearchPage() {
                 accounts={accounts}
                 categories={categories}
                 onEdit={setEditing}
+                dayHref={(date) => `/?y=${date.slice(0, 4)}&m=${date.slice(5, 7)}#day-${date}`}
                 selectable={selecting}
                 selectedIds={visibleSelectedIds}
                 onToggleSelect={toggleSelect}
