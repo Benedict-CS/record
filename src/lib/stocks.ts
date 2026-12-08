@@ -46,6 +46,17 @@ export function roundPrice(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
+/** Keep the per-share precision visible even when the book uses whole-dollar currency formatting. */
+export function formatStockPrice(value: number, currency = "TWD"): string {
+  const code = currency === "MYR" ? "MYR" : currency === "TWD" ? "TWD" : currency;
+  return new Intl.NumberFormat(code === "MYR" ? "ms-MY" : "zh-TW", {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 /**
  * Estimate Taiwan stock broker commission.
  * Apply Taiwan's listed-stock statutory rate with an optional brokerage discount.

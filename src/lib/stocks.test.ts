@@ -4,6 +4,7 @@ import {
   computeTradeTotal,
   estimateTaiwanStockFee,
   estimateTaiwanStockTax,
+  formatStockPrice,
   isEtfTicker,
   roundShares,
   recomputeStockPosition,
@@ -20,6 +21,8 @@ assert.equal(isEtfTicker("0050"), true);
 assert.equal(isEtfTicker("0056 元大高股息"), true);
 assert.equal(isEtfTicker("2330"), false);
 assert.equal(roundShares(50.12345), 50.1235);
+assert.match(formatStockPrice(91.8), /91\.80/);
+assert.match(formatStockPrice(46.39), /46\.39/);
 
 assert.equal(estimateTaiwanStockFee(2000, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(100000, { discount: 0.28, minFee: 1 }), 39);

@@ -133,8 +133,12 @@ export function useLedgerEndYear(): number | undefined {
 }
 
 export function useAccounts() {
+  return useAccountsQuery().items;
+}
+
+export function useAccountsQuery() {
   const { bookId } = useBook();
-  return useLiveList(
+  return useLiveQueryList(
     () => (bookId ? listAccounts(bookId) : Promise.resolve([])),
     [bookId],
     bookId,
@@ -271,8 +275,12 @@ export function useTemplates() {
 }
 
 export function useHoldings() {
+  return useHoldingsQuery().items;
+}
+
+export function useHoldingsQuery() {
   const { bookId } = useBook();
-  return useLiveList<Holding>(
+  return useLiveQueryList<Holding>(
     () => (bookId ? listHoldings(bookId) : Promise.resolve([])),
     [bookId],
     bookId,
@@ -289,8 +297,12 @@ export function useRecurringRules() {
 }
 
 export function useAccountBalances() {
+  return useAccountBalancesQuery().items;
+}
+
+export function useAccountBalancesQuery() {
   const { bookId } = useBook();
-  return useLiveList<AccountBalance>(
+  return useLiveQueryList<AccountBalance>(
     () => (bookId ? accountBalances(bookId) : Promise.resolve([])),
     [bookId],
     bookId,
@@ -298,20 +310,29 @@ export function useAccountBalances() {
 }
 
 export function useCreditCardSummary(): CreditCardDebtSummary {
-  const accounts = useAccounts();
-  const balances = useAccountBalances();
-  return useMemo(() => {
+  return useCreditCardSummaryQuery().summary;
+}
+
+export function useCreditCardSummaryQuery() {
+  const accountsQuery = useAccountsQuery();
+  const balancesQuery = useAccountBalancesQuery();
+  const summary = useMemo(() => {
     const balanceMap = new Map(
-      balances.map((item) => [item.account.id, item.balance]),
+      balancesQuery.items.map((item) => [item.account.id, item.balance]),
     );
-    const creditBalances = accounts
+    const creditBalances = accountsQuery.items
       .filter((account) => !account.deleted_at && account.type === "credit")
       .map((account) => ({
         account,
         balance: balanceMap.get(account.id) ?? account.opening_balance ?? 0,
       }));
     return creditCardDebtSummaryFromBalances(creditBalances);
-  }, [accounts, balances]);
+  }, [accountsQuery.items, balancesQuery.items]);
+  return {
+    accounts: accountsQuery.items,
+    summary,
+    loading: accountsQuery.loading || balancesQuery.loading,
+  };
 }
 
 function useLiveValue<T>(factory: () => Promise<T>, fallback: T, deps: unknown[]) {
@@ -416,8 +437,12 @@ export function useCategoriesMap(categories: Category[]) {
 }
 
 export function useStockTrades() {
+  return useStockTradesQuery().items;
+}
+
+export function useStockTradesQuery() {
   const { bookId } = useBook();
-  return useLiveList<StockTrade>(
+  return useLiveQueryList<StockTrade>(
     () => (bookId ? listStockTrades(bookId) : Promise.resolve([])),
     [bookId],
     bookId,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
@@ -47,14 +47,13 @@ import {
   monthlyProjection,
 } from "@/lib/interest";
 import {
-  useAccounts,
-  useCreditCardSummary,
-  useHoldings,
+  useCreditCardSummaryQuery,
+  useHoldingsQuery,
   useSeedReady,
-  useStockTrades,
+  useStockTradesQuery,
 } from "@/lib/hooks/useLedgerData";
 import { summarizeStockPortfolio } from "@/lib/stocks";
-import { runSync } from "@/lib/sync/engine";
+import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
   Account,
@@ -603,10 +602,23 @@ function SetCreditDebtSheet({
 export function HoldingsPage() {
   const { book, bookId } = useBook();
   const ready = useSeedReady();
-  const holdings = useHoldings();
-  const stockTrades = useStockTrades();
-  const accounts = useAccounts();
-  const creditSummary = useCreditCardSummary();
+  const holdingsQuery = useHoldingsQuery();
+  const stockTradesQuery = useStockTradesQuery();
+  const creditSummaryQuery = useCreditCardSummaryQuery();
+  const holdings = holdingsQuery.items;
+  const stockTrades = stockTradesQuery.items;
+  const accounts = creditSummaryQuery.accounts;
+  const creditSummary = creditSummaryQuery.summary;
+  const [syncStatus, setSyncStatus] = useState(() => getSyncStatus().status);
+  useEffect(
+    () => subscribeSyncStatus((status) => setSyncStatus(status)),
+    [],
+  );
+  const loadingLedgerData =
+    holdingsQuery.loading ||
+    stockTradesQuery.loading ||
+    creditSummaryQuery.loading ||
+    syncStatus === "syncing";
   const confirm = useConfirm();
   const { show } = useToast();
   const currency = book?.currency ?? "TWD";
@@ -813,7 +825,7 @@ export function HoldingsPage() {
 
   return (
     <AppShell title="存款／資產">
-      {!ready ? (
+      {!ready || loadingLedgerData ? (
         <ListSkeleton rows={6} />
       ) : (
         <div className="space-y-4">
