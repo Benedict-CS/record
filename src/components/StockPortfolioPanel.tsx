@@ -7,6 +7,7 @@ import { useStockTrades, useTransactionsBetween } from "@/lib/hooks/useLedgerDat
 import {
   createStockTrade,
   settleStockTrade,
+  unsettleStockTrade,
   updateStockTradeFeeAndPrice,
   updateStockUsdTwdRate,
 } from "@/lib/db/stock-trades";
@@ -73,6 +74,7 @@ export function StockPortfolioPanel({
   const [editSettled, setEditSettled] = useState(false);
   const [editFundedByDividend, setEditFundedByDividend] = useState(false);
   const [showAllTrades, setShowAllTrades] = useState(false);
+  const [showAllSettledTrades, setShowAllSettledTrades] = useState(false);
   const [shares, setShares] = useState("");
   const [price, setPrice] = useState("");
   const [fee, setFee] = useState("");
@@ -229,6 +231,16 @@ export function StockPortfolioPanel({
     }
   }
 
+  async function cancelSettlement(tradeId: string) {
+    try {
+      await unsettleStockTrade(tradeId);
+      void runSync();
+      show("已取消交割標記，交易仍保留在紀錄中", { variant: "success" });
+    } catch (cause) {
+      show(cause instanceof Error ? cause.message : "取消交割失敗", { variant: "error" });
+    }
+  }
+
   function openEditTrade(trade: StockTrade) {
     const holding = holdings.find((row) => row.id === trade.holding_id);
     const isUsTrade = holding?.market === "US";
@@ -311,6 +323,10 @@ export function StockPortfolioPanel({
   }
 
   const today = todayLocal();
+  const settledTrades = trades
+    .filter((trade) => !trade.deleted_at && trade.action !== "dividend" && trade.settlement_status === "settled")
+    .sort((a, b) => (b.settlement_date ?? b.trade_date).localeCompare(a.settlement_date ?? a.trade_date)
+      || b.updated_at.localeCompare(a.updated_at));
 
   return (
     <div className="space-y-3">
@@ -320,7 +336,7 @@ export function StockPortfolioPanel({
         <div><p className="text-[11px] text-[var(--muted)]">各檔成交股數</p><div className="mt-1 space-y-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">{summary.positions.map((position) => <p key={position.holding.id} className="flex justify-between gap-2"><span>{position.holding.ticker || position.holding.name}</span><span>{formatShares(position.shares)}</span></p>)}</div></div>
         <div className="col-span-2 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-left"><span className="text-[11px] text-[var(--muted)]">待交割買進（已列入流動資金扣款）</span><span className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.pendingBuyTotal, currency)}</span></div>
       </section>
-      <p className="text-[11px] leading-relaxed text-[var(--muted)]">手續費可按券商對帳單修正；待交割買進已先預扣，標記交割時不會再扣款。</p>
+      <p className="text-[11px] leading-relaxed text-[var(--muted)]">手續費可按券商對帳單修正；待交割買進先保留在可用資金，完成交割後才扣款。</p>
       <ul className="space-y-2">
         {summary.positions.map((position) => {
           const holding = position.holding;
@@ -339,6 +355,7 @@ export function StockPortfolioPanel({
         })}
       </ul>
       {summary.pendingTrades.length ? <section className="space-y-2"><h3 className="text-xs font-semibold text-[var(--muted)]">待交割</h3>{summary.pendingTrades.map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementHint(trade, today)}</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button><button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button></div></div>; })}</section> : null}
+      {settledTrades.length ? <section className="space-y-2"><div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">已交割紀錄</h3>{settledTrades.length > 5 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllSettledTrades((value) => !value)}>{showAllSettledTrades ? "收合" : `查看全部 ${settledTrades.length} 筆`}</button> : null}</div>{(showAllSettledTrades ? settledTrades : settledTrades.slice(0, 5)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{trade.settlement_date ?? trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">交割已完成，交易保留供對帳</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button><button className={softBlue} onClick={() => void cancelSettlement(trade.id)}>取消交割</button></div></div>; })}</section> : null}
       {unfilledDca.length ? <section className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] p-3"><div><h3 className="text-xs font-semibold text-[#1D4ED8]">定期定額待補成交股數</h3><p className="mt-0.5 text-[10px] leading-relaxed text-[#475569]">固定扣款已移入股票資產；成交後補記股數、價格及實際台幣金額，不會重複扣款。</p></div>{unfilledDca.map((transaction) => { const holding = holdings.find((row) => row.id === transaction.target_holding_id); return holding ? <div key={transaction.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{transaction.date} · {holding.name}</p><p className="text-[10px] text-[var(--muted)]">已轉入 {formatMoney(transaction.amount, currency)} · {transaction.note}</p></div><button className={softBlue} onClick={() => openDcaFill(holding, transaction.id, transaction.date)}>補記成交</button></div> : null; })}</section> : null}
       <section className="space-y-1.5">
         <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">{showAllTrades ? "全部交易" : "最近交易"}</h3>{trades.length > 8 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllTrades((value) => !value)}>{showAllTrades ? "收合" : `查看全部 ${trades.length} 筆`}</button> : null}</div>

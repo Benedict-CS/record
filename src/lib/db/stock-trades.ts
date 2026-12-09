@@ -308,6 +308,23 @@ export async function settleStockTrade(
   });
 }
 
+/** Undo a settlement: restore the pre-settlement bank balance and keep the trade on record. */
+export async function unsettleStockTrade(tradeId: string): Promise<void> {
+  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
+    const trade = await db.stock_trades.get(tradeId);
+    if (!trade || trade.deleted_at) throw new Error("找不到這筆交易");
+    if (trade.action === "dividend") throw new Error("股利沒有交割狀態");
+    if (trade.settlement_status === "pending") return;
+    if (!trade.source_tx_id && trade.bank_holding_id) {
+      await applyBankDelta(trade.book_id, trade.bank_holding_id, -bankDeltaForTrade(trade));
+    }
+    await db.stock_trades.update(tradeId, {
+      settlement_status: "pending",
+      ...touchMeta(),
+    });
+  });
+}
+
 export async function updateStockMarketPrice(
   holdingId: string,
   marketPrice: number,

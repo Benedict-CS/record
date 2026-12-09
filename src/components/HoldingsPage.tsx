@@ -661,11 +661,11 @@ export function HoldingsPage() {
   const allocationHoldings = liquidAssets;
 
   const allocation = useMemo((): CategoryBreakdownItem[] => {
-    const total = allocationHoldings.reduce((sum, row) => sum + row.amount, 0);
+    const total = roundMoney(allocationHoldings.reduce((sum, row) => sum + row.amount, 0) + stockSummary.totalCostBasis);
     if (total <= 0) return [];
 
     if (allocMode === "item") {
-      return [...allocationHoldings]
+      const items = [...allocationHoldings]
         .filter((row) => row.amount > 0)
         .sort((a, b) => b.amount - a.amount)
         .map((row) => ({
@@ -676,6 +676,15 @@ export function HoldingsPage() {
           amount: row.amount,
           percent: (row.amount / total) * 100,
         }));
+      if (stockSummary.totalCostBasis > 0) items.push({
+        categoryId: "long-term-stock",
+        name: "股票（長期投資）",
+        color: "#5B9B81",
+        icon: "chart",
+        amount: stockSummary.totalCostBasis,
+        percent: (stockSummary.totalCostBasis / total) * 100,
+      });
+      return items;
     }
 
     const byKind = new Map<HoldingKind, { amount: number; color: string; icon: string }>();
@@ -684,6 +693,9 @@ export function HoldingsPage() {
       const prev = byKind.get(row.kind);
       if (prev) prev.amount += row.amount;
       else byKind.set(row.kind, { amount: row.amount, color: row.color || "#7f8c8d", icon: row.icon || "dots" });
+    }
+    if (stockSummary.totalCostBasis > 0) {
+      byKind.set("stock", { amount: stockSummary.totalCostBasis, color: "#5B9B81", icon: "chart" });
     }
 
     return [...byKind.entries()]
@@ -696,7 +708,7 @@ export function HoldingsPage() {
         percent: (value.amount / total) * 100,
       }))
       .sort((a, b) => b.amount - a.amount);
-  }, [allocationHoldings, allocMode]);
+  }, [allocationHoldings, allocMode, stockSummary.totalCostBasis]);
 
   const today = todayLocal();
   const maturingHoldings = useMemo(
@@ -938,11 +950,11 @@ export function HoldingsPage() {
             </div>
           </section>
 
-          {liquidBalance > 0 ? (
+          {liquidBalance > 0 || stockSummary.totalCostBasis > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-[var(--ink)]">
-                  活存／定存配置
+                  資產配置（股票按投入成本）
                 </h2>
                 <div className="flex gap-1 rounded-xl bg-[var(--paper)] p-0.5">
                   {(
