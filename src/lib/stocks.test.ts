@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  adjustedStockScheduleDate,
   addBusinessDays,
   computeTradeTotal,
   estimateTaiwanStockFee,
   estimateTaiwanStockTax,
   formatStockPrice,
+  formatShares,
   isEtfTicker,
   roundShares,
   recomputeStockPosition,
@@ -20,7 +22,10 @@ assert.equal(addBusinessDays("2026-12-11", 2), "2026-12-15");
 assert.equal(isEtfTicker("0050"), true);
 assert.equal(isEtfTicker("0056 元大高股息"), true);
 assert.equal(isEtfTicker("2330"), false);
-assert.equal(roundShares(50.12345), 50.1235);
+assert.equal(roundShares(50.123456), 50.12346);
+assert.equal(formatShares(0.90123), "0.90123 股");
+assert.equal(adjustedStockScheduleDate(2026, 12, 5), "2026-12-07");
+assert.equal(adjustedStockScheduleDate(2026, 9, 31), "2026-09-30");
 assert.match(formatStockPrice(91.8), /91\.80/);
 assert.match(formatStockPrice(46.39), /46\.39/);
 
@@ -28,6 +33,8 @@ assert.equal(estimateTaiwanStockFee(2000, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(100000, { discount: 0.28, minFee: 1 }), 39);
 assert.equal(estimateTaiwanStockFee(4590, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(4639, { discount: 0.28, minFee: 1 }), 1);
+assert.equal(estimateTaiwanStockFee(5012, { discount: 0.28, minFee: 1 }), 1);
+assert.equal(estimateTaiwanStockFee(5013, { discount: 0.28, minFee: 1 }), 2);
 assert.equal(estimateTaiwanStockFee(100000), 142);
 assert.equal(estimateTaiwanStockTax(100000, true), 100);
 assert.equal(estimateTaiwanStockTax(100000, false), 300);
@@ -154,5 +161,37 @@ assert.deepEqual(
   separatePositions.positions.map((position) => position.shares),
   [10, 100],
 );
+
+const usStock: Holding = {
+  ...stock,
+  id: "us1",
+  ticker: "VOO",
+  name: "Vanguard S&P 500 ETF",
+  market: "US",
+  currency: "USD",
+  market_price: 668,
+};
+const usTrade: StockTrade = {
+  ...trades[0],
+  id: "us-trade-1",
+  holding_id: "us1",
+  settlement_status: "settled",
+  shares: 0.90123,
+  price: 665,
+  fee: 0.1,
+  total_amount: 19800,
+  native_amount: 0.90123 * 665,
+  native_fee: 0.1,
+  fx_rate: 33.02,
+  fee_twd: 3.3,
+  tax_twd: 0,
+};
+const usPosition = recomputeStockPosition(usStock, [usTrade], 33.04);
+assert.equal(usPosition.shares, 0.90123);
+assert.equal(usPosition.currentPrice, 668);
+assert.equal(usPosition.fxRate, 33.04);
+assert.equal(usPosition.marketValue, Math.round(0.90123 * 668 * 33.04 * 100) / 100);
+assert.equal(usPosition.costBasis, 19800);
+assert.notEqual(usPosition.unrealizedPnl, usPosition.marketValue - usPosition.nativeCostBasis);
 
 console.log("stocks.test.ts passed");

@@ -1,5 +1,15 @@
 import { roundMoney } from "./calculator";
-import type { Holding, StockTrade, StockTradeAction } from "./types";
+import type { Holding, StockMarket, StockTrade, StockTradeAction } from "./types";
+
+export const TAIWAN_ONE_DOLLAR_FEE_LIMIT = 5012;
+
+/** Clamp dates for short months and move a weekend buy date to the next Monday. */
+export function adjustedStockScheduleDate(year: number, month: number, day: number): string {
+  const lastDay = new Date(year, month, 0).getDate();
+  const date = new Date(year, month - 1, Math.min(day, lastDay));
+  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 /**
  * Add N trading/business days (skipping Saturday/Sunday) to an ISO date string.
@@ -38,22 +48,35 @@ export function isEtfTicker(tickerOrName: string): boolean {
 
 export function roundShares(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.round(value * 10000) / 10000;
+  return Math.round(value * 100000) / 100000;
 }
 
 export function roundPrice(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.round(value * 10000) / 10000;
+  return Math.round(value * 1000000) / 1000000;
+}
+
+function roundNative(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 1000000) / 1000000;
 }
 
 /** Keep the per-share precision visible even when the book uses whole-dollar currency formatting. */
 export function formatStockPrice(value: number, currency = "TWD"): string {
   const code = currency === "MYR" ? "MYR" : currency === "TWD" ? "TWD" : currency;
-  return new Intl.NumberFormat(code === "MYR" ? "ms-MY" : "zh-TW", {
-    style: "currency",
-    currency: code,
+  const amount = new Intl.NumberFormat(code === "MYR" ? "ms-MY" : "en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
+  }).format(value);
+  return `${code === "MYR" ? "RM " : "$"}${amount}`;
+}
+
+export function formatUsd(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
   }).format(value);
 }
 
@@ -107,8 +130,10 @@ export interface StockPosition {
   holding: Holding;
   shares: number;
   costBasis: number;
+  nativeCostBasis: number;
   avgCost: number;
   currentPrice: number;
+  fxRate: number;
   marketValue: number;
   unpricedContribution: number;
   unrealizedPnl: number;
@@ -131,6 +156,7 @@ export interface StockPosition {
 export function recomputeStockPosition(
   holding: Holding,
   trades: readonly StockTrade[],
+  usdTwdRate = 1,
 ): StockPosition {
   const ordered = trades
     .filter((t) => !t.deleted_at && t.holding_id === holding.id)
@@ -144,6 +170,7 @@ export function recomputeStockPosition(
 
   let shares = 0;
   let costBasis = 0;
+  let nativeCostBasis = 0;
   let realizedCapitalPnl = 0;
   let dividendsTotal = 0;
   let totalFees = 0;
@@ -153,14 +180,17 @@ export function recomputeStockPosition(
   let lastTradePrice = 0;
 
   for (const t of ordered) {
-    const fee = Number.isFinite(t.fee) ? Math.max(0, t.fee) : 0;
-    const tax = Number.isFinite(t.tax) ? Math.max(0, t.tax) : 0;
+    const fee = Number.isFinite(t.fee_twd ?? t.fee) ? Math.max(0, t.fee_twd ?? t.fee) : 0;
+    const tax = Number.isFinite(t.tax_twd ?? t.tax) ? Math.max(0, t.tax_twd ?? t.tax) : 0;
     totalFees = roundMoney(totalFees + fee);
     totalTaxes = roundMoney(totalTaxes + tax);
 
     if (t.action === "buy") {
       shares = roundShares(shares + Math.max(0, t.shares));
       costBasis = roundMoney(costBasis + Math.max(0, t.total_amount));
+      nativeCostBasis = roundNative(
+        nativeCostBasis + Math.max(0, t.native_amount ?? t.shares * t.price) + Math.max(0, t.native_fee ?? t.fee),
+      );
       if (t.price > 0) lastTradePrice = t.price;
       if (t.settlement_status === "pending") {
         pendingBuyAmount = roundMoney(pendingBuyAmount + t.total_amount);
@@ -169,11 +199,14 @@ export function recomputeStockPosition(
       const sellShares = Math.min(shares, Math.max(0, t.shares));
       const avgBefore = shares > 0 ? costBasis / shares : 0;
       const soldCost = roundMoney(avgBefore * sellShares);
+      const avgNativeBefore = shares > 0 ? nativeCostBasis / shares : 0;
+      const soldNativeCost = roundNative(avgNativeBefore * sellShares);
       realizedCapitalPnl = roundMoney(
         realizedCapitalPnl + (t.total_amount - soldCost),
       );
       shares = roundShares(Math.max(0, shares - sellShares));
       costBasis = shares <= 0 ? 0 : roundMoney(Math.max(0, costBasis - soldCost));
+      nativeCostBasis = shares <= 0 ? 0 : roundNative(Math.max(0, nativeCostBasis - soldNativeCost));
       if (t.price > 0) lastTradePrice = t.price;
       if (t.settlement_status === "pending") {
         pendingSellAmount = roundMoney(pendingSellAmount + t.total_amount);
@@ -190,10 +223,16 @@ export function recomputeStockPosition(
     costBasis = roundMoney(
       Math.max(0, holding.cost_basis ?? (shares > 0 ? holding.amount : 0)),
     );
+    nativeCostBasis = roundNative(Math.max(0, holding.native_cost_basis ?? costBasis));
     realizedCapitalPnl = roundMoney(holding.realized_pnl ?? 0);
   }
 
-  const avgCost = shares > 0 ? roundPrice(costBasis / shares) : 0;
+  const market: StockMarket = holding.market === "US" ? "US" : "TW";
+  const historicalFx = nativeCostBasis > 0 ? costBasis / nativeCostBasis : 0;
+  const fxRate = market === "US"
+    ? (usdTwdRate > 0 ? usdTwdRate : historicalFx || 1)
+    : 1;
+  const avgCost = shares > 0 ? roundPrice(nativeCostBasis / shares) : 0;
   const currentPrice =
     holding.market_price != null && holding.market_price > 0
       ? holding.market_price
@@ -202,7 +241,7 @@ export function recomputeStockPosition(
         : avgCost;
   const tradedMarketValue =
     shares > 0
-      ? roundMoney(shares * currentPrice)
+      ? roundMoney(shares * currentPrice * fxRate)
       : hasTrades
         ? 0
         : roundMoney(holding.amount);
@@ -227,8 +266,10 @@ export function recomputeStockPosition(
     holding,
     shares,
     costBasis,
+    nativeCostBasis,
     avgCost,
     currentPrice,
+    fxRate,
     marketValue,
     unpricedContribution,
     unrealizedPnl,
@@ -262,9 +303,10 @@ export interface StockPortfolioSummary {
 export function summarizeStockPortfolio(
   holdings: readonly Holding[],
   trades: readonly StockTrade[],
+  usdTwdRate = 1,
 ): StockPortfolioSummary {
   const stocks = holdings.filter((h) => !h.deleted_at && h.kind === "stock");
-  const positions = stocks.map((h) => recomputeStockPosition(h, trades));
+  const positions = stocks.map((h) => recomputeStockPosition(h, trades, usdTwdRate));
 
   const totalMarketValue = roundMoney(
     positions.reduce((sum, p) => sum + p.marketValue, 0),
@@ -334,7 +376,7 @@ export function formatShares(shares: number): string {
   }
   return `${rounded.toLocaleString("zh-Hant", {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 4,
+    maximumFractionDigits: 5,
   })} 股`;
 }
 

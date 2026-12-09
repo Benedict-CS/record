@@ -399,7 +399,11 @@ async function mergeRemoteBooks(remoteRows: CloudBook[]) {
   const locals = await db.books.bulkGet(remoteRows.map((row) => row.id));
   const toPut: CloudBook[] = [];
   for (let i = 0; i < remoteRows.length; i += 1) {
-    const remote = remoteRows[i];
+    const row = remoteRows[i];
+    const remote = {
+      ...row,
+      stock_usd_twd_rate: row.stock_usd_twd_rate == null ? null : Number(row.stock_usd_twd_rate),
+    };
     const local = locals[i];
     if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -803,6 +807,11 @@ async function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
       remoteRecord,
       "realized_pnl",
     );
+    const hasMarket = Object.prototype.hasOwnProperty.call(remoteRecord, "market");
+    const hasCurrency = Object.prototype.hasOwnProperty.call(remoteRecord, "currency");
+    const hasNativeCost = Object.prototype.hasOwnProperty.call(remoteRecord, "native_cost_basis");
+    const hasSchedule = Object.prototype.hasOwnProperty.call(remoteRecord, "buy_schedule_days");
+    const hasMonthlyBudget = Object.prototype.hasOwnProperty.call(remoteRecord, "monthly_budget");
     const tickerField = preserveUnsyncedField({
       remoteHasKey: hasTicker,
       remoteValue: remote.ticker,
@@ -827,6 +836,11 @@ async function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
       realized_pnl: hasRealized
         ? Number(remote.realized_pnl ?? 0)
         : (local?.realized_pnl ?? 0),
+      market: hasMarket ? (remote.market === "US" ? "US" : "TW") : (local?.market ?? "TW"),
+      currency: hasCurrency ? (remote.currency === "USD" ? "USD" : "TWD") : (local?.currency ?? "TWD"),
+      native_cost_basis: hasNativeCost ? Number(remote.native_cost_basis ?? 0) : (local?.native_cost_basis ?? Number(remote.cost_basis ?? 0)),
+      buy_schedule_days: hasSchedule ? (remote.buy_schedule_days ?? []).map(Number) : (local?.buy_schedule_days ?? []),
+      monthly_budget: hasMonthlyBudget ? Number(remote.monthly_budget ?? 0) : (local?.monthly_budget ?? 0),
       sync_status: tickerField.needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -858,6 +872,13 @@ async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
         fee: Number(remote.fee ?? 0),
         tax: Number(remote.tax ?? 0),
         total_amount: Number(remote.total_amount ?? 0),
+        native_amount: Number(remote.native_amount ?? (remote.action === "dividend" ? remote.total_amount : remote.shares * remote.price)),
+        native_fee: Number(remote.native_fee ?? remote.fee ?? 0),
+        native_tax: Number(remote.native_tax ?? remote.tax ?? 0),
+        fx_rate: remote.fx_rate == null ? null : Number(remote.fx_rate),
+        fee_twd: Number(remote.fee_twd ?? remote.fee ?? 0),
+        tax_twd: Number(remote.tax_twd ?? remote.tax ?? 0),
+        funded_by_dividend: Boolean(remote.funded_by_dividend),
         source_tx_id: remote.source_tx_id ?? null,
         note: remote.note ?? "",
         sync_status: "synced",
@@ -1106,6 +1127,11 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       ...stripSyncStatus(row),
       amount: row.amount,
       annual_rate: row.annual_rate,
+      market: row.market ?? "TW",
+      currency: row.currency ?? "TWD",
+      native_cost_basis: Number(row.native_cost_basis ?? row.cost_basis ?? 0),
+      buy_schedule_days: row.kind === "stock" ? row.buy_schedule_days ?? [] : [],
+      monthly_budget: Number(row.monthly_budget ?? 0),
     }));
 
   const UPSERT_CHUNK = 150;
@@ -1244,6 +1270,13 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       fee: Number(row.fee ?? 0),
       tax: Number(row.tax ?? 0),
       total_amount: Number(row.total_amount ?? 0),
+      native_amount: Number(row.native_amount ?? (row.action === "dividend" ? row.total_amount : row.shares * row.price)),
+      native_fee: Number(row.native_fee ?? row.fee ?? 0),
+      native_tax: Number(row.native_tax ?? row.tax ?? 0),
+      fx_rate: row.fx_rate ?? null,
+      fee_twd: Number(row.fee_twd ?? row.fee ?? 0),
+      tax_twd: Number(row.tax_twd ?? row.tax ?? 0),
+      funded_by_dividend: Boolean(row.funded_by_dividend),
       source_tx_id: row.source_tx_id ?? null,
       note: row.note ?? "",
     }));

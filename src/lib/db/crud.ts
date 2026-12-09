@@ -1958,6 +1958,11 @@ export async function createHolding(
     cost_basis?: number | null;
     market_price?: number | null;
     realized_pnl?: number | null;
+    market?: Holding["market"];
+    currency?: Holding["currency"];
+    native_cost_basis?: number | null;
+    buy_schedule_days?: number[];
+    monthly_budget?: number;
   },
 ): Promise<Holding> {
   const maxSort = await db.holdings.where("book_id").equals(bookId).count();
@@ -1981,6 +1986,11 @@ export async function createHolding(
     cost_basis: input.cost_basis ?? 0,
     market_price: input.market_price ?? null,
     realized_pnl: input.realized_pnl ?? 0,
+    market: input.kind === "stock" ? input.market ?? "TW" : undefined,
+    currency: input.kind === "stock" ? input.currency ?? "TWD" : undefined,
+    native_cost_basis: input.native_cost_basis ?? input.cost_basis ?? 0,
+    buy_schedule_days: input.buy_schedule_days ?? [],
+    monthly_budget: input.monthly_budget ?? 0,
   };
   await db.holdings.add(holding);
   return holding;
@@ -2008,6 +2018,11 @@ export async function updateHolding(
       | "cost_basis"
       | "market_price"
       | "realized_pnl"
+      | "market"
+      | "currency"
+      | "native_cost_basis"
+      | "buy_schedule_days"
+      | "monthly_budget"
     >
   >,
 ): Promise<void> {

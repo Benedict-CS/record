@@ -13,6 +13,7 @@ export type HoldingFormValues = {
   kind: HoldingKind;
   institution: string;
   ticker: string | null;
+  market: "TW" | "US";
   amount: number;
   annual_rate: number;
   compounding: InterestCompounding;
@@ -39,6 +40,7 @@ export function HoldingFormSheet({
   const [kind, setKind] = useState<HoldingKind>(holding?.kind ?? "savings");
   const [institution, setInstitution] = useState(holding?.institution ?? "");
   const [ticker, setTicker] = useState(holding?.ticker ?? "");
+  const [market, setMarket] = useState<"TW" | "US">(holding?.market === "US" ? "US" : "TW");
   const [amount, setAmount] = useState(holding ? String(holding.amount) : "");
   const [rate, setRate] = useState(holding ? String(holding.annual_rate) : "");
   const [compounding, setCompounding] = useState<InterestCompounding>(
@@ -73,7 +75,7 @@ export function HoldingFormSheet({
       return;
     }
     if (kind === "stock" && !ticker.trim()) {
-      setError("請輸入股票代號，例如 0050");
+      setError(market === "US" ? "請輸入美股代號，例如 VOO" : "請輸入股票代號，例如 0050");
       return;
     }
     const nextAmount = kind === "stock" ? (holding?.amount ?? 0) : Number(amount || 0);
@@ -97,6 +99,7 @@ export function HoldingFormSheet({
         kind,
         institution: institution.trim(),
         ticker: kind === "stock" ? ticker.trim().toUpperCase() || null : null,
+        market: kind === "stock" ? market : "TW",
         amount: nextAmount,
         annual_rate: nextRate,
         compounding:
@@ -117,7 +120,7 @@ export function HoldingFormSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={holding ? "編輯存款" : "新增存款"}
+      title={holding ? "編輯資產" : "新增存款／股票"}
     >
       <form onSubmit={submit} className="space-y-3">
         <label className="block">
@@ -131,12 +134,25 @@ export function HoldingFormSheet({
         </label>
 
         {kind === "stock" ? (
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs text-[var(--muted)]">市場</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([ ["TW", "台股 · TWD"], ["US", "美股 · USD"] ] as const).map(([value, label]) => (
+                <button key={value} type="button" disabled={Boolean(holding)} onClick={() => setMarket(value)} className={`min-h-10 rounded-xl border px-3 text-xs font-medium disabled:opacity-70 ${market === value ? "border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]" : "border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+
+        {kind === "stock" ? (
           <label className="block">
             <span className="mb-1 block text-xs text-[var(--muted)]">股票代號</span>
             <input
               value={ticker}
               onChange={(event) => setTicker(event.target.value)}
-              placeholder="例如：0050、0056"
+              placeholder={market === "US" ? "例如：VOO" : "例如：0050、0056"}
               autoCapitalize="characters"
               className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
@@ -166,7 +182,7 @@ export function HoldingFormSheet({
 
         <label className="block">
           <span className="mb-1 block text-xs text-[var(--muted)]">
-            銀行／平台
+            {kind === "stock" ? "券商／平台" : "銀行／平台"}
           </span>
           <input
             value={institution}
@@ -212,8 +228,8 @@ export function HoldingFormSheet({
                 className={[
                   "min-h-11 rounded-xl px-1 text-xs transition active:scale-95",
                   compounding === item.id
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "bg-[var(--paper)] text-[var(--muted)]",
+                    ? "border border-[#A7DCC7] bg-[#E9F5F0] font-semibold text-[#08785C]"
+                    : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
                 ].join(" ")}
               >
                 {item.label}

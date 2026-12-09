@@ -25,6 +25,8 @@ export interface Book extends SyncMeta {
   name: string;
   currency: BookCurrency;
   sort_order: number;
+  /** Shared display rate for US stock market values in this book (TWD per USD). */
+  stock_usd_twd_rate?: number | null;
 }
 
 export interface Account extends SyncMeta {
@@ -292,12 +294,21 @@ export interface Holding extends SyncMeta {
   market_price?: number | null;
   /** Stock only: cumulative realized gain/loss + dividends. */
   realized_pnl?: number | null;
+  /** Stock only. Existing stock rows default to TW/TWD. */
+  market?: StockMarket;
+  currency?: "TWD" | "USD";
+  /** Cost basis expressed in the stock's quote currency. */
+  native_cost_basis?: number | null;
+  /** Per-stock monthly buy schedule and target budget. */
+  buy_schedule_days?: number[];
+  monthly_budget?: number;
 }
 
 export type CloudHolding = Omit<Holding, "sync_status">;
 
 export type StockTradeAction = "buy" | "sell" | "dividend";
 export type SettlementStatus = "settled" | "pending";
+export type StockMarket = "TW" | "US";
 
 export interface StockTrade extends SyncMeta {
   book_id: string;
@@ -315,6 +326,17 @@ export interface StockTrade extends SyncMeta {
   /** Links a recurring `invest` transaction whose shares/price were later filled in. */
   source_tx_id?: string | null;
   note: string;
+  /** Principal or gross dividend amount in the stock's quote currency. */
+  native_amount?: number;
+  /** Local currency values for USD securities; TWD for TW securities. */
+  native_fee?: number;
+  native_tax?: number;
+  /** Actual TWD/USD trade settlement rate. */
+  fx_rate?: number | null;
+  /** TWD equivalent used by the shared reports fee summary. */
+  fee_twd?: number;
+  tax_twd?: number;
+  funded_by_dividend?: boolean;
 }
 
 export type CloudStockTrade = Omit<StockTrade, "sync_status">;

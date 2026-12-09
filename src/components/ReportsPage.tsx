@@ -188,8 +188,8 @@ export function ReportsPage() {
     [activeTransactions],
   );
   const portfolio = useMemo(
-    () => summarizeStockPortfolio(holdings, stockTrades),
-    [holdings, stockTrades],
+    () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
+    [holdings, stockTrades, book?.stock_usd_twd_rate],
   );
   const scopedStockTrades = useMemo(() => stockTrades.filter((trade) => {
     if (trade.trade_date > today) return false;
@@ -201,6 +201,14 @@ export function ReportsPage() {
   const feeSummary = useMemo(
     () => summarizeFees(activeTransactions, scopedStockTrades),
     [activeTransactions, scopedStockTrades],
+  );
+  const scopedStockDividends = useMemo(
+    () => scopedStockTrades.filter((trade) => trade.action === "dividend").reduce((sum, trade) => sum + trade.total_amount, 0),
+    [scopedStockTrades],
+  );
+  const scopedDividendReinvestment = useMemo(
+    () => scopedStockTrades.filter((trade) => trade.action === "buy" && trade.funded_by_dividend).reduce((sum, trade) => sum + trade.total_amount, 0),
+    [scopedStockTrades],
   );
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
@@ -674,7 +682,7 @@ export function ReportsPage() {
                   <p className={`mt-1 text-sm font-semibold tabular-nums ${portfolio.unrealizedPnl < 0 ? "text-rose-700" : "text-emerald-700"}`}>{portfolio.unrealizedPnl > 0 ? "+" : ""}{formatMoney(portfolio.unrealizedPnl, currency)}</p>
                 </div>
               </div>
-              <p className="mt-2 border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">依手動更新股價估算，已實現損益與股利合計 {formatMoney(portfolio.realizedPnl, currency)}。</p>
+              <p className="mt-2 border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">依手動更新股價估算，累計已實現損益與股利合計 {formatMoney(portfolio.realizedPnl, currency)}；此期實領股利 {formatMoney(scopedStockDividends, currency)}，股息再投入 {formatMoney(scopedDividendReinvestment, currency)}。</p>
             </section>
           ) : null}
 

@@ -55,7 +55,7 @@ export interface FeeSummary {
 /** Aggregate transaction fees and stock trading fees/taxes for a period. */
 export function summarizeFees(
   transactions: readonly Pick<Transaction, "type" | "amount" | "fee_amount">[],
-  stockTrades: readonly Pick<StockTrade, "fee" | "tax">[] = [],
+  stockTrades: readonly (Pick<StockTrade, "fee" | "tax"> & Partial<Pick<StockTrade, "fee_twd" | "tax_twd">>)[] = [],
 ): FeeSummary {
   let txFeeTotal = 0;
   let txCount = 0;
@@ -69,8 +69,10 @@ export function summarizeFees(
   let stockTaxTotal = 0;
   let stockCount = 0;
   for (const trade of stockTrades) {
-    const fee = Number.isFinite(trade.fee) && trade.fee > 0 ? roundMoney(trade.fee) : 0;
-    const tax = Number.isFinite(trade.tax) && trade.tax > 0 ? roundMoney(trade.tax) : 0;
+    const feeValue = trade.fee_twd ?? trade.fee;
+    const taxValue = trade.tax_twd ?? trade.tax;
+    const fee = Number.isFinite(feeValue) && feeValue > 0 ? roundMoney(feeValue) : 0;
+    const tax = Number.isFinite(taxValue) && taxValue > 0 ? roundMoney(taxValue) : 0;
     if (fee > 0 || tax > 0) {
       stockFeeTotal = roundMoney(stockFeeTotal + fee);
       stockTaxTotal = roundMoney(stockTaxTotal + tax);

@@ -493,6 +493,48 @@ export class RecordDB extends Dexie {
         receipts: "id, updated_at",
         sync_state: "id",
       });
+    this.version(16)
+      .stores({
+        books:
+          "id, user_id, currency, updated_at, sync_status, deleted_at, sort_order",
+        accounts:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order",
+        categories:
+          "id, book_id, user_id, kind, updated_at, sync_status, deleted_at, sort_order, [book_id+kind]",
+        transactions:
+          "id, book_id, user_id, date, account_id, category_id, updated_at, sync_status, deleted_at, type, [book_id+date]",
+        budgets:
+          "id, book_id, user_id, year, month, category_id, updated_at, sync_status, deleted_at, [book_id+year+month]",
+        templates:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order, [book_id+sort_order]",
+        holdings:
+          "id, book_id, user_id, kind, updated_at, sync_status, deleted_at, sort_order, [book_id+kind]",
+        recurring_rules:
+          "id, book_id, user_id, updated_at, sync_status, deleted_at, sort_order, [book_id+sort_order]",
+        stock_trades:
+          "id, book_id, user_id, holding_id, trade_date, settlement_status, updated_at, sync_status, deleted_at, [book_id+trade_date]",
+        receipts: "id, updated_at",
+        sync_state: "id",
+      })
+      .upgrade(async (tx) => {
+        await tx.table("holdings").toCollection().modify((row: Record<string, unknown>) => {
+          if (row.kind === "stock") {
+            row.market ??= "TW";
+            row.currency ??= "TWD";
+            row.native_cost_basis ??= row.cost_basis ?? 0;
+            row.buy_schedule_days ??= [];
+            row.monthly_budget ??= 0;
+          }
+        });
+        await tx.table("stock_trades").toCollection().modify((row: Record<string, unknown>) => {
+          row.native_amount ??= row.action === "dividend" ? Number(row.total_amount) : Number(row.shares) * Number(row.price);
+          row.native_fee ??= row.fee ?? 0;
+          row.native_tax ??= row.tax ?? 0;
+          row.fee_twd ??= row.fee ?? 0;
+          row.tax_twd ??= row.tax ?? 0;
+          row.funded_by_dividend ??= false;
+        });
+      });
   }
 }
 

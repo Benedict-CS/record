@@ -637,8 +637,8 @@ export function HoldingsPage() {
   );
   const totalHoldings = roundMoney(summary.amount);
   const stockSummary = useMemo(
-    () => summarizeStockPortfolio(holdings, stockTrades),
-    [holdings, stockTrades],
+    () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
+    [holdings, stockTrades, book?.stock_usd_twd_rate],
   );
   const netAvailable = roundMoney(
     totalHoldings + stockSummary.pendingSellTotal - creditSummary.totalUnpaidDebt,
@@ -751,6 +751,7 @@ export function HoldingsPage() {
           ...values,
           amount: values.kind === "stock" ? editing.amount : values.amount,
           ticker: values.ticker,
+          market: editing.market ?? "TW",
         });
         show(`已更新「${values.name}」`, { variant: "success" });
       } else {
@@ -759,6 +760,8 @@ export function HoldingsPage() {
           ...values,
           amount: values.kind === "stock" ? 0 : values.amount,
           ticker: values.ticker,
+          market: values.market,
+          currency: values.market === "US" ? "USD" : "TWD",
           market_price: null,
         });
         show(`已新增「${values.name}」`, { variant: "success" });

@@ -48,4 +48,11 @@ assert.equal(summary.stockTaxTotal, 15);
 assert.equal(summary.stockCount, 2);
 assert.equal(summary.total, 63);
 
+const usdStockFees = summarizeFees([], [
+  { fee: 0.1, tax: 0, fee_twd: 3.3, tax_twd: 0 },
+  { fee: 1, tax: 0, fee_twd: 1, tax_twd: 0 },
+]);
+assert.equal(usdStockFees.stockFeeTotal, 4.3);
+assert.equal(usdStockFees.total, 4.3);
+
 console.log("fee.test.ts passed");

@@ -55,7 +55,7 @@ export async function listStockTrades(bookId: string): Promise<StockTrade[]> {
  */
 export async function syncStockHoldingFromTrades(
   holdingId: string,
-  options: { latestPriceHint?: number } = {},
+  options: { latestPriceHint?: number; unpricedContributionHint?: number } = {},
 ): Promise<void> {
   const holding = await db.holdings.get(holdingId);
   if (!holding || holding.deleted_at || holding.kind !== "stock") return;
@@ -68,16 +68,23 @@ export async function syncStockHoldingFromTrades(
     options.latestPriceHint != null && options.latestPriceHint > 0
       ? roundPrice(options.latestPriceHint)
       : holding.market_price;
+  const book = await db.books.get(holding.book_id);
+  const fxRate = book?.stock_usd_twd_rate ?? 0;
   const pos = recomputeStockPosition(
     { ...holding, market_price: nextMarketPrice },
     trades,
+    fxRate,
   );
+  const amount = options.unpricedContributionHint == null
+    ? pos.marketValue
+    : roundMoney(pos.marketValue - pos.unpricedContribution + Math.max(0, options.unpricedContributionHint));
   await db.holdings.update(holdingId, {
     shares: pos.shares,
     cost_basis: pos.costBasis,
+    native_cost_basis: pos.nativeCostBasis,
     market_price: nextMarketPrice ?? (pos.currentPrice > 0 ? pos.currentPrice : null),
     realized_pnl: pos.realizedPnl,
-    amount: pos.marketValue,
+    amount,
     ...touchMeta(),
   });
 }
@@ -137,6 +144,13 @@ export async function createStockTrade(
     total_amount?: number;
     source_tx_id?: string | null;
     note?: string;
+    native_amount?: number;
+    native_fee?: number;
+    native_tax?: number;
+    fx_rate?: number | null;
+    fee_twd?: number;
+    tax_twd?: number;
+    funded_by_dividend?: boolean;
   },
 ): Promise<StockTrade> {
   if (!isIsoDate(input.trade_date)) {
@@ -148,6 +162,9 @@ export async function createStockTrade(
   }
 
   const shares = input.action === "dividend" ? roundShares(Math.max(0, input.shares)) : roundShares(input.shares);
+  if (stock.market !== "US" && !Number.isInteger(shares)) {
+    throw new Error("台股股數請輸入整數；美股才支援小數股數");
+  }
   const price = roundPrice(Math.max(0, input.price));
   const fee = roundMoney(Math.max(0, input.fee ?? 0));
   const tax = input.action === "sell" ? roundMoney(Math.max(0, input.tax ?? 0)) : 0;
@@ -167,6 +184,9 @@ export async function createStockTrade(
           tax,
           dividendAmount: price,
         });
+  const tradeFx = stock.market === "US" ? Math.max(0, input.fx_rate ?? 0) : 1;
+  const feeTwd = roundMoney(input.fee_twd ?? (stock.market === "US" ? fee * tradeFx : fee));
+  const taxTwd = roundMoney(input.tax_twd ?? (stock.market === "US" ? tax * tradeFx : tax));
   if (total_amount <= 0) {
     throw new Error("金額需大於 0");
   }
@@ -202,13 +222,20 @@ export async function createStockTrade(
     total_amount,
     source_tx_id: input.source_tx_id ?? null,
     note: input.note?.trim() ?? "",
+    native_amount: Math.max(0, input.native_amount ?? (input.action === "dividend" ? price : shares * price)),
+    native_fee: Math.max(0, input.native_fee ?? fee),
+    native_tax: Math.max(0, input.native_tax ?? tax),
+    fx_rate: stock.market === "US" ? tradeFx || null : 1,
+    fee_twd: feeTwd,
+    tax_twd: taxTwd,
+    funded_by_dividend: input.funded_by_dividend ?? false,
     updated_at: nowIso(),
     deleted_at: null,
     client_id: getClientId(),
     sync_status: "pending",
   };
 
-  await db.transaction("rw", db.stock_trades, db.holdings, db.transactions, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     if (trade.source_tx_id) {
       const source = await db.transactions.get(trade.source_tx_id);
       if (
@@ -222,13 +249,15 @@ export async function createStockTrade(
         .first();
       if (alreadyRecorded) throw new Error("這筆定期定額已記入成交股數");
     }
-    if (trade.action === "sell") {
-      const existingTrades = await db.stock_trades
+    const existingTrades = await db.stock_trades
         .where("holding_id")
         .equals(trade.holding_id)
         .filter((row) => !row.deleted_at)
         .toArray();
-      const pos = recomputeStockPosition(stock, existingTrades);
+    const book = await db.books.get(bookId);
+    const before = recomputeStockPosition(stock, existingTrades, book?.stock_usd_twd_rate ?? 0);
+    if (trade.action === "sell") {
+      const pos = before;
       if (trade.shares > pos.shares + 0.0001) {
         throw new Error(`賣出股數不可超過目前持股（目前 ${pos.shares} 股）`);
       }
@@ -241,6 +270,7 @@ export async function createStockTrade(
     await db.stock_trades.add(trade);
     await syncStockHoldingFromTrades(trade.holding_id, {
       latestPriceHint: trade.action !== "dividend" ? trade.price : undefined,
+      unpricedContributionHint: before.unpricedContribution,
     });
   });
 
@@ -252,7 +282,7 @@ export async function settleStockTrade(
   tradeId: string,
   bankHoldingIdOverride?: string,
 ): Promise<void> {
-  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
     const trade = await db.stock_trades.get(tradeId);
     if (!trade || trade.deleted_at) {
       throw new Error("找不到這筆交易");
@@ -286,8 +316,34 @@ export async function updateStockMarketPrice(
   if (!Number.isFinite(safePrice) || safePrice <= 0) {
     throw new Error("請輸入大於 0 的股價");
   }
-  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
-    await syncStockHoldingFromTrades(holdingId, { latestPriceHint: safePrice });
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+    const holding = await db.holdings.get(holdingId);
+    if (!holding) return;
+    const trades = await db.stock_trades.where("holding_id").equals(holdingId).filter((row) => !row.deleted_at).toArray();
+    const book = await db.books.get(holding.book_id);
+    const before = recomputeStockPosition(holding, trades, book?.stock_usd_twd_rate ?? 0);
+    await syncStockHoldingFromTrades(holdingId, { latestPriceHint: safePrice, unpricedContributionHint: before.unpricedContribution });
+  });
+}
+
+/** Persist a shared US reference rate and refresh every US holding's TWD market value. */
+export async function updateStockUsdTwdRate(bookId: string, rate: number): Promise<void> {
+  if (!Number.isFinite(rate) || rate <= 0) throw new Error("請輸入有效的 USD/TWD 匯率");
+  await db.transaction("rw", db.books, db.holdings, db.stock_trades, async () => {
+    const book = await db.books.get(bookId);
+    if (!book || book.deleted_at) throw new Error("找不到目前帳本");
+    await db.books.update(bookId, {
+      stock_usd_twd_rate: Math.round(rate * 1_000_000) / 1_000_000,
+      ...touchMeta(),
+    });
+    const usHoldings = await db.holdings.where("book_id").equals(bookId)
+      .filter((row) => row.kind === "stock" && row.market === "US" && !row.deleted_at)
+      .toArray();
+    for (const holding of usHoldings) {
+      const trades = await db.stock_trades.where("holding_id").equals(holding.id).filter((row) => !row.deleted_at).toArray();
+      const before = recomputeStockPosition(holding, trades, book.stock_usd_twd_rate ?? 0);
+      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: before.unpricedContribution });
+    }
   });
 }
 
@@ -298,14 +354,21 @@ export async function updateStockTradeFeeAndPrice(
     price?: number;
     fee?: number;
     tax?: number;
+    fee_twd?: number;
+    tax_twd?: number;
+    total_amount?: number;
     note?: string;
     trade_date?: string;
     settlement_date?: string | null;
   },
 ): Promise<void> {
-  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
     const existing = await db.stock_trades.get(tradeId);
     if (!existing || existing.deleted_at) return;
+    const existingHolding = await db.holdings.get(existing.holding_id);
+    const existingBook = existingHolding ? await db.books.get(existingHolding.book_id) : undefined;
+    const oldTrades = await db.stock_trades.where("holding_id").equals(existing.holding_id).filter((row) => !row.deleted_at).toArray();
+    const unpricedContribution = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
     const shares =
       patch.shares !== undefined ? roundShares(patch.shares) : existing.shares;
     const price =
@@ -318,14 +381,16 @@ export async function updateStockTradeFeeAndPrice(
           ? roundMoney(Math.max(0, patch.tax))
           : existing.tax
         : 0;
-    const nextTotal = computeTradeTotal({
-      action: existing.action,
-      shares,
-      price,
-      fee,
-      tax,
-      dividendAmount: price,
-    });
+    const nextTotal = patch.total_amount != null
+      ? roundMoney(Math.max(0, patch.total_amount))
+      : computeTradeTotal({
+          action: existing.action,
+          shares,
+          price,
+          fee,
+          tax,
+          dividendAmount: price,
+        });
     const oldDelta =
       affectsAvailableCash(existing) &&
       existing.bank_holding_id &&
@@ -347,6 +412,11 @@ export async function updateStockTradeFeeAndPrice(
       price,
       fee,
       tax,
+      fee_twd: patch.fee_twd ?? (existingHolding?.market === "US" ? roundMoney(fee * (existing.fx_rate ?? 0)) : fee),
+      tax_twd: patch.tax_twd ?? (existingHolding?.market === "US" ? roundMoney(tax * (existing.fx_rate ?? 0)) : tax),
+      native_amount: existing.action === "dividend" ? existing.native_amount : roundPrice(shares * price),
+      native_fee: fee,
+      native_tax: tax,
       total_amount: nextTotal,
       note: patch.note !== undefined ? patch.note.trim() : existing.note,
       trade_date:
@@ -359,14 +429,18 @@ export async function updateStockTradeFeeAndPrice(
           : existing.settlement_date,
       ...touchMeta(),
     });
-    await syncStockHoldingFromTrades(existing.holding_id);
+    await syncStockHoldingFromTrades(existing.holding_id, { unpricedContributionHint: unpricedContribution });
   });
 }
 
 export async function softDeleteStockTrade(tradeId: string): Promise<void> {
-  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
     const existing = await db.stock_trades.get(tradeId);
     if (!existing || existing.deleted_at) return;
+    const existingHolding = await db.holdings.get(existing.holding_id);
+    const existingBook = existingHolding ? await db.books.get(existingHolding.book_id) : undefined;
+    const oldTrades = await db.stock_trades.where("holding_id").equals(existing.holding_id).filter((row) => !row.deleted_at).toArray();
+    const unpricedContribution = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
     if (
       affectsAvailableCash(existing) &&
       existing.bank_holding_id &&
@@ -398,15 +472,16 @@ export async function softDeleteStockTrade(tradeId: string): Promise<void> {
       const holding = await db.holdings.get(existing.holding_id);
       if (holding && !holding.deleted_at) {
         await db.holdings.update(holding.id, {
-          amount: 0,
+          amount: roundMoney(unpricedContribution),
           shares: 0,
           cost_basis: 0,
           realized_pnl: 0,
+          native_cost_basis: 0,
           ...touchMeta(),
         });
       }
     } else {
-      await syncStockHoldingFromTrades(existing.holding_id);
+      await syncStockHoldingFromTrades(existing.holding_id, { unpricedContributionHint: unpricedContribution });
     }
   });
 }
@@ -420,6 +495,7 @@ export async function createStockHolding(
     market_price?: number | null;
     note?: string;
     color?: string;
+    market?: "TW" | "US";
   },
 ): Promise<Holding> {
   const maxSort = await db.holdings.where("book_id").equals(bookId).count();
@@ -445,6 +521,11 @@ export async function createStockHolding(
     shares: 0,
     cost_basis: 0,
     market_price: input.market_price ?? null,
+    market: input.market ?? "TW",
+    currency: input.market === "US" ? "USD" : "TWD",
+    native_cost_basis: 0,
+    buy_schedule_days: [],
+    monthly_budget: 0,
     realized_pnl: 0,
     updated_at: nowIso(),
     deleted_at: null,
