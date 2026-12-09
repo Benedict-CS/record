@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
-import { CategoryPieChart } from "@/components/CategoryPieChart";
 import { useConfirm } from "@/components/ConfirmProvider";
 import {
   HoldingFormSheet,
@@ -57,7 +56,6 @@ import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
   Account,
-  CategoryBreakdownItem,
   Holding,
   HoldingKind,
 } from "@/lib/types";
@@ -626,7 +624,6 @@ export function HoldingsPage() {
   const currency = book?.currency ?? "TWD";
 
   const [kindFilter, setKindFilter] = useState<HoldingKind | "all">("all");
-  const [allocMode, setAllocMode] = useState<"kind" | "item">("kind");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [debtSheetOpen, setDebtSheetOpen] = useState(false);
   const [paySheetOpen, setPaySheetOpen] = useState(false);
@@ -658,58 +655,6 @@ export function HoldingsPage() {
   const cathayAvailable = cathaySavings
     ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - stockSummary.pendingBuyTotal)
     : null;
-  const allocationHoldings = liquidAssets;
-
-  const allocation = useMemo((): CategoryBreakdownItem[] => {
-    const total = roundMoney(allocationHoldings.reduce((sum, row) => sum + row.amount, 0) + stockSummary.totalCostBasis);
-    if (total <= 0) return [];
-
-    if (allocMode === "item") {
-      const items = [...allocationHoldings]
-        .filter((row) => row.amount > 0)
-        .sort((a, b) => b.amount - a.amount)
-        .map((row) => ({
-          categoryId: row.id,
-          name: row.name,
-          color: row.color || "#7f8c8d",
-          icon: row.icon || "dots",
-          amount: row.amount,
-          percent: (row.amount / total) * 100,
-        }));
-      if (stockSummary.totalCostBasis > 0) items.push({
-        categoryId: "long-term-stock",
-        name: "股票（長期投資）",
-        color: "#5B9B81",
-        icon: "chart",
-        amount: stockSummary.totalCostBasis,
-        percent: (stockSummary.totalCostBasis / total) * 100,
-      });
-      return items;
-    }
-
-    const byKind = new Map<HoldingKind, { amount: number; color: string; icon: string }>();
-    for (const row of allocationHoldings) {
-      if (row.amount <= 0) continue;
-      const prev = byKind.get(row.kind);
-      if (prev) prev.amount += row.amount;
-      else byKind.set(row.kind, { amount: row.amount, color: row.color || "#7f8c8d", icon: row.icon || "dots" });
-    }
-    if (stockSummary.totalCostBasis > 0) {
-      byKind.set("stock", { amount: stockSummary.totalCostBasis, color: "#5B9B81", icon: "chart" });
-    }
-
-    return [...byKind.entries()]
-      .map(([kind, value]) => ({
-        categoryId: kind,
-        name: holdingKindLabel(kind),
-        color: value.color,
-        icon: value.icon,
-        amount: value.amount,
-        percent: (value.amount / total) * 100,
-      }))
-      .sort((a, b) => b.amount - a.amount);
-  }, [allocationHoldings, allocMode, stockSummary.totalCostBasis]);
-
   const today = todayLocal();
   const maturingHoldings = useMemo(
     () => getMaturingHoldings(holdings, today),
@@ -950,43 +895,6 @@ export function HoldingsPage() {
             </div>
           </section>
 
-          {liquidBalance > 0 || stockSummary.totalCostBasis > 0 ? (
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-medium text-[var(--ink)]">
-                  資產配置（股票按投入成本）
-                </h2>
-                <div className="flex gap-1 rounded-xl bg-[var(--paper)] p-0.5">
-                  {(
-                    [
-                      ["kind", "依種類"],
-                      ["item", "依項目"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setAllocMode(id)}
-                      className={[
-                        "min-h-9 rounded-lg px-2.5 text-xs font-medium",
-                        allocMode === id
-                          ? "border border-[#BFDBFE] bg-[#F0F7FF] text-[#2563EB]"
-                          : "border border-transparent text-[var(--muted)]",
-                      ].join(" ")}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <CategoryPieChart
-                items={allocation}
-                currency={currency}
-                emptyLabel="尚無存款資料"
-              />
-            </section>
-          ) : null}
-
           <button
             type="button"
             onClick={openCreate}
@@ -998,10 +906,9 @@ export function HoldingsPage() {
             新增存款／股票
           </button>
 
-          {kindFilter === "all" ? (
-            <section className="space-y-2">
+          <section className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[var(--ink)]">資產種類</h2>
+                <h2 className="text-sm font-semibold text-[var(--ink)]">資產明細</h2>
                 <span className="text-[11px] text-[var(--muted)]">共 {holdings.length} 項</span>
               </div>
               {kindGroups.length > 0 ? (
@@ -1010,8 +917,9 @@ export function HoldingsPage() {
                     <li key={group.id}>
                       <button
                         type="button"
-                        onClick={() => setKindFilter(group.id)}
-                        className="flex min-h-20 w-full items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-left transition hover:bg-white active:scale-[0.99]"
+                        aria-expanded={kindFilter === group.id}
+                        onClick={() => setKindFilter((current) => current === group.id ? "all" : group.id)}
+                        className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
                       >
                         <span
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]"
@@ -1034,14 +942,14 @@ export function HoldingsPage() {
                             {group.id === "stock" ? "長期投資" : group.label}
                           </span>
                           <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
-                            {group.hint} · {group.count} 項
+                            {group.id === "stock" ? "股票投入成本" : group.hint} · {group.count} 項
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
                           <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
                             {formatMoney(group.amount, currency)}
                           </span>
-                          <span className="text-[11px] text-[var(--muted)]">查看明細 ›</span>
+                          <span className="text-[11px] text-[var(--muted)]">{kindFilter === group.id ? "收合明細 ⌃" : "點擊展開 ›"}</span>
                         </span>
                       </button>
                     </li>
@@ -1052,21 +960,16 @@ export function HoldingsPage() {
                   還沒有資產，先新增現金、存款或股票。
                 </p>
               )}
-            </section>
-          ) : (
-            <section className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setKindFilter("all")}
-                className="min-h-10 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--ink)]"
-              >
-                ‹ 全部資產種類
-              </button>
+          </section>
+
+          {kindFilter !== "all" ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
               <h2 className="text-sm font-semibold text-[var(--ink)]">
                 {kindFilter === "stock" ? "長期投資" : HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
               </h2>
-            </section>
-          )}
+              <button type="button" onClick={() => setKindFilter("all")} className="min-h-9 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--muted)]">收合</button>
+            </div>
+          ) : null}
 
           {kindFilter === "all" ? null : kindFilter === "stock" ? (
             <StockPortfolioPanel
