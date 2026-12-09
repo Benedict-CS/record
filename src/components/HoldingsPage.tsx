@@ -649,7 +649,6 @@ export function HoldingsPage() {
   const liquidTotal = roundMoney(
     liquidBalance - stockSummary.pendingBuyTotal - creditSummary.totalUnpaidDebt,
   );
-  const liquidAndStockTotal = roundMoney(liquidTotal + stockSummary.totalCostBasis);
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
     .sort((a, b) => a.sort_order - b.sort_order)[0];
@@ -699,7 +698,7 @@ export function HoldingsPage() {
           count: items.length,
           amount: roundMoney(items.reduce((sum, item) => sum + (item.kind === "stock" ? item.cost_basis ?? 0 : item.amount), 0)),
         };
-      }).filter((group) => group.count > 0),
+        }).filter((group) => group.count > 0 && group.id !== "stock"),
     [holdings],
   );
 
@@ -862,18 +861,6 @@ export function HoldingsPage() {
                       : formatMoney(0, currency)}
                   </span>
                 </div>
-                {stockSummary.totalCostBasis > 0 ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[var(--muted)]">長期投資（股票投入成本）</span>
-                      <span className="font-semibold tabular-nums text-[var(--ink)]">+{formatMoney(stockSummary.totalCostBasis, currency)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs">
-                      <span className="font-semibold text-[var(--ink)]">流動資金＋股票投入成本</span>
-                      <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidAndStockTotal, currency)}</span>
-                    </div>
-                  </>
-                ) : null}
                 {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票款先從可用資金保留，到交割日才從國泰活存扣除。</p> : null}
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button
@@ -916,7 +903,72 @@ export function HoldingsPage() {
                 </p>
               </div>
             </div>
+            <div className="mt-4 space-y-2 border-t border-[var(--line)] pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">活存與定存明細</h2>
+                <span className="text-[11px] text-[var(--muted)]">共 {liquidAssets.length} 項</span>
+              </div>
+              {kindGroups.length > 0 ? (
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {kindGroups.map((group) => (
+                    <li key={group.id}>
+                      <button
+                        type="button"
+                        aria-expanded={kindFilter === group.id}
+                        onClick={() => setKindFilter((current) => current === group.id ? "all" : group.id)}
+                        className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]" aria-hidden>
+                          <svg className="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            {group.id === "deposit" ? <path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8m8-16c0 5-8 5-8 8s8 3 8 8" /> : group.id === "savings" ? <path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18M12 4l9 4H3l9-4Z" /> : <path d="M4 7h16v12H4zM8 7V5h8v2m-5 4h2m-7 8h12" />}
+                          </svg>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-[var(--ink)]">{group.label}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{group.hint} · {group.count} 項</span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(group.amount, currency)}</span>
+                          <span className="text-[11px] text-[var(--muted)]">{kindFilter === group.id ? "收合明細 ⌃" : "點擊展開 ›"}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-6 text-center text-sm text-[var(--muted)]">還沒有活存或定存。</p>}
+            </div>
           </section>
+
+          {stockSummary.positions.length > 0 ? (
+            <section className="space-y-2">
+              <button
+                type="button"
+                aria-expanded={kindFilter === "stock"}
+                onClick={() => setKindFilter((current) => current === "stock" ? "all" : "stock")}
+                className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition hover:bg-white ${kindFilter === "stock" ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]" aria-hidden>
+                  <svg className="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 18V6m0 12h16M7 14l4-4 3 3 5-6" /></svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-[var(--ink)]">長期投資</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">股票投入成本 · {stockSummary.positions.length} 檔 · 不計入流動資金</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockSummary.totalCostBasis, currency)}</span>
+                  <span className="text-[11px] text-[var(--muted)]">{kindFilter === "stock" ? "收合明細 ⌃" : "點擊查看 ›"}</span>
+                </span>
+              </button>
+              {kindFilter === "stock" ? (
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <StockPortfolioPanel
+                    holdings={holdings.filter((item) => item.kind === "stock" && !item.deleted_at)}
+                    bankHoldings={holdings.filter((item) => item.kind === "savings" && !item.deleted_at).sort((a, b) => a.sort_order - b.sort_order)}
+                  />
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           <button
             type="button"
@@ -929,79 +981,16 @@ export function HoldingsPage() {
             新增存款／股票
           </button>
 
-          <section className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[var(--ink)]">資產明細</h2>
-                <span className="text-[11px] text-[var(--muted)]">共 {holdings.length} 項</span>
-              </div>
-              {kindGroups.length > 0 ? (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {kindGroups.map((group) => (
-                    <li key={group.id}>
-                      <button
-                        type="button"
-                        aria-expanded={kindFilter === group.id}
-                        onClick={() => setKindFilter((current) => current === group.id ? "all" : group.id)}
-                        className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
-                      >
-                        <span
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]"
-                          aria-hidden
-                        >
-                          <svg className="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            {group.id === "stock" ? (
-                              <path d="M4 18V6m0 12h16M7 14l4-4 3 3 5-6" />
-                            ) : group.id === "deposit" ? (
-                              <path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8m8-16c0 5-8 5-8 8s8 3 8 8" />
-                            ) : group.id === "savings" ? (
-                              <path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18M12 4l9 4H3l9-4Z" />
-                            ) : (
-                              <path d="M4 7h16v12H4zM8 7V5h8v2m-5 4h2m-7 8h12" />
-                            )}
-                          </svg>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold text-[var(--ink)]">
-                            {group.id === "stock" ? "長期投資" : group.label}
-                          </span>
-                          <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
-                            {group.id === "stock" ? "股票投入成本" : group.hint} · {group.count} 項
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
-                            {formatMoney(group.amount, currency)}
-                          </span>
-                          <span className="text-[11px] text-[var(--muted)]">{kindFilter === group.id ? "收合明細 ⌃" : "點擊展開 ›"}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)]/60 px-3 py-8 text-center text-sm text-[var(--muted)]">
-                  還沒有資產，先新增現金、存款或股票。
-                </p>
-              )}
-          </section>
-
-          {kindFilter !== "all" ? (
+          {kindFilter !== "all" && kindFilter !== "stock" ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
               <h2 className="text-sm font-semibold text-[var(--ink)]">
-                {kindFilter === "stock" ? "長期投資" : HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
+                {HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
               </h2>
               <button type="button" onClick={() => setKindFilter("all")} className="min-h-9 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--muted)]">收合</button>
             </div>
           ) : null}
 
-          {kindFilter === "all" ? null : kindFilter === "stock" ? (
-            <StockPortfolioPanel
-              holdings={visible}
-              bankHoldings={holdings
-                .filter((item) => item.kind === "savings")
-                .sort((a, b) => a.sort_order - b.sort_order)}
-            />
-          ) : visible.length === 0 ? (
+          {kindFilter === "all" || kindFilter === "stock" ? null : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)]/60 px-3 py-8 text-center text-sm text-[var(--muted)]">
               這個種類還沒有存款。可自己新增，例如定存、ShopeePay、Touch n Go。
             </p>
