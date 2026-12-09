@@ -124,9 +124,9 @@ function bankDeltaForTrade(trade: Pick<StockTrade, "action" | "total_amount">): 
 function affectsAvailableCash(
   trade: Pick<StockTrade, "action" | "settlement_status">,
 ): boolean {
-  // Reserve buys as soon as they are recorded. Sale proceeds are unavailable
-  // until settlement, so only settled sells change the spendable balance.
-  return trade.action === "buy" || trade.settlement_status === "settled";
+  // Pending trades are reserved in the liquidity summary. Move the bank balance
+  // only when T+2 is marked settled.
+  return trade.settlement_status === "settled";
 }
 
 export async function createStockTrade(
@@ -293,12 +293,9 @@ export async function settleStockTrade(
     if (!bankId && !trade.source_tx_id) {
       throw new Error("請先選擇要扣款／入帳的銀行存款");
     }
-    const needsSettlementCashMove =
-      trade.action !== "buy" || !trade.bank_holding_id;
     if (
       !trade.source_tx_id &&
       bankId &&
-      needsSettlementCashMove &&
       bankDeltaForTrade(trade) !== 0
     ) {
       await applyBankDelta(trade.book_id, bankId, bankDeltaForTrade(trade));

@@ -649,16 +649,14 @@ export function HoldingsPage() {
     liquidAssets
       .reduce((sum, holding) => sum + holding.amount, 0),
   );
-  const pendingBuyNotReserved = stockSummary.pendingBuyUnreservedTotal;
-  const pendingBuyAlreadyFunded = roundMoney(stockSummary.pendingBuyTotal - pendingBuyNotReserved);
   const liquidTotal = roundMoney(
-    liquidBalance - pendingBuyNotReserved - creditSummary.totalUnpaidDebt,
+    liquidBalance - stockSummary.pendingBuyTotal - creditSummary.totalUnpaidDebt,
   );
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
     .sort((a, b) => a.sort_order - b.sort_order)[0];
   const cathayAvailable = cathaySavings
-    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - pendingBuyNotReserved)
+    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - stockSummary.pendingBuyTotal)
     : null;
   const allocationHoldings = liquidAssets;
 
@@ -873,16 +871,10 @@ export function HoldingsPage() {
                   <span className="text-[var(--muted)]">活存＋定存餘額</span>
                   <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidBalance, currency)}</span>
                 </div>
-                {pendingBuyAlreadyFunded > 0 ? (
+                {stockSummary.pendingBuyTotal > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">待交割股票款（已由資金來源預扣）</span>
-                    <span className="font-semibold tabular-nums text-[var(--muted)]">{formatMoney(pendingBuyAlreadyFunded, currency)}</span>
-                  </div>
-                ) : null}
-                {pendingBuyNotReserved > 0 ? (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">待交割股票款（尚未預扣）</span>
-                    <span className="font-semibold tabular-nums text-[#B45309]">-{formatMoney(pendingBuyNotReserved, currency)}</span>
+                    <span className="text-[var(--muted)]">待交割股票款（先從可用資金保留）</span>
+                    <span className="font-semibold tabular-nums text-[#B45309]">-{formatMoney(stockSummary.pendingBuyTotal, currency)}</span>
                   </div>
                 ) : null}
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -902,7 +894,7 @@ export function HoldingsPage() {
                       : formatMoney(0, currency)}
                   </span>
                 </div>
-                {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">已連結存款的股票買進會立即預扣，交割時不會再扣一次。</p> : null}
+                {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票款先從可用資金保留，到交割日才從國泰活存扣除。</p> : null}
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button
                     type="button"
