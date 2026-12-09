@@ -56,6 +56,12 @@ export function roundPrice(value: number): number {
   return Math.round(value * 1000000) / 1000000;
 }
 
+/** Equity quotes are entered and shown to cents; USD/TWD exchange rates keep their own precision. */
+export function roundStockPrice(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 function roundNative(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(value * 1000000) / 1000000;
@@ -233,12 +239,13 @@ export function recomputeStockPosition(
     ? (usdTwdRate > 0 ? usdTwdRate : historicalFx || 1)
     : 1;
   const avgCost = shares > 0 ? roundPrice(nativeCostBasis / shares) : 0;
-  const currentPrice =
+  const currentPrice = roundStockPrice(
     holding.market_price != null && holding.market_price > 0
       ? holding.market_price
       : lastTradePrice > 0
         ? lastTradePrice
-        : avgCost;
+        : avgCost,
+  );
   const tradedMarketValue =
     shares > 0
       ? roundMoney(shares * currentPrice * fxRate)

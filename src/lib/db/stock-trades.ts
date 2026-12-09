@@ -9,6 +9,7 @@ import {
   defaultSettlementDate,
   recomputeStockPosition,
   roundPrice,
+  roundStockPrice,
   roundShares,
 } from "@/lib/stocks";
 import type {
@@ -66,7 +67,7 @@ export async function syncStockHoldingFromTrades(
     .toArray();
   const nextMarketPrice =
     options.latestPriceHint != null && options.latestPriceHint > 0
-      ? roundPrice(options.latestPriceHint)
+      ? roundStockPrice(options.latestPriceHint)
       : holding.market_price;
   const book = await db.books.get(holding.book_id);
   const fxRate = book?.stock_usd_twd_rate ?? 0;
@@ -165,7 +166,7 @@ export async function createStockTrade(
   if (stock.market !== "US" && !Number.isInteger(shares)) {
     throw new Error("台股股數請輸入整數；美股才支援小數股數");
   }
-  const price = roundPrice(Math.max(0, input.price));
+  const price = roundStockPrice(Math.max(0, input.price));
   const fee = roundMoney(Math.max(0, input.fee ?? 0));
   const tax = input.action === "sell" ? roundMoney(Math.max(0, input.tax ?? 0)) : 0;
 
@@ -312,7 +313,7 @@ export async function updateStockMarketPrice(
   holdingId: string,
   marketPrice: number,
 ): Promise<void> {
-  const safePrice = roundPrice(marketPrice);
+  const safePrice = roundStockPrice(marketPrice);
   if (!Number.isFinite(safePrice) || safePrice <= 0) {
     throw new Error("請輸入大於 0 的股價");
   }
@@ -378,7 +379,7 @@ export async function updateStockTradeFeeAndPrice(
     const shares =
       patch.shares !== undefined ? roundShares(patch.shares) : existing.shares;
     const price =
-      patch.price !== undefined ? roundPrice(patch.price) : existing.price;
+      patch.price !== undefined ? roundStockPrice(patch.price) : existing.price;
     const fee =
       patch.fee !== undefined ? roundMoney(Math.max(0, patch.fee)) : existing.fee;
     const tax =

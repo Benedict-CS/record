@@ -9,6 +9,7 @@ import {
   formatShares,
   isEtfTicker,
   roundShares,
+  roundStockPrice,
   recomputeStockPosition,
   summarizeStockPortfolio,
 } from "./stocks";
@@ -24,6 +25,8 @@ assert.equal(isEtfTicker("0056 元大高股息"), true);
 assert.equal(isEtfTicker("2330"), false);
 assert.equal(roundShares(50.123456), 50.12346);
 assert.equal(formatShares(0.90123), "0.90123 股");
+assert.equal(roundStockPrice(46.340001), 46.34);
+assert.equal(roundStockPrice(91.2), 91.2);
 assert.equal(adjustedStockScheduleDate(2026, 12, 5), "2026-12-07");
 assert.equal(adjustedStockScheduleDate(2026, 9, 31), "2026-09-30");
 assert.match(formatStockPrice(91.8), /91\.80/);
