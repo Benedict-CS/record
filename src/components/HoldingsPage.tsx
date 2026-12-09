@@ -206,7 +206,9 @@ function PayCreditCardSheet({
       ? String(defaultCard.unpaidDebt)
       : "",
   );
-  const [holdingId, setHoldingId] = useState("");
+  const [holdingId, setHoldingId] = useState(
+    () => spendableHoldings.find((holding) => /國泰/.test(`${holding.name}${holding.institution}`))?.id ?? "",
+  );
   const rememberedHolding = useRememberedHolding(bookId);
   const effectiveHoldingId = preferredStoredId(
     holdingId,
@@ -635,32 +637,37 @@ export function HoldingsPage() {
     () => holdingsInterestSummary(holdings),
     [holdings],
   );
-  const totalHoldings = roundMoney(summary.amount);
   const stockSummary = useMemo(
     () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
     [holdings, stockTrades, book?.stock_usd_twd_rate],
   );
-  const nonStockAssets = roundMoney(
-    holdings.filter((holding) => !holding.deleted_at && holding.kind !== "stock")
+  const liquidAssets = useMemo(
+    () => holdings.filter((holding) => !holding.deleted_at && (holding.kind === "savings" || holding.kind === "deposit")),
+    [holdings],
+  );
+  const liquidBalance = roundMoney(
+    liquidAssets
       .reduce((sum, holding) => sum + holding.amount, 0),
   );
   const pendingBuyNotReserved = stockSummary.pendingBuyUnreservedTotal;
-  const netAvailable = roundMoney(
-    totalHoldings + stockSummary.pendingSellTotal - pendingBuyNotReserved - creditSummary.totalUnpaidDebt,
+  const pendingBuyAlreadyFunded = roundMoney(stockSummary.pendingBuyTotal - pendingBuyNotReserved);
+  const liquidTotal = roundMoney(
+    liquidBalance - pendingBuyNotReserved - creditSummary.totalUnpaidDebt,
   );
-
-  const today = todayLocal();
-  const maturingHoldings = useMemo(
-    () => getMaturingHoldings(holdings, today),
-    [holdings, today],
-  );
+  const cathaySavings = liquidAssets
+    .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
+    .sort((a, b) => a.sort_order - b.sort_order)[0];
+  const cathayAvailable = cathaySavings
+    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - pendingBuyNotReserved)
+    : null;
+  const allocationHoldings = liquidAssets;
 
   const allocation = useMemo((): CategoryBreakdownItem[] => {
-    const total = holdings.reduce((sum, row) => sum + row.amount, 0);
+    const total = allocationHoldings.reduce((sum, row) => sum + row.amount, 0);
     if (total <= 0) return [];
 
     if (allocMode === "item") {
-      return [...holdings]
+      return [...allocationHoldings]
         .filter((row) => row.amount > 0)
         .sort((a, b) => b.amount - a.amount)
         .map((row) => ({
@@ -673,22 +680,12 @@ export function HoldingsPage() {
         }));
     }
 
-    const byKind = new Map<
-      HoldingKind,
-      { amount: number; color: string; icon: string }
-    >();
-    for (const row of holdings) {
+    const byKind = new Map<HoldingKind, { amount: number; color: string; icon: string }>();
+    for (const row of allocationHoldings) {
       if (row.amount <= 0) continue;
       const prev = byKind.get(row.kind);
-      if (prev) {
-        prev.amount += row.amount;
-      } else {
-        byKind.set(row.kind, {
-          amount: row.amount,
-          color: row.color || "#7f8c8d",
-          icon: row.icon || "dots",
-        });
-      }
+      if (prev) prev.amount += row.amount;
+      else byKind.set(row.kind, { amount: row.amount, color: row.color || "#7f8c8d", icon: row.icon || "dots" });
     }
 
     return [...byKind.entries()]
@@ -701,7 +698,13 @@ export function HoldingsPage() {
         percent: (value.amount / total) * 100,
       }))
       .sort((a, b) => b.amount - a.amount);
-  }, [holdings, allocMode]);
+  }, [allocationHoldings, allocMode]);
+
+  const today = todayLocal();
+  const maturingHoldings = useMemo(
+    () => getMaturingHoldings(holdings, today),
+    [holdings, today],
+  );
 
   const visible = useMemo(() => {
     const rows =
@@ -728,7 +731,7 @@ export function HoldingsPage() {
         return {
           ...kind,
           count: items.length,
-          amount: roundMoney(items.reduce((sum, item) => sum + item.amount, 0)),
+          amount: roundMoney(items.reduce((sum, item) => sum + (item.kind === "stock" ? item.cost_basis ?? 0 : item.amount), 0)),
         };
       }).filter((group) => group.count > 0),
     [holdings],
@@ -838,7 +841,7 @@ export function HoldingsPage() {
       ) : (
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-[var(--muted)]">
-            管理現金、活存／定存、基金與股票。股票交易、持股股數和損益集中在「股票」分類；股價需手動更新。
+            活存與定存計入流動資金；股票獨立列為長期投資，按成交成本與持股股數記錄。
           </p>
 
           <MaturityNoticeCard
@@ -849,51 +852,37 @@ export function HoldingsPage() {
 
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-[var(--muted)]">
-                {`${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費與未預扣交割）`}
-              </p>
+              <p className="text-xs text-[var(--muted)]">可用流動資金（活存＋定存－股票交割－信用卡）</p>
             </div>
             <p
               className={[
                 "mt-1 text-2xl font-semibold tabular-nums",
-                creditSummary.accounts.length > 0 && netAvailable < 0
+                liquidTotal < 0
                   ? "text-rose-700"
                   : "text-[var(--ink)]",
               ].join(" ")}
             >
               {formatMoney(
-                netAvailable,
+                liquidTotal,
                 currency,
               )}
             </p>
-            {creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0 || stockSummary.pendingBuyTotal > 0 || stockSummary.totalMarketValue > 0 ? (
+            {creditSummary.accounts.length > 0 || stockSummary.pendingBuyTotal > 0 || liquidAssets.length > 0 ? (
               <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">存款／其他資產（不含股票）</span>
-                  <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(nonStockAssets, currency)}</span>
+                  <span className="text-[var(--muted)]">活存＋定存餘額</span>
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidBalance, currency)}</span>
                 </div>
-                {stockSummary.totalMarketValue > 0 ? (
+                {pendingBuyAlreadyFunded > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">股票市值</span>
-                    <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockSummary.totalMarketValue, currency)}</span>
-                  </div>
-                ) : null}
-                {stockSummary.pendingBuyTotal > 0 ? (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">待交割買進（已預扣於存款）</span>
-                    <span className="font-semibold tabular-nums text-[var(--muted)]">{formatMoney(stockSummary.pendingBuyTotal - pendingBuyNotReserved, currency)}</span>
+                    <span className="text-[var(--muted)]">待交割股票款（已由資金來源預扣）</span>
+                    <span className="font-semibold tabular-nums text-[var(--muted)]">{formatMoney(pendingBuyAlreadyFunded, currency)}</span>
                   </div>
                 ) : null}
                 {pendingBuyNotReserved > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">待交割買進（尚未預扣）</span>
+                    <span className="text-[var(--muted)]">待交割股票款（尚未預扣）</span>
                     <span className="font-semibold tabular-nums text-[#B45309]">-{formatMoney(pendingBuyNotReserved, currency)}</span>
-                  </div>
-                ) : null}
-                {stockSummary.pendingSellTotal > 0 ? (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[var(--muted)]">股票賣出待交割（暫列應收）</span>
-                    <span className="font-semibold tabular-nums text-[var(--ink)]">+{formatMoney(stockSummary.pendingSellTotal, currency)}</span>
                   </div>
                 ) : null}
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -913,6 +902,7 @@ export function HoldingsPage() {
                       : formatMoney(0, currency)}
                   </span>
                 </div>
+                {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">已連結存款的股票買進會立即預扣，交割時不會再扣一次。</p> : null}
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -956,11 +946,11 @@ export function HoldingsPage() {
             </div>
           </section>
 
-          {summary.amount > 0 ? (
+          {liquidBalance > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-[var(--ink)]">
-                  資產配置
+                  活存／定存配置
                 </h2>
                 <div className="flex gap-1 rounded-xl bg-[var(--paper)] p-0.5">
                   {(
@@ -1037,7 +1027,7 @@ export function HoldingsPage() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-semibold text-[var(--ink)]">
-                            {group.label}
+                            {group.id === "stock" ? "長期投資" : group.label}
                           </span>
                           <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
                             {group.hint} · {group.count} 項
@@ -1069,7 +1059,7 @@ export function HoldingsPage() {
                 ‹ 全部資產種類
               </button>
               <h2 className="text-sm font-semibold text-[var(--ink)]">
-                {HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
+                {kindFilter === "stock" ? "長期投資" : HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
               </h2>
             </section>
           )}
@@ -1090,6 +1080,7 @@ export function HoldingsPage() {
               {visible.map((holding) => {
                 const interest = holdingInterest(holding);
                 const maturityBadge = getMaturityBadge(holding.maturity_date, today);
+                const availableAmount = cathaySavings?.id === holding.id ? cathayAvailable : null;
 
                 return (
                   <li
@@ -1143,6 +1134,11 @@ export function HoldingsPage() {
                         <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
                           {formatMoney(holding.amount, currency)}
                         </span>
+                        {availableAmount != null ? (
+                          <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#08785C]">
+                            可用 {formatMoney(availableAmount, currency)}
+                          </span>
+                        ) : null}
                         {interest.monthly > 0 ? (
                           <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
                             約月 {formatMoney(interest.monthly, currency)}

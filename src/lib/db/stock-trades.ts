@@ -293,10 +293,12 @@ export async function settleStockTrade(
     if (!bankId && !trade.source_tx_id) {
       throw new Error("請先選擇要扣款／入帳的銀行存款");
     }
+    const needsSettlementCashMove =
+      trade.action !== "buy" || !trade.bank_holding_id;
     if (
       !trade.source_tx_id &&
       bankId &&
-      trade.action !== "buy" &&
+      needsSettlementCashMove &&
       bankDeltaForTrade(trade) !== 0
     ) {
       await applyBankDelta(trade.book_id, bankId, bankDeltaForTrade(trade));
