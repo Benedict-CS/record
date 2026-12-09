@@ -649,6 +649,7 @@ export function HoldingsPage() {
   const liquidTotal = roundMoney(
     liquidBalance - stockSummary.pendingBuyTotal - creditSummary.totalUnpaidDebt,
   );
+  const liquidAndStockTotal = roundMoney(liquidTotal + stockSummary.totalCostBasis);
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
     .sort((a, b) => a.sort_order - b.sort_order)[0];
@@ -666,8 +667,18 @@ export function HoldingsPage() {
       kindFilter === "all"
         ? holdings
         : holdings.filter((item) => item.kind === kindFilter);
-    return [...rows].sort(
-      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-Hant"),
+    const savingsPriority = (holding: Holding) => {
+      const name = `${holding.name}${holding.institution}`;
+      if (/國泰/.test(name)) return 0;
+      if (/台新/.test(name)) return 1;
+      if (/永豐/.test(name)) return 2;
+      if (/郵局|中華郵政/.test(name)) return 3;
+      return 4;
+    };
+    return [...rows].sort((a, b) =>
+      kindFilter === "savings" && savingsPriority(a) !== savingsPriority(b)
+        ? savingsPriority(a) - savingsPriority(b)
+        : a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-Hant"),
     );
   }, [holdings, kindFilter]);
 
@@ -851,6 +862,18 @@ export function HoldingsPage() {
                       : formatMoney(0, currency)}
                   </span>
                 </div>
+                {stockSummary.totalCostBasis > 0 ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[var(--muted)]">長期投資（股票投入成本）</span>
+                      <span className="font-semibold tabular-nums text-[var(--ink)]">+{formatMoney(stockSummary.totalCostBasis, currency)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs">
+                      <span className="font-semibold text-[var(--ink)]">流動資金＋股票投入成本</span>
+                      <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidAndStockTotal, currency)}</span>
+                    </div>
+                  </>
+                ) : null}
                 {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票款先從可用資金保留，到交割日才從國泰活存扣除。</p> : null}
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button

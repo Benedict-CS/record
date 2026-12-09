@@ -23,7 +23,6 @@ import {
   roundPrice,
   roundShares,
   roundStockPrice,
-  settlementHint,
   summarizeStockPortfolio,
   TAIWAN_ONE_DOLLAR_FEE_LIMIT,
 } from "@/lib/stocks";
@@ -74,7 +73,6 @@ export function StockPortfolioPanel({
   const [editSettled, setEditSettled] = useState(false);
   const [editFundedByDividend, setEditFundedByDividend] = useState(false);
   const [showAllTrades, setShowAllTrades] = useState(false);
-  const [showAllSettledTrades, setShowAllSettledTrades] = useState(false);
   const [shares, setShares] = useState("");
   const [price, setPrice] = useState("");
   const [fee, setFee] = useState("");
@@ -322,28 +320,17 @@ export function StockPortfolioPanel({
     finally { setBusy(false); }
   }
 
-  const today = todayLocal();
-  const settledTrades = trades
-    .filter((trade) => !trade.deleted_at && trade.action !== "dividend" && trade.settlement_status === "settled")
-    .sort((a, b) => (b.settlement_date ?? b.trade_date).localeCompare(a.settlement_date ?? a.trade_date)
-      || b.updated_at.localeCompare(a.updated_at));
-
   return (
     <div className="space-y-3">
       <p className="text-[11px] leading-relaxed text-[var(--muted)]">長期投資不計入流動資金；這裡記每筆成交、股數、費用與投入成本。市值和損益等串接報價後再顯示。</p>
-      <section className="grid grid-cols-2 gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 text-center">
-        <div><p className="text-[11px] text-[var(--muted)]">股票投入成本</p><p className="mt-1 text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.totalCostBasis, currency)}</p></div>
-        <div><p className="text-[11px] text-[var(--muted)]">各檔成交股數</p><div className="mt-1 space-y-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">{summary.positions.map((position) => <p key={position.holding.id} className="flex justify-between gap-2"><span>{position.holding.ticker || position.holding.name}</span><span>{formatShares(position.shares)}</span></p>)}</div></div>
-        <div className="col-span-2 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-left"><span className="text-[11px] text-[var(--muted)]">待交割買進（已列入流動資金扣款）</span><span className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.pendingBuyTotal, currency)}</span></div>
-      </section>
-      <p className="text-[11px] leading-relaxed text-[var(--muted)]">手續費可按券商對帳單修正；待交割買進先保留在可用資金，完成交割後才扣款。</p>
+      <p className="text-[11px] leading-relaxed text-[var(--muted)]">各檔分開顯示股數與投入成本；待交割金額已從上方可用流動資金保留。</p>
       <ul className="space-y-2">
         {summary.positions.map((position) => {
           const holding = position.holding;
           return (
             <li key={holding.id} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--ink)]">{holding.name}{holding.ticker && holding.ticker !== holding.name ? <span className="font-normal text-[var(--muted)]"> · {holding.ticker}</span> : null}</p><p className="mt-1 text-xs text-[var(--muted)]">{formatShares(position.shares)} 股 · 含手續費投入成本</p></div>
+                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--ink)]">{holding.name}{holding.ticker && holding.ticker !== holding.name ? <span className="font-normal text-[var(--muted)]"> · {holding.ticker}</span> : null}</p><p className="mt-1 text-xs text-[var(--muted)]">{formatShares(position.shares)} · 含手續費投入成本</p></div>
                 <div className="shrink-0 text-right"><p className="text-[10px] text-[var(--muted)]">投入成本</p><p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(position.costBasis, currency)}</p></div>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -354,15 +341,13 @@ export function StockPortfolioPanel({
           );
         })}
       </ul>
-      {summary.pendingTrades.length ? <section className="space-y-2"><h3 className="text-xs font-semibold text-[var(--muted)]">待交割</h3>{summary.pendingTrades.map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementHint(trade, today)}</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button><button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button></div></div>; })}</section> : null}
-      {settledTrades.length ? <section className="space-y-2"><div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">已交割紀錄</h3>{settledTrades.length > 5 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllSettledTrades((value) => !value)}>{showAllSettledTrades ? "收合" : `查看全部 ${settledTrades.length} 筆`}</button> : null}</div>{(showAllSettledTrades ? settledTrades : settledTrades.slice(0, 5)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{trade.settlement_date ?? trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">交割已完成，交易保留供對帳</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button><button className={softBlue} onClick={() => void cancelSettlement(trade.id)}>取消交割</button></div></div>; })}</section> : null}
       {unfilledDca.length ? <section className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] p-3"><div><h3 className="text-xs font-semibold text-[#1D4ED8]">定期定額待補成交股數</h3><p className="mt-0.5 text-[10px] leading-relaxed text-[#475569]">固定扣款已移入股票資產；成交後補記股數、價格及實際台幣金額，不會重複扣款。</p></div>{unfilledDca.map((transaction) => { const holding = holdings.find((row) => row.id === transaction.target_holding_id); return holding ? <div key={transaction.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{transaction.date} · {holding.name}</p><p className="text-[10px] text-[var(--muted)]">已轉入 {formatMoney(transaction.amount, currency)} · {transaction.note}</p></div><button className={softBlue} onClick={() => openDcaFill(holding, transaction.id, transaction.date)}>補記成交</button></div> : null; })}</section> : null}
       <section className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">{showAllTrades ? "全部交易" : "最近交易"}</h3>{trades.length > 8 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllTrades((value) => !value)}>{showAllTrades ? "收合" : `查看全部 ${trades.length} 筆`}</button> : null}</div>
-        {(showAllTrades ? trades : trades.slice(0, 8)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); const tradeCurrency = holding?.market === "US" ? "USD" : "TWD"; return <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2 text-xs"><span className="min-w-0 truncate text-[var(--muted)]">{trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"} {trade.action !== "dividend" ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}` : ""}{trade.funded_by_dividend ? " · 股息再投入" : ""} · {formatMoney(trade.total_amount, currency)}</span><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button></div>; })}
+        <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">{showAllTrades ? "全部交易紀錄" : "最近交易紀錄"}</h3>{trades.length > 8 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllTrades((value) => !value)}>{showAllTrades ? "收合" : `查看全部 ${trades.length} 筆`}</button> : null}</div>
+        {(showAllTrades ? trades : trades.slice(0, 8)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); const tradeCurrency = holding?.market === "US" ? "USD" : "TWD"; const settlementLabel = trade.action === "dividend" ? "股利已入帳" : trade.settlement_status === "pending" ? `待交割 · ${trade.settlement_date ?? "日期未設定"}` : `已交割 · ${trade.settlement_date ?? trade.trade_date}`; return <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"} {trade.action !== "dividend" ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}` : ""} · {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementLabel}{trade.funded_by_dividend ? " · 股息再投入" : ""}</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button>{trade.action !== "dividend" ? trade.settlement_status === "pending" ? <button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button> : <button className={softBlue} onClick={() => void cancelSettlement(trade.id)}>取消交割</button> : null}</div></div>; })}
       </section>
 
-      <BottomSheet open={Boolean(tradeHolding)} onClose={() => setTradeHolding(null)} title={`${action === "buy" ? "買進" : action === "sell" ? "賣出" : "記錄股利"}${tradeHolding ? ` · ${tradeHolding.name}` : ""}`} description={isUs ? "美股價格以 USD 輸入，實際扣款／入帳以 TWD 記錄。" : action === "buy" ? "買進先從台幣存款預扣，台股一般於 T+2 交割。" : "依成交通知輸入成交價、費用與日期。"}>
+      <BottomSheet open={Boolean(tradeHolding)} onClose={() => setTradeHolding(null)} title={`${action === "buy" ? "買進" : action === "sell" ? "賣出" : "記錄股利"}${tradeHolding ? ` · ${tradeHolding.name}` : ""}`} description={isUs ? "美股價格以 USD 輸入，實際扣款／入帳以 TWD 記錄。" : action === "buy" ? "買進款先從可用流動資金保留，台股一般於 T+2 從國泰活存扣款。" : "依成交通知輸入成交價、費用與日期。"}>
         {tradeHolding ? <form onSubmit={(event) => void submitTrade(event)} className="space-y-3">
           {isUs && action === "buy" ? <div className="grid grid-cols-2 gap-2">{([ ["usd", "申購 USD"], ["shares", "成交股數"] ] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setTradeMode(value)} className={`min-h-10 rounded-xl border text-xs font-medium ${tradeMode === value ? "border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]" : "border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]"}`}>{label}</button>)}</div> : null}
           {isUs && action === "buy" && tradeMode === "usd" ? <label className="block text-xs text-[var(--muted)]">申購美金金額<input type="number" min="0.01" step="0.01" value={usdAmount} onChange={(event) => setUsdAmount(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}
