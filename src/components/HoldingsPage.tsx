@@ -640,8 +640,13 @@ export function HoldingsPage() {
     () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
     [holdings, stockTrades, book?.stock_usd_twd_rate],
   );
+  const nonStockAssets = roundMoney(
+    holdings.filter((holding) => !holding.deleted_at && holding.kind !== "stock")
+      .reduce((sum, holding) => sum + holding.amount, 0),
+  );
+  const pendingBuyNotReserved = stockSummary.pendingBuyUnreservedTotal;
   const netAvailable = roundMoney(
-    totalHoldings + stockSummary.pendingSellTotal - creditSummary.totalUnpaidDebt,
+    totalHoldings + stockSummary.pendingSellTotal - pendingBuyNotReserved - creditSummary.totalUnpaidDebt,
   );
 
   const today = todayLocal();
@@ -845,9 +850,7 @@ export function HoldingsPage() {
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs text-[var(--muted)]">
-                {creditSummary.accounts.length > 0
-                  ? `${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費）`
-                  : `${book?.name ?? "帳本"}資產總額`}
+                {`${book?.name ?? "帳本"}淨資產合計（已扣待繳卡費與未預扣交割）`}
               </p>
             </div>
             <p
@@ -859,28 +862,40 @@ export function HoldingsPage() {
               ].join(" ")}
             >
               {formatMoney(
-                creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0
-                  ? netAvailable
-                  : totalHoldings,
+                netAvailable,
                 currency,
               )}
             </p>
-            {creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0 ? (
+            {creditSummary.accounts.length > 0 || stockSummary.pendingSellTotal > 0 || stockSummary.pendingBuyTotal > 0 || stockSummary.totalMarketValue > 0 ? (
               <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">存款／其他資產（不含股票）</span>
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(nonStockAssets, currency)}</span>
+                </div>
+                {stockSummary.totalMarketValue > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">股票市值</span>
+                    <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockSummary.totalMarketValue, currency)}</span>
+                  </div>
+                ) : null}
+                {stockSummary.pendingBuyTotal > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">待交割買進（已預扣於存款）</span>
+                    <span className="font-semibold tabular-nums text-[var(--muted)]">{formatMoney(stockSummary.pendingBuyTotal - pendingBuyNotReserved, currency)}</span>
+                  </div>
+                ) : null}
+                {pendingBuyNotReserved > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">待交割買進（尚未預扣）</span>
+                    <span className="font-semibold tabular-nums text-[#B45309]">-{formatMoney(pendingBuyNotReserved, currency)}</span>
+                  </div>
+                ) : null}
                 {stockSummary.pendingSellTotal > 0 ? (
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-[var(--muted)]">股票賣出待交割（暫列應收）</span>
                     <span className="font-semibold tabular-nums text-[var(--ink)]">+{formatMoney(stockSummary.pendingSellTotal, currency)}</span>
                   </div>
                 ) : null}
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">
-                    目前帳戶總存款（尚未扣款）
-                  </span>
-                  <span className="font-semibold tabular-nums text-[var(--ink)]">
-                    {formatMoney(totalHoldings, currency)}
-                  </span>
-                </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">
                     待繳信用卡卡費（尚未扣款）

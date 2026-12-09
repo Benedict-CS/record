@@ -137,6 +137,11 @@ assert.equal(pos.pendingBuyAmount, 2001);
 const portfolio = summarizeStockPortfolio([stock], trades);
 assert.equal(portfolio.totalMarketValue, 2100);
 assert.equal(portfolio.pendingBuyTotal, 2001);
+assert.equal(portfolio.pendingBuyUnreservedTotal, 0);
+const unreservedPortfolio = summarizeStockPortfolio([stock], [
+  { ...trades[0], bank_holding_id: null },
+]);
+assert.equal(unreservedPortfolio.pendingBuyUnreservedTotal, 2001);
 assert.equal(portfolio.pendingTrades.length, 1);
 
 const stock56 = {

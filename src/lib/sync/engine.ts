@@ -21,6 +21,7 @@ import {
   withoutColumn,
 } from "@/lib/sync/schema-compat";
 import { parseSplits } from "@/lib/split";
+import { roundStockPrice } from "@/lib/stocks";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { pullMissingReceipts, pushLocalReceipts } from "@/lib/sync/receipts";
 import type {
@@ -861,6 +862,9 @@ async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
     const local = locals[i];
     if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
+      const remotePrice = Number(remote.price ?? 0);
+      const normalizedPrice = roundStockPrice(remotePrice);
+      const priceNeedsNormalization = normalizedPrice !== remotePrice;
       toPut.push({
         ...remote,
         bank_holding_id: remote.bank_holding_id ?? null,
@@ -868,7 +872,7 @@ async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
         settlement_status:
           remote.settlement_status === "pending" ? "pending" : "settled",
         shares: Number(remote.shares ?? 0),
-        price: Number(remote.price ?? 0),
+        price: normalizedPrice,
         fee: Number(remote.fee ?? 0),
         tax: Number(remote.tax ?? 0),
         total_amount: Number(remote.total_amount ?? 0),
@@ -881,7 +885,10 @@ async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
         funded_by_dividend: Boolean(remote.funded_by_dividend),
         source_tx_id: remote.source_tx_id ?? null,
         note: remote.note ?? "",
-        sync_status: "synced",
+        // Older cloud rows may contain floating-point precision beyond cents.
+        // Queue the normalized value for upload so a later pull cannot restore it.
+        updated_at: priceNeedsNormalization ? new Date().toISOString() : remote.updated_at,
+        sync_status: priceNeedsNormalization ? "pending" : "synced",
       });
     }
   }

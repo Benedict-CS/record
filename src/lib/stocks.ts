@@ -303,6 +303,7 @@ export interface StockPortfolioSummary {
   dividendsTotal: number;
   totalReturn: number;
   pendingBuyTotal: number;
+  pendingBuyUnreservedTotal: number;
   pendingSellTotal: number;
   pendingTrades: StockTrade[];
 }
@@ -355,6 +356,11 @@ export function summarizeStockPortfolio(
       .filter((t) => t.action === "buy")
       .reduce((sum, t) => sum + t.total_amount, 0),
   );
+  const pendingBuyUnreservedTotal = roundMoney(
+    pendingTrades
+      .filter((t) => t.action === "buy" && !t.bank_holding_id && !t.source_tx_id)
+      .reduce((sum, t) => sum + t.total_amount, 0),
+  );
   const pendingSellTotal = roundMoney(
     pendingTrades
       .filter((t) => t.action === "sell")
@@ -371,6 +377,7 @@ export function summarizeStockPortfolio(
     dividendsTotal,
     totalReturn,
     pendingBuyTotal,
+    pendingBuyUnreservedTotal,
     pendingSellTotal,
     pendingTrades,
   };
