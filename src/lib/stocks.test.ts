@@ -43,6 +43,8 @@ assert.equal(
   computeTradeTotal({ action: "buy", shares: 10, price: 200, fee: 1, tax: 0 }),
   2001,
 );
+assert.equal(computeTradeTotal({ action: "buy", shares: 50, price: 91.2, fee: 1, tax: 0 }), 4561);
+assert.equal(computeTradeTotal({ action: "buy", shares: 100, price: 46.34, fee: 1, tax: 0 }), 4635);
 assert.equal(
   computeTradeTotal({ action: "sell", shares: 10, price: 220, fee: 1, tax: 2 }),
   2197,

@@ -69,9 +69,20 @@ export function StockPortfolioPanel({
   const [action, setAction] = useState<StockTradeAction>("buy");
   const [tradeMode, setTradeMode] = useState<"usd" | "shares">("usd");
   const [marketHolding, setMarketHolding] = useState<Holding | null>(null);
-  const [correctionTrade, setCorrectionTrade] = useState<StockTrade | null>(null);
-  const [correctionFee, setCorrectionFee] = useState("");
-  const [correctionTax, setCorrectionTax] = useState("");
+  const [editingTrade, setEditingTrade] = useState<StockTrade | null>(null);
+  const [editShares, setEditShares] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editFee, setEditFee] = useState("");
+  const [editTax, setEditTax] = useState("");
+  const [editNativeAmount, setEditNativeAmount] = useState("");
+  const [editNativeTax, setEditNativeTax] = useState("");
+  const [editActualTwd, setEditActualTwd] = useState("");
+  const [editFx, setEditFx] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editSettlementDate, setEditSettlementDate] = useState("");
+  const [editSettled, setEditSettled] = useState(false);
+  const [editFundedByDividend, setEditFundedByDividend] = useState(false);
+  const [showAllTrades, setShowAllTrades] = useState(false);
   const [scheduleHolding, setScheduleHolding] = useState<Holding | null>(null);
   const [shares, setShares] = useState("");
   const [price, setPrice] = useState("");
@@ -232,21 +243,80 @@ export function StockPortfolioPanel({
     }
   }
 
-  async function submitFeeCorrection(event: FormEvent) {
+  function openEditTrade(trade: StockTrade) {
+    const holding = holdings.find((row) => row.id === trade.holding_id);
+    const isUsTrade = holding?.market === "US";
+    setEditingTrade(trade);
+    setEditShares(String(trade.shares));
+    setEditPrice(trade.action === "dividend" && isUsTrade ? "" : String(trade.price));
+    setEditFee(String(trade.fee));
+    setEditTax(String(trade.action === "sell" ? trade.tax : 0));
+    setEditNativeAmount(String(trade.native_amount ?? (trade.action === "dividend" ? trade.price : trade.shares * trade.price)));
+    setEditNativeTax(String(trade.native_tax ?? 0));
+    setEditActualTwd(String(trade.total_amount));
+    setEditFx(String(trade.fx_rate ?? book?.stock_usd_twd_rate ?? ""));
+    setEditDate(trade.trade_date);
+    setEditSettlementDate(trade.settlement_date ?? trade.trade_date);
+    setEditSettled(trade.settlement_status === "settled");
+    setEditFundedByDividend(Boolean(trade.funded_by_dividend));
+    setError("");
+  }
+
+  const editingHolding = editingTrade ? holdings.find((row) => row.id === editingTrade.holding_id) : undefined;
+  const editingIsUs = editingHolding?.market === "US";
+  const editSharesValue = Number(editShares || 0);
+  const editPriceValue = Number(editPrice || 0);
+  const editFeeValue = Number(editFee || 0);
+  const editTaxValue = Number(editTax || 0);
+  const editNativeTaxValue = Number(editNativeTax || 0);
+  const editUsdGross = editingTrade?.action === "dividend" ? Number(editNativeAmount || 0) : editSharesValue * editPriceValue;
+  const editUsdTax = editingTrade?.action === "dividend" ? Number(editNativeTax || 0) : editTaxValue;
+  const editNativeNet = editingTrade?.action === "buy" ? editUsdGross + editFeeValue : editingTrade?.action === "sell" ? Math.max(0, editUsdGross - editFeeValue - editTaxValue) : Math.max(0, editUsdGross - editUsdTax);
+  const editFxValue = editingIsUs && Number(editActualTwd) > 0 && editNativeNet > 0 ? Number(editActualTwd) / editNativeNet : Number(editFx || 0);
+  const editTotal = editingIsUs
+    ? Number(editActualTwd || 0)
+    : editingTrade?.action === "dividend"
+      ? Number(editPrice || 0)
+      : editingTrade
+        ? computeTradeTotal({ action: editingTrade.action, shares: editSharesValue, price: editPriceValue, fee: editFeeValue, tax: editTaxValue })
+        : 0;
+
+  async function submitTradeEdit(event: FormEvent) {
     event.preventDefault();
-    if (!correctionTrade) return;
-    const nextFee = Number(correctionFee || 0);
-    const nextTax = correctionTrade.action === "sell" ? Number(correctionTax || 0) : 0;
-    if (![nextFee, nextTax].every((value) => Number.isFinite(value) && value >= 0)) { setError("費用需為大於或等於 0 的金額"); return; }
-    const total = computeTradeTotal({ action: correctionTrade.action, shares: correctionTrade.shares, price: correctionTrade.price, fee: nextFee, tax: nextTax });
+    if (!editingTrade) return;
+    const tradeIsDividend = editingTrade.action === "dividend";
+    const nativeAmount = editingIsUs ? editUsdGross : tradeIsDividend ? Number(editPrice || 0) : editSharesValue * editPriceValue;
+    const feeTwd = editingIsUs ? roundMoney(editFeeValue * editFxValue) : editFeeValue;
+    const taxTwd = editingIsUs ? tradeIsDividend ? 0 : roundMoney(editTaxValue * editFxValue) : editTaxValue;
+    if (!tradeIsDividend && (!Number.isFinite(editSharesValue) || editSharesValue <= 0 || !Number.isFinite(editPriceValue) || editPriceValue <= 0)) { setError("請輸入有效的股數和成交價"); return; }
+    if (editingHolding?.market !== "US" && !tradeIsDividend && !Number.isInteger(editSharesValue)) { setError("台股股數請輸入整數"); return; }
+    if (editingIsUs && (editTotal <= 0 || editFxValue <= 0)) { setError("請輸入實際台幣交割金額與有效匯率"); return; }
+    if (tradeIsDividend && nativeAmount <= 0) { setError("股利金額需大於 0"); return; }
+    if (![editFeeValue, editTaxValue, editNativeTaxValue].every((value) => Number.isFinite(value) && value >= 0)) { setError("費用／稅額需為大於或等於 0"); return; }
     setBusy(true);
     setError("");
     try {
-      await updateStockTradeFeeAndPrice(correctionTrade.id, { fee: nextFee, tax: nextTax, fee_twd: nextFee, tax_twd: nextTax, total_amount: total });
+      await updateStockTradeFeeAndPrice(editingTrade.id, {
+        shares: tradeIsDividend ? 0 : editSharesValue,
+        price: tradeIsDividend && editingIsUs ? nativeAmount : editPriceValue,
+        fee: editingIsUs ? editFeeValue : feeTwd,
+        tax: editingIsUs ? 0 : editTaxValue,
+        fee_twd: feeTwd,
+        tax_twd: taxTwd,
+        total_amount: editTotal,
+        native_amount: nativeAmount,
+        native_fee: editingIsUs ? editFeeValue : feeTwd,
+        native_tax: editingIsUs ? tradeIsDividend ? Number(editNativeTax || 0) : editTaxValue : editTaxValue,
+        fx_rate: editingIsUs ? editFxValue : 1,
+        funded_by_dividend: editFundedByDividend,
+        trade_date: editDate,
+        settlement_date: editSettlementDate,
+        settlement_status: editSettled ? "settled" : "pending",
+      });
       void runSync();
-      show(`已修正費用，更新交易金額 ${formatMoney(total, currency)}`, { variant: "success" });
-      setCorrectionTrade(null);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "修正費用失敗"); }
+      show(`已更新交易紀錄，交易金額 ${formatMoney(editTotal, currency)}`, { variant: "success" });
+      setEditingTrade(null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "更新交易失敗"); }
     finally { setBusy(false); }
   }
 
@@ -333,9 +403,12 @@ export function StockPortfolioPanel({
           );
         })}
       </ul>
-      {summary.pendingTrades.length ? <section className="space-y-2"><h3 className="text-xs font-semibold text-[var(--muted)]">待交割</h3>{summary.pendingTrades.map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementHint(trade, today)}</p></div><div className="flex shrink-0 gap-1">{holding?.market !== "US" && !trade.source_tx_id ? <button className={softBlue} onClick={() => { setCorrectionTrade(trade); setCorrectionFee(String(trade.fee)); setCorrectionTax(String(trade.tax)); setError(""); }}>修正費用</button> : null}<button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button></div></div>; })}</section> : null}
+      {summary.pendingTrades.length ? <section className="space-y-2"><h3 className="text-xs font-semibold text-[var(--muted)]">待交割</h3>{summary.pendingTrades.map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); return <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : "賣出"} {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementHint(trade, today)}</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button><button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button></div></div>; })}</section> : null}
       {unfilledDca.length ? <section className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] p-3"><div><h3 className="text-xs font-semibold text-[#1D4ED8]">定期定額待補成交股數</h3><p className="mt-0.5 text-[10px] leading-relaxed text-[#475569]">固定扣款已移入股票資產；成交後補記股數、價格及實際台幣金額，不會重複扣款。</p></div>{unfilledDca.map((transaction) => { const holding = holdings.find((row) => row.id === transaction.target_holding_id); return holding ? <div key={transaction.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{transaction.date} · {holding.name}</p><p className="text-[10px] text-[var(--muted)]">已轉入 {formatMoney(transaction.amount, currency)} · {transaction.note}</p></div><button className={softBlue} onClick={() => openDcaFill(holding, transaction.id, transaction.date)}>補記成交</button></div> : null; })}</section> : null}
-      <section className="space-y-1.5"><h3 className="text-xs font-semibold text-[var(--muted)]">最近交易</h3>{trades.slice(0, 8).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); const tradeCurrency = holding?.market === "US" ? "USD" : "TWD"; return <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2 text-xs"><span className="min-w-0 truncate text-[var(--muted)]">{trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"} {trade.action !== "dividend" ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}` : ""}{trade.funded_by_dividend ? " · 股息再投入" : ""}</span><span className="shrink-0 tabular-nums text-[var(--ink)]">{formatMoney(trade.total_amount, currency)}</span></div>; })}</section>
+      <section className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">{showAllTrades ? "全部交易" : "最近交易"}</h3>{trades.length > 8 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllTrades((value) => !value)}>{showAllTrades ? "收合" : `查看全部 ${trades.length} 筆`}</button> : null}</div>
+        {(showAllTrades ? trades : trades.slice(0, 8)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); const tradeCurrency = holding?.market === "US" ? "USD" : "TWD"; return <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2 text-xs"><span className="min-w-0 truncate text-[var(--muted)]">{trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"} {trade.action !== "dividend" ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}` : ""}{trade.funded_by_dividend ? " · 股息再投入" : ""} · {formatMoney(trade.total_amount, currency)}</span><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button></div>; })}
+      </section>
 
       <BottomSheet open={Boolean(tradeHolding)} onClose={() => setTradeHolding(null)} title={`${action === "buy" ? "買進" : action === "sell" ? "賣出" : "記錄股利"}${tradeHolding ? ` · ${tradeHolding.name}` : ""}`} description={isUs ? "美股價格以 USD 輸入，實際扣款／入帳以 TWD 記錄。" : action === "buy" ? "買進先從台幣存款預扣，台股一般於 T+2 交割。" : "依成交通知輸入成交價、費用與日期。"}>
         {tradeHolding ? <form onSubmit={(event) => void submitTrade(event)} className="space-y-3">
@@ -363,8 +436,17 @@ export function StockPortfolioPanel({
         <form onSubmit={(event) => void saveSchedule(event)} className="space-y-3"><label className="block text-xs text-[var(--muted)]">每月買進日（逗號分隔）<input inputMode="numeric" placeholder="1, 6, 11, 16, 21, 26" value={scheduleDays} onChange={(event) => setScheduleDays(event.target.value)} className={`${fieldClass} mt-1`} /></label><label className="block text-xs text-[var(--muted)]">每月目標投入預算（TWD）<input type="number" min="0" step="1" value={scheduleBudget} onChange={(event) => setScheduleBudget(event.target.value)} className={`${fieldClass} mt-1`} /></label><p className="text-xs text-[var(--muted)]">台股遇週末順延至下週一；買進日會在股票頁提示。本月進度按成交筆數與實際台幣投入計算。</p>{error ? <p className="text-sm text-rose-600">{error}</p> : null}<button disabled={busy} className="min-h-12 w-full rounded-xl border border-[#BFDBD0] bg-[#E9F5F0] text-sm font-semibold text-[#08785C]">儲存排程</button></form>
       </BottomSheet>
 
-      <BottomSheet open={Boolean(correctionTrade)} onClose={() => setCorrectionTrade(null)} title="依交割通知修正費用">
-        {correctionTrade ? <form onSubmit={(event) => void submitFeeCorrection(event)} className="space-y-3"><p className="text-xs text-[var(--muted)]">修正後會同步更新待交割金額和已預扣存款餘額。</p><label className="block text-xs text-[var(--muted)]">實際手續費（TWD）<input type="number" min="0" step="1" value={correctionFee} onChange={(event) => setCorrectionFee(event.target.value)} className={`${fieldClass} mt-1`} /></label>{correctionTrade.action === "sell" ? <label className="block text-xs text-[var(--muted)]">實際證交稅（TWD）<input type="number" min="0" step="1" value={correctionTax} onChange={(event) => setCorrectionTax(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}<p className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">預估修正後金額 <strong className="text-[var(--ink)]">{formatMoney(computeTradeTotal({ action: correctionTrade.action, shares: correctionTrade.shares, price: correctionTrade.price, fee: Number(correctionFee || 0), tax: Number(correctionTax || 0) }), currency)}</strong></p>{error ? <p className="text-sm text-rose-600">{error}</p> : null}<button disabled={busy} className="min-h-12 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] text-sm font-semibold text-[#2563EB]">更新實際費用</button></form> : null}
+      <BottomSheet open={Boolean(editingTrade)} onClose={() => setEditingTrade(null)} title={`編輯交易${editingTrade ? ` · ${editingHolding?.ticker || editingHolding?.name || "股票"}` : ""}`} description="修改後會重算該檔持股、成本與損益；台幣交割金額差額也會回補或扣回存款。">
+        {editingTrade ? <form onSubmit={(event) => void submitTradeEdit(event)} className="space-y-3">
+          {editingTrade.action === "dividend" ? editingIsUs ? <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3"><label className="block text-xs text-[var(--muted)]">美金稅前股息（USD）<input type="number" min="0.01" step="0.000001" value={editNativeAmount} onChange={(event) => setEditNativeAmount(event.target.value)} className={`${fieldClass} mt-1`} /></label><label className="block text-xs text-[var(--muted)]">美股預扣稅（USD）<input type="number" min="0" step="0.01" value={editNativeTax} onChange={(event) => setEditNativeTax(event.target.value)} className={`${fieldClass} mt-1`} /></label><p className="text-xs text-[var(--muted)]">稅後 USD {formatUsd(Math.max(0, Number(editNativeAmount || 0) - editNativeTaxValue))}</p></div> : <label className="block text-xs text-[var(--muted)]">股利金額（TWD）<input type="number" min="0.01" step="0.01" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} className={`${fieldClass} mt-1`} /></label> : <div className="grid grid-cols-2 gap-2"><label className="text-xs text-[var(--muted)]">成交股數<input type="number" min={editingIsUs ? "0.00001" : "1"} step={editingIsUs ? "0.00001" : "1"} value={editShares} onChange={(event) => setEditShares(event.target.value)} className={`${fieldClass} mt-1`} /></label><label className="text-xs text-[var(--muted)]">成交單價（{editingIsUs ? "USD" : "TWD"}）<input type="number" min="0.000001" step={editingIsUs ? "0.000001" : "0.01"} value={editPrice} onChange={(event) => setEditPrice(event.target.value)} className={`${fieldClass} mt-1`} /></label></div>}
+          {editingIsUs ? <label className="block text-xs text-[var(--muted)]">實際台幣{editingTrade.action === "sell" || editingTrade.action === "dividend" ? "入帳" : "扣款"}金額（TWD）<input type="number" min="0.01" step="0.01" value={editActualTwd} onChange={(event) => setEditActualTwd(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}
+          {editingTrade.action !== "dividend" ? <div className="grid grid-cols-2 gap-2"><label className="text-xs text-[var(--muted)]">實際手續費（{editingIsUs ? "USD" : "TWD"}）<input type="number" min="0" step={editingIsUs ? "0.01" : "1"} value={editFee} onChange={(event) => setEditFee(event.target.value)} className={`${fieldClass} mt-1`} /></label>{editingTrade.action === "sell" ? <label className="text-xs text-[var(--muted)]">{editingIsUs ? "證交稅（USD）" : "證交稅（TWD）"}<input type="number" min="0" step={editingIsUs ? "0.01" : "1"} value={editTax} onChange={(event) => setEditTax(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}</div> : null}
+          <div className="grid grid-cols-2 gap-2"><label className="text-xs text-[var(--muted)]">成交日期<input type="date" required value={editDate} onChange={(event) => setEditDate(event.target.value)} className={`${fieldClass} mt-1`} /></label>{editingTrade.action !== "dividend" ? <label className="text-xs text-[var(--muted)]">交割日期<input type="date" value={editSettlementDate} onChange={(event) => setEditSettlementDate(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}</div>
+          {editingTrade.action !== "dividend" ? <label className="flex min-h-9 items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={editSettled} onChange={(event) => setEditSettled(event.target.checked)} />已交割</label> : null}
+          {editingTrade.action === "buy" ? <label className="flex min-h-9 items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={editFundedByDividend} onChange={(event) => setEditFundedByDividend(event.target.checked)} />使用股息再投入</label> : null}
+          <p className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">{editingIsUs ? `隱含 USD/TWD ${editFxValue > 0 ? editFxValue.toFixed(6) : "—"} · ` : "更新後台幣金額 "}<strong className="text-[var(--ink)]">{formatMoney(editTotal, currency)}</strong>{editingIsUs ? ` · 匯率換算手續費 ${formatMoney(editFeeValue * editFxValue, currency)}` : ""}</p>
+          {error ? <p className="text-sm text-rose-600">{error}</p> : null}<button disabled={busy} className="min-h-12 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] text-sm font-semibold text-[#2563EB]">{busy ? "儲存中…" : "儲存交易修改"}</button>
+        </form> : null}
       </BottomSheet>
     </div>
   );

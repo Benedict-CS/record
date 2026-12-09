@@ -282,7 +282,7 @@ export async function settleStockTrade(
   tradeId: string,
   bankHoldingIdOverride?: string,
 ): Promise<void> {
-  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     const trade = await db.stock_trades.get(tradeId);
     if (!trade || trade.deleted_at) {
       throw new Error("找不到這筆交易");
@@ -357,12 +357,18 @@ export async function updateStockTradeFeeAndPrice(
     fee_twd?: number;
     tax_twd?: number;
     total_amount?: number;
+    native_amount?: number;
+    native_fee?: number;
+    native_tax?: number;
+    fx_rate?: number | null;
+    funded_by_dividend?: boolean;
+    settlement_status?: SettlementStatus;
     note?: string;
     trade_date?: string;
     settlement_date?: string | null;
   },
 ): Promise<void> {
-  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     const existing = await db.stock_trades.get(tradeId);
     if (!existing || existing.deleted_at) return;
     const existingHolding = await db.holdings.get(existing.holding_id);
@@ -381,6 +387,20 @@ export async function updateStockTradeFeeAndPrice(
           ? roundMoney(Math.max(0, patch.tax))
           : existing.tax
         : 0;
+    const settlementStatus = patch.settlement_status ?? existing.settlement_status;
+    if (existing.action === "sell" && existingHolding) {
+      const positionBefore = recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0);
+      const maxSellShares = positionBefore.shares + existing.shares;
+      if (shares > maxSellShares + 0.000001) {
+        throw new Error(`賣出股數不可超過可持有股數（最多 ${maxSellShares} 股）`);
+      }
+    }
+    if (existing.source_tx_id) {
+      const source = await db.transactions.get(existing.source_tx_id);
+      if (!source || source.deleted_at || nextTradeAmountWouldExceedSource(source.amount, patch.total_amount ?? existing.total_amount)) {
+        throw new Error("修正後金額不可超過原定期定額轉入金額");
+      }
+    }
     const nextTotal = patch.total_amount != null
       ? roundMoney(Math.max(0, patch.total_amount))
       : computeTradeTotal({
@@ -397,11 +417,12 @@ export async function updateStockTradeFeeAndPrice(
       !existing.source_tx_id
         ? bankDeltaForTrade(existing)
         : 0;
+    const nextTrade = { ...existing, action: existing.action, total_amount: nextTotal, settlement_status: settlementStatus };
     const newDelta =
-      affectsAvailableCash(existing) &&
+      affectsAvailableCash(nextTrade) &&
       existing.bank_holding_id &&
       !existing.source_tx_id
-        ? bankDeltaForTrade({ action: existing.action, total_amount: nextTotal })
+        ? bankDeltaForTrade(nextTrade)
         : 0;
     const diff = roundMoney(newDelta - oldDelta);
     if (diff !== 0 && existing.bank_holding_id) {
@@ -412,11 +433,14 @@ export async function updateStockTradeFeeAndPrice(
       price,
       fee,
       tax,
-      fee_twd: patch.fee_twd ?? (existingHolding?.market === "US" ? roundMoney(fee * (existing.fx_rate ?? 0)) : fee),
-      tax_twd: patch.tax_twd ?? (existingHolding?.market === "US" ? roundMoney(tax * (existing.fx_rate ?? 0)) : tax),
-      native_amount: existing.action === "dividend" ? existing.native_amount : roundPrice(shares * price),
-      native_fee: fee,
-      native_tax: tax,
+      fee_twd: patch.fee_twd ?? (existingHolding?.market === "US" ? roundMoney(fee * (patch.fx_rate ?? existing.fx_rate ?? 0)) : fee),
+      tax_twd: patch.tax_twd ?? (existingHolding?.market === "US" ? roundMoney(tax * (patch.fx_rate ?? existing.fx_rate ?? 0)) : tax),
+      native_amount: patch.native_amount ?? (existing.action === "dividend" ? existing.native_amount : roundPrice(shares * price)),
+      native_fee: patch.native_fee ?? fee,
+      native_tax: patch.native_tax ?? tax,
+      fx_rate: patch.fx_rate !== undefined ? patch.fx_rate : existing.fx_rate,
+      funded_by_dividend: patch.funded_by_dividend ?? existing.funded_by_dividend ?? false,
+      settlement_status: settlementStatus,
       total_amount: nextTotal,
       note: patch.note !== undefined ? patch.note.trim() : existing.note,
       trade_date:
@@ -431,6 +455,10 @@ export async function updateStockTradeFeeAndPrice(
     });
     await syncStockHoldingFromTrades(existing.holding_id, { unpricedContributionHint: unpricedContribution });
   });
+}
+
+function nextTradeAmountWouldExceedSource(sourceAmount: number, tradeAmount: number) {
+  return tradeAmount > sourceAmount + 0.01;
 }
 
 export async function softDeleteStockTrade(tradeId: string): Promise<void> {
