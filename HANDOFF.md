@@ -87,4 +87,11 @@
 - Credit-card cycle reminders, 0050/VOO reminders, and day-15 reserve card are only shown from 2026-12 onward. Earlier actual transactions remain in the ledger history.
 - Settled stock cash movements are now passed into `TransactionList` as informational rows inside the matching date group, beside that day's spending/transfer entries. They count as visible records but do not affect daily income/expense totals. The separate block below the ledger was removed.
 - Calendar day buttons support ArrowLeft/Right (one day) and ArrowUp/Down (one week), including month/year changes, with the selected day retaining keyboard focus.
-- Follow-up `npm test`, `npm run build`, and targeted ESLint passed. These source changes are still in the worktree and need commit, push, and production deploy.
+- Follow-up `npm test`, `npm run build`, targeted ESLint, and calendar/period helper tests passed. Commit `13782e6` was pushed to `main` and deployed to production (details below).
+
+### Follow-up deployment
+
+- Commit: `13782e6 Align calendar funding and ledger movements`.
+- Vercel deployment: `dpl_BnPBw1PxVE26hCZGBE5UshiHpue9`, status `READY`; aliases include `https://record.benedicttiong.site` and `https://record-spinnedict.vercel.app`.
+- `vercel curl /calendar` returned HTTP 200 on the deployed build.
+- This follow-up sets rent reserve default to NT$10,500 with a per-device editable calendar amount; reminder start is 2026-12; settlement movements share the daily transaction card; arrow keys move the selected calendar day by one day/week and keep focus.
