@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useStockTrades, useTransactionsBetween } from "@/lib/hooks/useLedgerData";
@@ -239,7 +239,7 @@ export function StockPortfolioPanel({
     }
   }
 
-  function openEditTrade(trade: StockTrade) {
+  const openEditTrade = useCallback((trade: StockTrade) => {
     const holding = holdings.find((row) => row.id === trade.holding_id);
     const isUsTrade = holding?.market === "US";
     setEditingTrade(trade);
@@ -256,7 +256,20 @@ export function StockPortfolioPanel({
     setEditSettled(trade.settlement_status === "settled");
     setEditFundedByDividend(Boolean(trade.funded_by_dividend));
     setError("");
-  }
+  }, [book, holdings]);
+
+  useEffect(() => {
+    const tradeId = new URLSearchParams(window.location.search).get("editStockTrade");
+    if (!tradeId) return;
+    const trade = trades.find((row) => row.id === tradeId);
+    if (!trade) return;
+    const frame = window.requestAnimationFrame(() => openEditTrade(trade));
+    const url = new URL(window.location.href);
+    url.searchParams.delete("editStockTrade");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    // Keep the edit flow inside this panel so movement links can open it directly.
+    return () => window.cancelAnimationFrame(frame);
+  }, [trades, holdings, openEditTrade]);
 
   const editingHolding = editingTrade ? holdings.find((row) => row.id === editingTrade.holding_id) : undefined;
   const editingIsUs = editingHolding?.market === "US";

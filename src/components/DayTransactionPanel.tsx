@@ -14,16 +14,19 @@ import {
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
 import type { Account, Category, Transaction } from "@/lib/types";
+import type { LedgerMovementEntry } from "@/components/TransactionList";
 
 export function DayTransactionPanel({
   date,
   transactions,
+  movementEntries = [],
   accounts,
   categories,
   onEdit,
 }: {
   date: string | null;
   transactions: Transaction[];
+  movementEntries?: LedgerMovementEntry[];
   accounts: Account[];
   categories: Category[];
   onEdit?: (transaction: Transaction) => void;
@@ -69,7 +72,7 @@ export function DayTransactionPanel({
           <h2 id={headingId} className="text-sm font-semibold text-[var(--ink)]">
             {formatDayHeading(date)} 明細
           </h2>
-          {transactions.length > 0 ? (
+          {transactions.length + movementEntries.length > 0 ? (
             <p className="mt-0.5 text-xs text-[var(--muted)] tabular-nums">
               {totals.expense > 0 ? (
                 <span className="text-rose-700 dark:text-rose-400">
@@ -92,7 +95,7 @@ export function DayTransactionPanel({
                 </span>
               ) : null}
               <span className="ml-1 text-[var(--muted)]">
-                （{transactions.length} 筆）
+                （{transactions.length + movementEntries.length} 筆）
               </span>
             </p>
           ) : (
@@ -111,7 +114,7 @@ export function DayTransactionPanel({
         </button>
       </div>
 
-      {transactions.length === 0 ? (
+      {transactions.length === 0 && movementEntries.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-8 text-center">
           <p className="text-sm text-[var(--muted)]">這天還沒有紀錄</p>
           <button
@@ -128,6 +131,7 @@ export function DayTransactionPanel({
           accounts={accounts}
           categories={categories}
           onEdit={onEdit}
+          movementEntries={movementEntries}
           framed
           emptyMessage="這天還沒有紀錄"
         />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
 import { DayTransactionPanel } from "@/components/DayTransactionPanel";
+import type { LedgerMovementEntry } from "@/components/TransactionList";
 import { HoldStepButton } from "@/components/HoldStepButton";
 import { PeriodJump } from "@/components/PeriodJump";
 import { CalendarSkeleton, ListSkeleton } from "@/components/Skeleton";
@@ -23,6 +24,7 @@ import {
 import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
 import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
+import { listStockSettlementMovements } from "@/lib/stock-settlement-movements";
 import {
   CREDIT_CARD_CYCLE,
   INVESTMENT_START_DATE,
@@ -267,6 +269,18 @@ export function CalendarPage() {
     if (bucket) return bucket.transactions;
     return transactions.filter((tx) => tx.date === selectedDate);
   }, [selectedDate, dayMap, transactions]);
+  const panelMovements = useMemo(() => listStockSettlementMovements(stockTrades, holdings, selectedDate)
+    .map((movement) => ({
+      ...movement,
+      editHref: `/holdings?editStockTrade=${encodeURIComponent(movement.id)}`,
+    } satisfies LedgerMovementEntry)), [stockTrades, holdings, selectedDate]);
+  const stockMovementsByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const movement of listStockSettlementMovements(stockTrades, holdings)) {
+      map.set(movement.date, (map.get(movement.date) ?? 0) + movement.amount);
+    }
+    return map;
+  }, [stockTrades, holdings]);
 
   function shiftMonth(delta: number) {
     const next = shiftYearMonth(year, month, delta);
@@ -366,6 +380,7 @@ export function CalendarPage() {
 
                 const dateKey = toDateKey(year, month, day);
                 const bucket = dayMap.get(dateKey);
+                const stockMovementAmount = stockMovementsByDate.get(dateKey) ?? 0;
                 const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
@@ -389,6 +404,7 @@ export function CalendarPage() {
                     `收入 ${formatMoney(bucket.income, currency)}`,
                   );
                 }
+                if (stockMovementAmount > 0) labelParts.push(`股票交割 ${formatMoney(stockMovementAmount, currency)}`);
 
                 return (
                   <button
@@ -451,6 +467,11 @@ export function CalendarPage() {
                       {bucket && bucket.income > 0 ? (
                         <span className="block truncate text-[10px] tabular-nums leading-tight text-emerald-700 dark:text-emerald-400 md:text-xs">
                           +{compactMoney(bucket.income, currency)}
+                        </span>
+                      ) : null}
+                      {stockMovementAmount > 0 ? (
+                        <span className="block truncate text-[10px] tabular-nums leading-tight text-sky-700 md:text-xs">
+                          交割 {compactMoney(stockMovementAmount, currency)}
                         </span>
                       ) : null}
                       {isReserveReminderDay ? (
@@ -516,6 +537,7 @@ export function CalendarPage() {
           <DayTransactionPanel
             date={selectedDate}
             transactions={panelTransactions}
+            movementEntries={panelMovements}
             accounts={accounts}
             categories={categories}
             onEdit={setEditing}

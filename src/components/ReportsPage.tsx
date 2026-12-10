@@ -202,14 +202,6 @@ export function ReportsPage() {
     () => summarizeFees(activeTransactions, scopedStockTrades),
     [activeTransactions, scopedStockTrades],
   );
-  const scopedStockDividends = useMemo(
-    () => scopedStockTrades.filter((trade) => trade.action === "dividend").reduce((sum, trade) => sum + trade.total_amount, 0),
-    [scopedStockTrades],
-  );
-  const scopedDividendReinvestment = useMemo(
-    () => scopedStockTrades.filter((trade) => trade.action === "buy" && trade.funded_by_dividend).reduce((sum, trade) => sum + trade.total_amount, 0),
-    [scopedStockTrades],
-  );
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
     [activeTransactions, categories],
@@ -667,22 +659,12 @@ export function ReportsPage() {
 
           {portfolio.positions.length > 0 ? (
             <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-[var(--muted)]">股票市值 · {portfolio.positions.length} 檔持倉</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(portfolio.totalMarketValue, currency)}</p>
-                  <p className="mt-1 text-[11px] text-[var(--muted)]">
-                    {portfolio.positions
-                      .map(({ holding, shares }) => `${holding.ticker || holding.name} ${formatShares(shares)}`)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-[var(--muted)]">未實現損益</p>
-                  <p className={`mt-1 text-sm font-semibold tabular-nums ${portfolio.unrealizedPnl < 0 ? "text-rose-700" : "text-emerald-700"}`}>{portfolio.unrealizedPnl > 0 ? "+" : ""}{formatMoney(portfolio.unrealizedPnl, currency)}</p>
-                </div>
-              </div>
-              <p className="mt-2 border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">依手動更新股價估算，累計已實現損益與股利合計 {formatMoney(portfolio.realizedPnl, currency)}；此期實領股利 {formatMoney(scopedStockDividends, currency)}，股息再投入 {formatMoney(scopedDividendReinvestment, currency)}。</p>
+              <p className="text-xs text-[var(--muted)]">持有股數 · {portfolio.positions.length} 檔</p>
+              <p className="mt-2 text-sm font-medium leading-6 text-[var(--ink)]">
+                {portfolio.positions
+                  .map(({ holding, shares }) => `${holding.ticker || holding.name} ${formatShares(shares)} 股`)
+                  .join(" · ")}
+              </p>
             </section>
           ) : null}
 

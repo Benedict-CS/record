@@ -270,7 +270,6 @@ export async function createStockTrade(
 
     await db.stock_trades.add(trade);
     await syncStockHoldingFromTrades(trade.holding_id, {
-      latestPriceHint: trade.action !== "dividend" ? trade.price : undefined,
       unpricedContributionHint: before.unpricedContribution,
     });
   });

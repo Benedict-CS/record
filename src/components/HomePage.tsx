@@ -14,6 +14,7 @@ import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
 import type { LedgerMovementEntry } from "@/components/TransactionList";
+import { listStockSettlementMovements } from "@/lib/stock-settlement-movements";
 import { useToast } from "@/components/ToastProvider";
 import {
   findLatestTransactionMonth,
@@ -22,7 +23,7 @@ import {
 import { postDueRecurring } from "@/lib/db/recurring-post";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
-import { INVESTMENT_START_DATE, INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
+import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
   useAccounts,
   useCategories,
@@ -177,27 +178,8 @@ export function HomePage() {
   const settledStockMovements = useMemo(() => {
     const monthKey = `${year}-${String(month).padStart(2, "0")}`;
     if (monthKey < INVESTMENT_START_MONTH) return [];
-    const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
-    return stockTrades
-      .filter((trade) =>
-        trade.settlement_status === "settled" &&
-        !trade.source_tx_id &&
-        Boolean(trade.bank_holding_id) &&
-        (trade.settlement_date ?? trade.trade_date) >= INVESTMENT_START_DATE &&
-        (trade.settlement_date ?? trade.trade_date).startsWith(`${monthKey}-`),
-      )
-      .map((trade) => ({
-        trade,
-        stockName: holdingById.get(trade.holding_id)?.name ?? "股票",
-        bankName: trade.bank_holding_id
-          ? holdingById.get(trade.bank_holding_id)?.name ?? "存款"
-          : "存款",
-      }))
-      .sort((a, b) =>
-        (b.trade.settlement_date ?? b.trade.trade_date).localeCompare(
-          a.trade.settlement_date ?? a.trade.trade_date,
-        ),
-      );
+    return listStockSettlementMovements(stockTrades, holdings)
+      .filter((movement) => movement.date.startsWith(`${monthKey}-`));
   }, [stockTrades, holdings, year, month]);
 
   const isCurrentMonth = year === currentYear && month === currentMonth;
@@ -352,13 +334,9 @@ export function HomePage() {
                 categories={categories}
                 onEdit={setEditing}
                 onAddForDate={openAdd}
-                movementEntries={typeFilter === "all" ? settledStockMovements.map(({ trade, stockName, bankName }) => ({
-                  id: trade.id,
-                  date: trade.settlement_date ?? trade.trade_date,
-                  title: `${stockName} ${trade.action === "buy" ? "買進交割" : trade.action === "sell" ? "賣出入帳" : "股利入帳"}`,
-                  detail: trade.action === "buy" ? `從 ${bankName} 扣款` : `入 ${bankName}`,
-                  amount: trade.total_amount,
-                  direction: trade.action === "buy" ? "out" : "in",
+                movementEntries={typeFilter === "all" ? settledStockMovements.map((movement) => ({
+                  ...movement,
+                  editHref: `/holdings?editStockTrade=${encodeURIComponent(movement.id)}`,
                 } satisfies LedgerMovementEntry)) : []}
                 groupByDay
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { BottomSheet } from "@/components/BottomSheet";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -45,6 +46,8 @@ import {
 } from "@/lib/split";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { runSync } from "@/lib/sync/engine";
+import { formatShares, formatStockPrice } from "@/lib/stocks";
+import type { StockTrade } from "@/lib/types";
 import type { Account, Category, Transaction } from "@/lib/types";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = {
@@ -154,6 +157,11 @@ export type LedgerMovementEntry = {
   detail: string;
   amount: number;
   direction: "in" | "out";
+  trade: StockTrade;
+  stockName: string;
+  bankName: string;
+  quoteCurrency: "TWD" | "USD";
+  editHref: string;
 };
 
 export function TransactionList({
@@ -195,6 +203,7 @@ export function TransactionList({
   const { show } = useToast();
 
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [movementDetail, setMovementDetail] = useState<LedgerMovementEntry | null>(null);
   const holdings = useHoldings();
   const accountMap = useMemo(
     () =>
@@ -240,7 +249,7 @@ export function TransactionList({
           }
           return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
         })()
-      : [{ date: "", items: [...transactions], movements: [] as LedgerMovementEntry[] }];
+      : [{ date: "", items: [...transactions], movements: [...movementEntries] }];
     if (groupByDay) {
       for (const group of result) {
         group.items.sort((a, b) => compareSameDayTransactions(a, b, categoryNameOf));
@@ -1035,6 +1044,17 @@ export function TransactionList({
                     <span className={`shrink-0 text-xs font-semibold tabular-nums ${movement.direction === "in" ? "text-emerald-700" : "text-[var(--ink)]"}`}>
                       {movement.direction === "in" ? "+" : "−"}{formatMoney(movement.amount, currency)}
                     </span>
+                    <div className="relative shrink-0" data-row-menu>
+                      <button type="button" aria-label={`更多：${movement.title}`} aria-expanded={menuId === `movement-${movement.id}`} onClick={() => setMenuId((current) => current === `movement-${movement.id}` ? null : `movement-${movement.id}`)} className={actionBtn}>
+                        <IconMore className="h-4 w-4" />
+                      </button>
+                      {menuId === `movement-${movement.id}` ? (
+                        <div role="menu" className="absolute right-0 top-10 z-30 min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] py-1 shadow-lg">
+                          <button type="button" role="menuitem" className="w-full px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => { setMenuId(null); setMovementDetail(movement); }}>查看明細</button>
+                          <Link role="menuitem" href={movement.editHref} className="block w-full px-3 py-2.5 text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => setMenuId(null)}>編輯交易</Link>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 </li>
               ))}
@@ -1042,6 +1062,25 @@ export function TransactionList({
           </section>
         );
       })}
+      <BottomSheet open={movementDetail !== null} onClose={() => setMovementDetail(null)} title="股票資金異動">
+        {movementDetail ? (
+          <div className="space-y-3 pb-2 text-sm">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+              <p className="font-semibold text-[var(--ink)]">{movementDetail.title}</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">{movementDetail.date} · 資金異動，不計入收支</p>
+              <p className="mt-3 text-lg font-semibold tabular-nums text-[var(--ink)]">{movementDetail.direction === "out" ? "−" : "+"}{formatMoney(movementDetail.amount, currency)}</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-y-2 text-xs">
+              <dt className="text-[var(--muted)]">標的</dt><dd className="text-right text-[var(--ink)]">{movementDetail.stockName}</dd>
+              <dt className="text-[var(--muted)]">{movementDetail.trade.action === "dividend" ? "股息" : "成交"}</dt><dd className="text-right text-[var(--ink)]">{movementDetail.trade.action === "dividend" ? formatMoney(movementDetail.trade.total_amount, currency) : `${movementDetail.trade.action === "buy" ? "買進" : "賣出"} ${formatShares(movementDetail.trade.shares)} 股 × ${formatStockPrice(movementDetail.trade.price, movementDetail.quoteCurrency)}${movementDetail.quoteCurrency === "USD" ? " USD" : ""}`}</dd>
+              <dt className="text-[var(--muted)]">手續費</dt><dd className="text-right tabular-nums text-[var(--ink)]">{formatMoney(movementDetail.trade.fee_twd ?? movementDetail.trade.fee, currency)}</dd>
+              <dt className="text-[var(--muted)]">交割日期</dt><dd className="text-right text-[var(--ink)]">{movementDetail.trade.settlement_date ?? movementDetail.trade.trade_date}</dd>
+              <dt className="text-[var(--muted)]">資金來源</dt><dd className="text-right text-[var(--ink)]">{movementDetail.bankName}</dd>
+            </dl>
+            <Link href={movementDetail.editHref} className="inline-flex min-h-10 items-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 text-sm font-semibold text-[#2563EB]" onClick={() => setMovementDetail(null)}>編輯交易</Link>
+          </div>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }

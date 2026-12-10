@@ -630,6 +630,12 @@ export function HoldingsPage() {
   const [editing, setEditing] = useState<Holding | null>(null);
   const [preview, setPreview] = useState<Holding | null>(null);
 
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("editStockTrade")) return;
+    const frame = window.requestAnimationFrame(() => setKindFilter("stock"));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
   const summary = useMemo(
     () => holdingsInterestSummary(holdings),
     [holdings],

@@ -183,7 +183,6 @@ export function recomputeStockPosition(
   let totalTaxes = 0;
   let pendingBuyAmount = 0;
   let pendingSellAmount = 0;
-  let lastTradePrice = 0;
 
   for (const t of ordered) {
     const fee = Number.isFinite(t.fee_twd ?? t.fee) ? Math.max(0, t.fee_twd ?? t.fee) : 0;
@@ -197,7 +196,6 @@ export function recomputeStockPosition(
       nativeCostBasis = roundNative(
         nativeCostBasis + Math.max(0, t.native_amount ?? t.shares * t.price) + Math.max(0, t.native_fee ?? t.fee),
       );
-      if (t.price > 0) lastTradePrice = t.price;
       if (t.settlement_status === "pending") {
         pendingBuyAmount = roundMoney(pendingBuyAmount + t.total_amount);
       }
@@ -213,7 +211,6 @@ export function recomputeStockPosition(
       shares = roundShares(Math.max(0, shares - sellShares));
       costBasis = shares <= 0 ? 0 : roundMoney(Math.max(0, costBasis - soldCost));
       nativeCostBasis = shares <= 0 ? 0 : roundNative(Math.max(0, nativeCostBasis - soldNativeCost));
-      if (t.price > 0) lastTradePrice = t.price;
       if (t.settlement_status === "pending") {
         pendingSellAmount = roundMoney(pendingSellAmount + t.total_amount);
       }
@@ -242,9 +239,7 @@ export function recomputeStockPosition(
   const currentPrice = roundStockPrice(
     holding.market_price != null && holding.market_price > 0
       ? holding.market_price
-      : lastTradePrice > 0
-        ? lastTradePrice
-        : avgCost,
+      : avgCost,
   );
   const tradedMarketValue =
     shares > 0

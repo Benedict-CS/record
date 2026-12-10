@@ -101,3 +101,14 @@
 - 0050 actual buy markers must use each `stock_trades.trade_date` and display the trade details. Never mark an earlier scheduled reminder complete because a later trade happened in that reminder window (for example, a 12/8 buy must not mark the shifted 12/7 reminder as bought).
 - Exact investment start date is 2026-12-08. Hide 0050 reminders and actual investment cash movement before that date; keep later scheduled reminders. December target days 1 and 6 therefore do not appear.
 - Duplicate Vercel deployments in this session came from pushing the feature branch and `main`, running explicit `vercel deploy --prod` in addition to Git auto-deploy, then pushing documentation-only commits. User preference for future changes: commit, push directly to `main` once, and wait for the single Git-triggered production deployment. Do not push the feature branch or run a second manual Vercel deploy.
+
+## 2026-12-10: unify stock settlement entries
+
+- Home and Calendar now share `src/lib/stock-settlement-movements.ts` for settled stock cash movements. It filters out linked recurring transactions (to prevent duplicates), includes only movements backed by a savings holding, and starts at the actual investment date (2026-12-08).
+- Stock settlement rows in the ledger and selected Calendar day now have a `⋯` menu with details and a direct edit link. The edit link opens the Stock trade editor via `/holdings?editStockTrade=<id>`. Stock movements count as visible rows but remain outside income/expense totals.
+- Calendar day cells show a settlement indicator for dates with actual cash movement. The selected-day heading count includes these movements.
+- The Reports stock summary now lists each ticker and its held shares only. It no longer presents stale manually entered market values, unrealized P/L, or quote-dependent explanatory text.
+- When no explicit market quote exists, stock position math falls back to average cost rather than the last execution price. Creating a trade no longer implicitly overwrites `market_price`; only the explicit price-update action sets a quote.
+- No migration or remote database query was needed. The new shared helper uses the already-loaded stock trades and holdings; it adds no network or Supabase egress.
+- Validation: targeted ESLint, `npm test`, and `npm run build` passed. First build attempt caught a missing `quoteCurrency` type; this was corrected before the successful build.
+- Release status: pending commit and a single push to `main`; let the Git integration create the production deployment. Do not run a second manual Vercel deployment.
