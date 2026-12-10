@@ -73,4 +73,10 @@
 - Remote `supabase_migrations.schema_migrations` history only went through 022 even though 023–028 schema objects were present (they had been run from SQL Editor). Repaired history only: `supabase migration repair 023 024 025 026 027 028 --status applied --remote=hdaaaqxximphtjxsweiu --yes`. No schema migration SQL was rerun.
 - This resolves the duplicate `holdings_stock_market_check` trap for future `supabase db push`: migration 027 is now recorded as applied. Do not rerun 027 manually.
 - `npm test`, `npm run build`, and `npx tsx src/lib/taiwan-business-day.test.ts` all passed before the final commit.
-- At the time this note was written, code changes and this handoff still needed commit/push/deploy; update this section after those steps.
+
+## Release completed 2026-12-10
+
+- App and calendar changes were committed as `08fbd8b` (`Finalize calendar reminders and document handoff`) and pushed to GitHub `main` (`origin/main`). It is a fast-forward from the previous production head.
+- Vercel production deployment `dpl_3cvC9d6A4RAXwiLKF5PppL9z6hwu` reached `READY`; production aliases include `https://record.benedicttiong.site` and `https://record-spinnedict.vercel.app`. `vercel curl` with protection bypass returned HTTP 200 for `/`.
+- The Vercel Git-triggered deployment initially remained queued at `Building` (0ms build duration); the explicit `vercel deploy --prod --yes` completed successfully. Do not treat the queued deployment as the production release; use the Ready deployment above.
+- Supabase production schema was verified and migration history for 023–028 was repaired as applied. No migration SQL was rerun, and 027 must not be manually rerun.
