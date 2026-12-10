@@ -26,6 +26,7 @@ import {
   CREDIT_CARD_CYCLE,
   MONTHLY_RENT_RESERVE_TWD,
   monthlyTaiwanBusinessDay,
+  monthlyTaiwanStockTradingDay,
   nextTaiwanCalendarDay,
   TW_0050_SCHEDULE,
   US_VOO_SCHEDULE,
@@ -130,7 +131,7 @@ export function CalendarPage() {
     const holding0050 = holdings.find((holding) =>
       holding.kind === "stock" && (holding.ticker === "0050" || holding.name.includes("0050")),
     );
-    const scheduleDates = TW_0050_SCHEDULE.days.map((day) => monthlyTaiwanBusinessDay(year, month, day));
+    const scheduleDates = TW_0050_SCHEDULE.days.map((day) => monthlyTaiwanStockTradingDay(year, month, day));
     for (const [index, day] of TW_0050_SCHEDULE.days.entries()) {
       const date = scheduleDates[index];
       const nextDate = scheduleDates[index + 1];
@@ -162,7 +163,14 @@ export function CalendarPage() {
       detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}${vooDate.endsWith(`-${String(US_VOO_SCHEDULE.day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
       completed: vooBought,
     });
-    return rows;
+    const uniqueRows = new Map<string, CalendarReminder>();
+    for (const row of rows) {
+      const existing = uniqueRows.get(row.id);
+      uniqueRows.set(row.id, existing
+        ? { ...existing, completed: existing.completed || row.completed }
+        : row);
+    }
+    return [...uniqueRows.values()];
   }, [accounts, currency, holdings, month, stockTrades, transactions, year]);
 
   const remindersByDate = useMemo(() => {

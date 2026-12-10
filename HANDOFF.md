@@ -1,0 +1,76 @@
+# Record 專案交接紀錄
+
+最後更新：2026-12-10（Asia/Taipei）
+
+本文記錄本輪功能、資料庫操作狀態與容易重複踩到的坑。接手前請先看 Git 狀態與下方「尚未完成」；不要假設功能已部署。
+
+## Git／部署狀態
+
+- 工作分支：`codex/stock-portfolio`
+- 分支目前 HEAD：`e7b610e Add credit and investment calendar schedules`
+- 前一筆本地 commit：`ba09bbd Link reimbursements to cash and show funding reminders`
+- 上述兩個 commit 尚未 push；Vercel 尚未 deploy。
+- `src/lib/taiwan-business-day.ts` 目前有未提交修改（新增假日及台股休市日處理）。
+- 尚未有本輪功能的生產環境驗收。
+
+## 已完成的程式變更（在本地分支）
+
+### 報銷入帳與撤銷
+
+- 報銷銷帳會將報銷金額加回「國泰」活存；撤銷銷帳會從同一個活存扣回。
+- 交易記錄欄位 `reimbursement_holding_id` 用來記住入帳目的地，並已納入本地 DB CRUD 與同步欄位處理。
+- 舊的已報銷記錄若沒有連結存款，不會自動猜測／補帳；UI 提供「補入國泰活存」操作。
+- Migration：`supabase/migrations/028_reimbursement_holding.sql`。
+
+### 首頁股票交割紀錄
+
+- 首頁增加「股票交割與入帳」區塊，顯示選定月份中已交割股票交易的現金異動及資金來源。
+- 這是資金移動資訊，標示為不計入收支；避免重複算成消費。
+
+### 日曆提醒
+
+- 每張信用卡每月 8 日結帳、24 日繳款；日期遇銀行假日順延。若找到對應的信用卡繳款轉帳，提醒顯示已繳。
+- 0050 每月排程日為 1、6、11、16、21、26，單次目標 50–55 股、投入上限 NT$5,000。
+- VOO 每月 15 日提醒申購 USD 600，建議預留 NT$21,000。
+- 15 日另顯示房租 NT$15,000 + VOO 準備金 NT$21,000，合計準備 NT$36,000。這是提醒金額，不會自動扣款。
+- 假日規則整理在 `src/lib/taiwan-business-day.ts`。
+
+## Supabase Migration 狀態與錯誤處理
+
+- 使用者在 SQL Editor 執行 `027_stock_markets_and_usd.sql` 時遇到：
+  `ERROR: 42710: constraint "holdings_stock_market_check" for relation "holdings" already exists`
+- 原因：027 的欄位使用 `ADD COLUMN IF NOT EXISTS`，但兩個 `ADD CONSTRAINT` 沒有冪等保護。該錯誤表示 `holdings_stock_market_check` 已存在，通常代表 027 曾執行過；**不要再次執行整份 027**。
+- 目前應確認資料庫中 027 其餘欄位／constraint 也存在；若 `holdings_stock_market_check` 已建立但整份 migration 曾在同一個 transaction 內失敗回滾，則不應只憑錯誤推斷全份完成。檢查前先查 Supabase Migration History 及 schema。
+- 報銷欄位的 migration 是 028：`supabase/migrations/028_reimbursement_holding.sql`。只在確認尚未執行後套用 028；此 migration 用 `ADD COLUMN IF NOT EXISTS` 和 `CREATE INDEX IF NOT EXISTS`，可安全重跑。
+- 028 會新增 `transactions.reimbursement_holding_id` 外鍵與部分索引，並要求 PostgREST reload schema。
+- 此前 `npx supabase projects list` 回報 `AccessTokenRequired`；目前沒有確認 CLI 登入成功。可由 Supabase Dashboard → SQL Editor 執行 migration。
+- Migration 028 尚未確認套用到遠端 DB。部署會讓新程式開始讀寫該欄位；先確認 migration 再部署，避免遠端 schema 缺欄位。
+
+## 尚未完成／接手順序
+
+1. 檢視 `src/lib/taiwan-business-day.ts` 未提交修改，確認 CalendarPage 的 0050 排程使用台股休市日 helper（`monthlyTaiwanStockTradingDay`），信用卡與 VOO 則使用銀行營業日 helper。
+2. 更新並執行日曆日期測試；特別覆蓋週末、銀行假日、台股額外休市日。
+3. 確認遠端 DB 的 027 套用狀態；只在必要時修復缺少的 constraint／欄位，避免重跑非冪等的 027。
+4. 在 Supabase SQL Editor 套用 028，確認 `transactions.reimbursement_holding_id` 存在。
+5. 依 repo 的 AGENTS.md 執行 `npm test`、`npm run build`；完成後提交尚未提交修改與本交接檔。
+6. Push `codex/stock-portfolio`，確認 Vercel 對應部署環境與資料庫設定後再 deploy；部署後檢查報銷銷帳／撤銷、首頁交割紀錄、日曆提醒。
+
+## 安全提醒
+
+- 不要把 Supabase access token、service-role/secret key、JWT 或其他憑證寫入此檔、Git、終端輸出或部署日誌。
+- 使用者曾在對話中貼過憑證；不要把對話內容複製到 repo。若憑證仍有效，建議在 Supabase 將其輪替。
+
+## 2026-12-10 接續更新
+
+- 0050 日曆排程已改用台股交易日 helper。銀行日曆與台股交易日分開處理；2027-02-02、2027-02-03 是額外台股休市日，銀行營業日 helper 不會跳過它們。
+- 多個目標日期順延到同一交易日時，首頁日曆會合併相同提醒，並保留任一提醒已完成的狀態。
+- `src/lib/taiwan-business-day.test.ts` 新增銀行日／台股交易日差異與 2027 假日案例。提交前仍須執行 `npm test` 與 `npm run build`。
+- Supabase CLI 可執行（3.5.0）；初次檢查時沒有 CLI access token，後續使用對話中提供的授權 token 完成 production schema 核對與 migration history repair。Vercel CLI 已安裝並登入，且 repo 已連結 production project `record`。
+
+## 2026-12-10 production database verification
+
+- Follow-up verification used the authorized Supabase CLI access to inspect production project `hdaaaqxximphtjxsweiu` with read-only SQL. Required schema for migrations 023–028 was present: reimbursement column, foreign key and index; 027 stock columns and both market/currency constraints; stock trade columns, indexes, RLS, and policies.
+- Remote `supabase_migrations.schema_migrations` history only went through 022 even though 023–028 schema objects were present (they had been run from SQL Editor). Repaired history only: `supabase migration repair 023 024 025 026 027 028 --status applied --remote=hdaaaqxximphtjxsweiu --yes`. No schema migration SQL was rerun.
+- This resolves the duplicate `holdings_stock_market_check` trap for future `supabase db push`: migration 027 is now recorded as applied. Do not rerun 027 manually.
+- `npm test`, `npm run build`, and `npx tsx src/lib/taiwan-business-day.test.ts` all passed before the final commit.
+- At the time this note was written, code changes and this handoff still needed commit/push/deploy; update this section after those steps.

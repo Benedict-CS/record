@@ -13,10 +13,19 @@ export const TAIWAN_HOLIDAYS = new Set([
   "2027-04-05",
   "2027-04-06",
   "2027-04-30",
+  "2027-06-09",
+  "2027-09-15",
+  "2027-09-28",
   "2027-10-11",
   "2027-10-25",
   "2027-12-24",
   "2027-12-31",
+]);
+
+/** TWSE closes for trading while the banks still process settlement. */
+export const TAIWAN_STOCK_MARKET_CLOSED_DAYS = new Set([
+  "2027-02-02",
+  "2027-02-03",
 ]);
 
 export const CREDIT_CARD_CYCLE = {
@@ -43,9 +52,20 @@ export function toTaiwanDateKey(year: number, month: number, day: number) {
 }
 
 export function nextTaiwanBusinessDay(dateKey: string) {
+  return nextDayMatching(dateKey, (key) => TAIWAN_HOLIDAYS.has(key));
+}
+
+export function nextTaiwanStockTradingDay(dateKey: string) {
+  return nextDayMatching(
+    dateKey,
+    (key) => TAIWAN_HOLIDAYS.has(key) || TAIWAN_STOCK_MARKET_CLOSED_DAYS.has(key),
+  );
+}
+
+function nextDayMatching(dateKey: string, isHoliday: (key: string) => boolean) {
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(year, month - 1, day);
-  while (date.getDay() === 0 || date.getDay() === 6 || TAIWAN_HOLIDAYS.has(toTaiwanDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate()))) {
+  while (date.getDay() === 0 || date.getDay() === 6 || isHoliday(toTaiwanDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate()))) {
     date.setDate(date.getDate() + 1);
   }
   return toTaiwanDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
@@ -60,4 +80,9 @@ export function nextTaiwanCalendarDay(dateKey: string) {
 export function monthlyTaiwanBusinessDay(year: number, month: number, day: number) {
   const lastDay = new Date(year, month, 0).getDate();
   return nextTaiwanBusinessDay(toTaiwanDateKey(year, month, Math.min(day, lastDay)));
+}
+
+export function monthlyTaiwanStockTradingDay(year: number, month: number, day: number) {
+  const lastDay = new Date(year, month, 0).getDate();
+  return nextTaiwanStockTradingDay(toTaiwanDateKey(year, month, Math.min(day, lastDay)));
 }
