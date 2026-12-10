@@ -1421,7 +1421,7 @@ async function applyReimbursementBalance(
   });
 }
 
-/** Mark a reimbursement received and deposit it into Cathay (or its linked bank). */
+/** Mark a reimbursement received and deposit it into the Cathay savings holding. */
 export async function markReimbursementReceived(id: string): Promise<void> {
   await db.transaction("rw", db.transactions, db.holdings, async () => {
     const existing = await db.transactions.get(id);
@@ -1434,8 +1434,7 @@ export async function markReimbursementReceived(id: string): Promise<void> {
 
     const savings = await db.holdings.where("book_id").equals(existing.book_id)
       .filter((row) => row.kind === "savings" && !row.deleted_at).toArray();
-    const destination = savings.find((row) => /國泰/.test(`${row.name}${row.institution}`))
-      ?? savings.find((row) => row.id === existing.holding_id);
+    const destination = savings.find((row) => /國泰/.test(`${row.name}${row.institution}`));
     if (!destination) throw new Error("請先新增國泰活存，才能把報銷款入帳");
 
     await applyReimbursementBalance(existing.book_id, destination.id, existing.reimbursable_amount);

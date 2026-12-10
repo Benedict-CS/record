@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
 import { DayTransactionPanel } from "@/components/DayTransactionPanel";
@@ -8,16 +9,27 @@ import { HoldStepButton } from "@/components/HoldStepButton";
 import { PeriodJump } from "@/components/PeriodJump";
 import { CalendarSkeleton, ListSkeleton } from "@/components/Skeleton";
 import { TransactionEditor } from "@/components/TransactionEditor";
+import { isCreditCardPayment } from "@/lib/credit-card";
 import { groupTransactionsByDay } from "@/lib/db/crud";
 import {
   useAccounts,
   useCategories,
+  useHoldings,
   useLedgerEndYear,
   useMonthTransactionsQuery,
   useSeedReady,
+  useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
+import {
+  CREDIT_CARD_CYCLE,
+  MONTHLY_RENT_RESERVE_TWD,
+  monthlyTaiwanBusinessDay,
+  nextTaiwanCalendarDay,
+  TW_0050_SCHEDULE,
+  US_VOO_SCHEDULE,
+} from "@/lib/taiwan-business-day";
 import type { Transaction } from "@/lib/types";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"] as const;
@@ -31,6 +43,15 @@ function toDateKey(year: number, month: number, day: number) {
 function compactMoney(value: number, currency?: string) {
   return formatMoney(value, currency).replace(/^[^\d-]+/, "").trim();
 }
+
+type CalendarReminder = {
+  id: string;
+  date: string;
+  kind: "card-close" | "card-due" | "tw-stock" | "us-stock";
+  title: string;
+  detail: string;
+  completed: boolean;
+};
 
 function buildCalendarCells(year: number, month: number) {
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -63,9 +84,96 @@ export function CalendarPage() {
 
   const accounts = useAccounts();
   const categories = useCategories();
+  const holdings = useHoldings();
+  const stockTrades = useStockTrades();
   const { items: transactions, loading: monthLoading } =
     useMonthTransactionsQuery(year, month);
   const endYear = useLedgerEndYear();
+
+  const reminders = useMemo(() => {
+    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+    const rows: CalendarReminder[] = [];
+    const creditCards = accounts.filter((account) => account.type === "credit" && !account.deleted_at);
+    const dueDate = monthlyTaiwanBusinessDay(year, month, CREDIT_CARD_CYCLE.dueDay);
+    const debitDate = nextTaiwanCalendarDay(dueDate);
+    const paymentByCard = new Map<string, number>();
+    for (const tx of transactions) {
+      if (isCreditCardPayment(tx, accounts) && tx.transfer_account_id && tx.date <= debitDate) {
+        paymentByCard.set(tx.transfer_account_id, (paymentByCard.get(tx.transfer_account_id) ?? 0) + tx.amount);
+      }
+    }
+    if (creditCards.length > 0) {
+      const closeDate = `${monthPrefix}${String(CREDIT_CARD_CYCLE.statementDay).padStart(2, "0")}`;
+      for (const card of creditCards) {
+        rows.push({
+          id: `card-close-${card.id}`,
+          date: closeDate,
+          kind: "card-close",
+          title: `${card.name} 帳單結帳日`,
+          detail: `每月 ${CREDIT_CARD_CYCLE.statementDay} 日結帳`,
+          completed: false,
+        });
+        const paid = paymentByCard.get(card.id) ?? 0;
+        rows.push({
+          id: `card-due-${card.id}`,
+          date: dueDate,
+          kind: "card-due",
+          title: `${card.name} 繳款截止日`,
+          detail: paid > 0
+            ? `本月已記繳款 ${formatMoney(paid, currency)}`
+            : `每月 ${CREDIT_CARD_CYCLE.dueDay} 日截止${dueDate.endsWith(`-${String(CREDIT_CARD_CYCLE.dueDay).padStart(2, "0")}`) ? "" : " · 假日順延"} · 次日扣款`,
+          completed: paid > 0,
+        });
+      }
+    }
+
+    const holding0050 = holdings.find((holding) =>
+      holding.kind === "stock" && (holding.ticker === "0050" || holding.name.includes("0050")),
+    );
+    const scheduleDates = TW_0050_SCHEDULE.days.map((day) => monthlyTaiwanBusinessDay(year, month, day));
+    for (const [index, day] of TW_0050_SCHEDULE.days.entries()) {
+      const date = scheduleDates[index];
+      const nextDate = scheduleDates[index + 1];
+      const bought = Boolean(holding0050 && stockTrades.some((trade) =>
+        trade.holding_id === holding0050.id && trade.action === "buy" && trade.trade_date >= date && (!nextDate || trade.trade_date < nextDate) && trade.trade_date.startsWith(monthPrefix),
+      ));
+      rows.push({
+        id: `tw-0050-${date}`,
+        date,
+        kind: "tw-stock",
+        title: `0050 零股買進${bought ? " · 已記錄" : "提醒"}`,
+        detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 ${formatMoney(TW_0050_SCHEDULE.maxAmountTwd, currency)}${date.endsWith(`-${String(day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
+        completed: bought,
+      });
+    }
+
+    const vooDate = monthlyTaiwanBusinessDay(year, month, US_VOO_SCHEDULE.day);
+    const vooHoldingIds = new Set(holdings
+      .filter((holding) => holding.kind === "stock" && holding.market === "US" && (holding.ticker?.toUpperCase() === "VOO" || holding.name.toUpperCase().includes("VOO")))
+      .map((holding) => holding.id));
+    const vooBought = stockTrades.some((trade) =>
+      vooHoldingIds.has(trade.holding_id) && trade.action === "buy" && trade.trade_date.startsWith(monthPrefix),
+    );
+    rows.push({
+      id: `us-voo-${vooDate}`,
+      date: vooDate,
+      kind: "us-stock",
+      title: `VOO 定期定額${vooBought ? " · 已記錄" : "提醒"}`,
+      detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}${vooDate.endsWith(`-${String(US_VOO_SCHEDULE.day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
+      completed: vooBought,
+    });
+    return rows;
+  }, [accounts, currency, holdings, month, stockTrades, transactions, year]);
+
+  const remindersByDate = useMemo(() => {
+    const map = new Map<string, CalendarReminder[]>();
+    for (const reminder of reminders) {
+      const rows = map.get(reminder.date) ?? [];
+      rows.push(reminder);
+      map.set(reminder.date, rows);
+    }
+    return map;
+  }, [reminders]);
 
   // Report rows link here as /calendar?date=YYYY-MM-DD&tx=<id>.
   useEffect(() => {
@@ -218,12 +326,14 @@ export function CalendarPage() {
 
                 const dateKey = toDateKey(year, month, day);
                 const bucket = dayMap.get(dateKey);
+                const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
                 const isReserveReminderDay = day === 15;
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
-                if (isReserveReminderDay) labelParts.push("資金準備提醒：預留 32,000 元");
+                for (const reminder of dayReminders) labelParts.push(`${reminder.title}，${reminder.detail}`);
+                if (isReserveReminderDay) labelParts.push("房租與 VOO 資金準備提醒");
                 if (bucket && bucket.expense > 0) {
                   labelParts.push(
                     `實際花掉 ${formatMoney(bucket.expense, currency)}`,
@@ -292,9 +402,14 @@ export function CalendarPage() {
                       ) : null}
                       {isReserveReminderDay ? (
                         <span className="block truncate rounded bg-[#E9F5F0] px-1 text-[9px] font-medium leading-4 text-[#08785C] md:text-[10px]">
-                          備款提醒
+                          備款
                         </span>
                       ) : null}
+                      {dayReminders.slice(0, 2).map((reminder) => (
+                        <span key={reminder.id} className={`block truncate rounded px-1 text-[9px] font-medium leading-4 md:text-[10px] ${reminder.completed ? "bg-[#E9F5F0] text-[#08785C]" : reminder.kind === "card-due" ? "bg-[#FFFBEB] text-[#92400E]" : "bg-[#F0F7FF] text-[#2563EB]"}`}>
+                          {reminder.kind === "card-close" ? "結帳" : reminder.kind === "card-due" ? reminder.completed ? "卡費已繳" : "繳卡費" : reminder.kind === "tw-stock" ? reminder.completed ? "0050 已買" : "0050 買進" : reminder.completed ? "VOO 已買" : "VOO 定期"}
+                        </span>
+                      ))}
                     </span>
                   </button>
                 );
@@ -307,17 +422,34 @@ export function CalendarPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[#08785C]">每月 15 日｜資金準備提醒</h2>
-                  <p className="mt-1 text-xs text-[var(--muted)]">你希望至少預留</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">房租與美股定期定額準備</p>
                 </div>
-                <p className="shrink-0 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(32000, currency)}</p>
+              <p className="shrink-0 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(MONTHLY_RENT_RESERVE_TWD + US_VOO_SCHEDULE.reserveTwd, currency)}</p>
               </div>
               <div className="mt-3 space-y-1 border-t border-[#A7DCC7] pt-2 text-xs text-[var(--muted)]">
-                <p className="flex justify-between gap-2"><span>房租</span><span className="tabular-nums">約 {formatMoney(15000, currency)}</span></p>
-                <p className="flex justify-between gap-2"><span>美股定期定額</span><span className="tabular-nums">US$600，約 {formatMoney(21000, currency)}</span></p>
-                <p className="mt-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 leading-relaxed text-[#92400E]">
-                  兩筆目前估計合計約 {formatMoney(36000, currency)}；你提到的 {formatMoney(32000, currency)} 可能少約 {formatMoney(4000, currency)}。美金實際扣款會隨匯率與費用變動。
-                </p>
+              <p className="flex justify-between gap-2"><span>房租</span><span className="tabular-nums">約 {formatMoney(MONTHLY_RENT_RESERVE_TWD, currency)}</span></p>
+              <p className="flex justify-between gap-2"><span>VOO 定期定額 US$600</span><span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span></p>
+              <p className="mt-2 leading-relaxed">美金實際扣款會依匯率與手續費變動；VOO 預留金額可先作為緩衝。</p>
               </div>
+            </section>
+          ) : null}
+
+          {remindersByDate.get(selectedDate)?.length ? (
+            <section className="space-y-2" aria-label="當日提醒">
+              {remindersByDate.get(selectedDate)!.map((reminder) => (
+                <div key={reminder.id} className={`rounded-2xl border px-4 py-3 ${reminder.completed ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-[var(--ink)]">{reminder.title}</h2>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{reminder.detail}</p>
+                    </div>
+                    {reminder.completed ? <span className="shrink-0 rounded-lg border border-[#A7DCC7] bg-[#E9F5F0] px-2 py-1 text-xs font-semibold text-[#08785C]">已完成</span> : null}
+                  </div>
+                  {!reminder.completed && (reminder.kind === "card-due" || reminder.kind === "tw-stock" || reminder.kind === "us-stock") ? (
+                    <Link href="/holdings" className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]">{reminder.kind === "card-due" ? "前往繳信用卡費" : "前往記錄股票"}</Link>
+                  ) : null}
+                </div>
+              ))}
             </section>
           ) : null}
 
