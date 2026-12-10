@@ -26,8 +26,7 @@ import {
   yearlyTotals,
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
-import { summarizeFees } from "@/lib/fee";
-import { formatShares, summarizeStockPortfolio } from "@/lib/stocks";
+import { formatShares } from "@/lib/stocks";
 import {
   calendarDateInYear,
   formatMoney,
@@ -187,10 +186,6 @@ export function ReportsPage() {
     () => summarizeDiscounts(activeTransactions),
     [activeTransactions],
   );
-  const portfolio = useMemo(
-    () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
-    [holdings, stockTrades, book?.stock_usd_twd_rate],
-  );
   const scopedStockTrades = useMemo(() => stockTrades.filter((trade) => {
     if (trade.trade_date > today) return false;
     if (scope === "month") return trade.trade_date.startsWith(`${year}-${pad2(month)}`);
@@ -198,10 +193,36 @@ export function ReportsPage() {
     if (scope === "range") return trade.trade_date >= rangeBounds.start && trade.trade_date < rangeBounds.endExclusive;
     return true;
   }), [stockTrades, today, scope, year, month, rangeBounds]);
-  const feeSummary = useMemo(
-    () => summarizeFees(activeTransactions, scopedStockTrades),
-    [activeTransactions, scopedStockTrades],
-  );
+  const stockActivity = useMemo(() => {
+    const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
+    const byTicker = new Map<string, { bought: number; sold: number }>();
+    let buyAmount = 0;
+    let sellAmount = 0;
+    let buyCount = 0;
+    let sellCount = 0;
+    for (const trade of scopedStockTrades) {
+      if (trade.action === "dividend") continue;
+      const ticker = holdingById.get(trade.holding_id)?.ticker || holdingById.get(trade.holding_id)?.name || "股票";
+      const totals = byTicker.get(ticker) ?? { bought: 0, sold: 0 };
+      if (trade.action === "buy") {
+        buyAmount += trade.total_amount;
+        buyCount += 1;
+        totals.bought += trade.shares;
+      } else {
+        sellAmount += trade.total_amount;
+        sellCount += 1;
+        totals.sold += trade.shares;
+      }
+      byTicker.set(ticker, totals);
+    }
+    return {
+      buyAmount,
+      sellAmount,
+      buyCount,
+      sellCount,
+      byTicker: [...byTicker.entries()],
+    };
+  }, [holdings, scopedStockTrades]);
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
     [activeTransactions, categories],
@@ -657,21 +678,32 @@ export function ReportsPage() {
             />
           </section>
 
-          {portfolio.positions.length > 0 ? (
+          {stockActivity.buyCount + stockActivity.sellCount > 0 ? (
             <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
-              <p className="text-xs text-[var(--muted)]">持有股數 · {portfolio.positions.length} 檔</p>
-              <p className="mt-2 text-sm font-medium leading-6 text-[var(--ink)]">
-                {portfolio.positions
-                  .map(({ holding, shares }) => `${holding.ticker || holding.name} ${formatShares(shares)} 股`)
-                  .join(" · ")}
-              </p>
-            </section>
-          ) : null}
-
-          {feeSummary.total > 0 ? (
-            <section className="flex items-center justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
-              <div><p className="text-xs text-[var(--muted)]">{scope === "month" ? "本月" : scope === "year" ? "本年" : "此期"}手續費與證交稅</p><p className="mt-1 text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(feeSummary.total, currency)}</p></div>
-              <p className="text-right text-[11px] leading-relaxed text-[var(--muted)]">一般記帳 {formatMoney(feeSummary.txFeeTotal, currency)}<br />股票 {formatMoney(feeSummary.stockFeeTotal + feeSummary.stockTaxTotal, currency)}</p>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-xs text-[var(--muted)]">{scope === "month" ? "本月" : scope === "year" ? "本年" : scope === "range" ? "此區間" : "累計"}股票交易</p>
+                <p className="text-[11px] text-[var(--muted)]">買進 {stockActivity.buyCount} 筆{stockActivity.sellCount > 0 ? ` · 賣出 ${stockActivity.sellCount} 筆` : ""}</p>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-[11px] text-[var(--muted)]">買進投入（含費用）</p>
+                  <p className="mt-0.5 text-base font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockActivity.buyAmount, currency)}</p>
+                </div>
+                {stockActivity.sellCount > 0 ? (
+                  <div className="text-right">
+                    <p className="text-[11px] text-[var(--muted)]">賣出收回</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockActivity.sellAmount, currency)}</p>
+                  </div>
+                ) : null}
+              </div>
+              <div className="mt-2 space-y-1 border-t border-[var(--line)] pt-2 text-xs text-[var(--muted)]">
+                {stockActivity.byTicker.map(([ticker, shares]) => (
+                  <p key={ticker} className="flex justify-between gap-3">
+                    <span className="font-medium text-[var(--ink)]">{ticker}</span>
+                    <span className="text-right">{shares.bought > 0 ? `買進 ${formatShares(shares.bought)}` : ""}{shares.bought > 0 && shares.sold > 0 ? " · " : ""}{shares.sold > 0 ? `賣出 ${formatShares(shares.sold)}` : ""}</span>
+                  </p>
+                ))}
+              </div>
             </section>
           ) : null}
 

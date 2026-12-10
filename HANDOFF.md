@@ -112,3 +112,10 @@
 - No migration or remote database query was needed. The new shared helper uses the already-loaded stock trades and holdings; it adds no network or Supabase egress.
 - Validation: targeted ESLint, `npm test`, and `npm run build` passed. First build attempt caught a missing `quoteCurrency` type; this was corrected before the successful build.
 - Release status: pending commit and a single push to `main`; let the Git integration create the production deployment. Do not run a second manual Vercel deployment.
+
+## 2026-12-10: report stock activity instead of stale holdings/fee cards
+
+- Replaced the Reports stock holdings count and low-value fee/tax card with a scope-aware stock activity summary.
+- Month/year/range/all scopes now show buy investment amount (TWD settlement amount, fees included), buy count, per-ticker shares bought, and—when present—sale proceeds/count and shares sold. Buy/sell volumes remain separated; dividends are excluded from trading volume.
+- Removed duplicate unit copy so `formatShares()` is not followed by a second `股`.
+- No schema or query changes. Verification and release status to be appended after this change is tested and deployed.
