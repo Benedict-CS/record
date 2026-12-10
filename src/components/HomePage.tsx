@@ -25,9 +25,11 @@ import {
   useAccounts,
   useCategories,
   useCreditCardSummary,
+  useHoldings,
   useLedgerEndYear,
   useMonthTransactionsQuery,
   useSeedReady,
+  useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import type { Transaction } from "@/lib/types";
 
@@ -53,6 +55,8 @@ export function HomePage() {
 
   const accounts = useAccounts();
   const categories = useCategories();
+  const holdings = useHoldings();
+  const stockTrades = useStockTrades();
   const creditSummary = useCreditCardSummary();
   const { items: transactions, loading: txLoading } = useMonthTransactionsQuery(
     year,
@@ -167,6 +171,30 @@ export function HomePage() {
     if (typeFilter === "all") return transactions;
     return transactions.filter((tx) => tx.type === typeFilter);
   }, [transactions, typeFilter]);
+
+  const settledStockMovements = useMemo(() => {
+    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+    const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
+    return stockTrades
+      .filter((trade) =>
+        trade.settlement_status === "settled" &&
+        !trade.source_tx_id &&
+        Boolean(trade.bank_holding_id) &&
+        (trade.settlement_date ?? trade.trade_date).startsWith(`${monthKey}-`),
+      )
+      .map((trade) => ({
+        trade,
+        stockName: holdingById.get(trade.holding_id)?.name ?? "股票",
+        bankName: trade.bank_holding_id
+          ? holdingById.get(trade.bank_holding_id)?.name ?? "存款"
+          : "存款",
+      }))
+      .sort((a, b) =>
+        (b.trade.settlement_date ?? b.trade.trade_date).localeCompare(
+          a.trade.settlement_date ?? a.trade.trade_date,
+        ),
+      );
+  }, [stockTrades, holdings, year, month]);
 
   const isCurrentMonth = year === currentYear && month === currentMonth;
 
@@ -324,6 +352,31 @@ export function HomePage() {
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"
               />
             )}
+            {typeFilter === "all" && settledStockMovements.length > 0 ? (
+              <section className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--ink)]">股票交割與入帳</h3>
+                  <span className="text-[11px] text-[var(--muted)]">資金異動 · 不計入收支</span>
+                </div>
+                <ul className="divide-y divide-[var(--line)]">
+                  {settledStockMovements.map(({ trade, stockName, bankName }) => {
+                    const date = trade.settlement_date ?? trade.trade_date;
+                    const isBuy = trade.action === "buy";
+                    const amount = formatMoney(trade.total_amount, book?.currency);
+                    const description = trade.action === "buy" ? "買進交割" : trade.action === "sell" ? "賣出入帳" : "股利入帳";
+                    return (
+                      <li key={trade.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-[var(--ink)]">{date} · {stockName} {description}</span>
+                          <span className="mt-0.5 block truncate text-[var(--muted)]">{isBuy ? `從 ${bankName} 扣款` : `存入 ${bankName}`}</span>
+                        </span>
+                        <span className={`shrink-0 font-semibold tabular-nums ${isBuy ? "text-[var(--ink)]" : "text-emerald-700"}`}>{isBuy ? "−" : "+"}{amount}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
           </section>
         </div>
       )}

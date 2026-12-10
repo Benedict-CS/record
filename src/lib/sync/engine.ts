@@ -514,6 +514,10 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       remote,
       "fee_amount",
     );
+    const remoteHasReimbursementHolding = Object.prototype.hasOwnProperty.call(
+      remote,
+      "reimbursement_holding_id",
+    );
     const fieldTimes = {
       remoteUpdatedAt: remote.updated_at,
       localUpdatedAt: local?.updated_at,
@@ -604,6 +608,12 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
         local?.fee_amount != null ? String(local.fee_amount) : null,
       ...fieldTimes,
     });
+    const reimbursementHoldingField = preserveUnsyncedField({
+      remoteHasKey: remoteHasReimbursementHolding,
+      remoteValue: remote.reimbursement_holding_id ?? null,
+      localValue: local?.reimbursement_holding_id ?? null,
+      ...fieldTimes,
+    });
     const needsUpload =
       holding.needsUpload ||
       tag.needsUpload ||
@@ -615,7 +625,8 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       borrowedSettledField.needsUpload ||
       discountAmountField.needsUpload ||
       discountSourceField.needsUpload ||
-      feeAmountField.needsUpload;
+      feeAmountField.needsUpload ||
+      reimbursementHoldingField.needsUpload;
     const normalised: CloudTransaction & { sync_status: SyncStatus } = {
       ...remote,
       amount: Number(remote.amount),
@@ -649,6 +660,7 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
       discount_source: discountSourceField.value,
       fee_amount:
         feeAmountField.value != null ? Number(feeAmountField.value) : null,
+      reimbursement_holding_id: reimbursementHoldingField.value,
       sync_status: needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
@@ -1104,6 +1116,7 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
       release_transaction_id: row.release_transaction_id ?? null,
       reimbursable_amount: row.reimbursable_amount ?? null,
       reimbursement_status: row.reimbursement_status ?? null,
+      reimbursement_holding_id: row.reimbursement_holding_id ?? null,
       holding_id: row.holding_id ?? null,
       tag: row.tag ?? null,
       target_holding_id: row.target_holding_id ?? null,

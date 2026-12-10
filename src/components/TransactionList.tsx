@@ -284,17 +284,20 @@ export function TransactionList({
   }
 
   async function onMarkReimbursed(tx: Transaction) {
+    const isLegacyReceived = tx.reimbursement_status === "received" && !tx.reimbursement_holding_id;
     const ok = await confirm({
-      title: "銷帳待報銷？",
+      title: isLegacyReceived ? "補入已收報銷款？" : "銷帳待報銷？",
       message:
-        "確認補助或退稅已入帳（薪水裡／銀行入帳另記過）。只標記狀態，不另記收入。帳戶仍保留實付全額；列表主數字是自付。",
-      confirmLabel: "銷帳",
+        isLegacyReceived
+          ? `這筆以前只標記已報銷，還沒連動存款。確認把 ${formatMoney(tx.reimbursable_amount ?? 0, currency)} 補入國泰活存？`
+          : `確認補助或退稅已收到？收到後會把 ${formatMoney(tx.reimbursable_amount ?? 0, currency)} 加入國泰活存，不另記收入；撤銷時會從同一存款扣回。`,
+      confirmLabel: isLegacyReceived ? "補入存款" : "銷帳",
     });
     if (!ok) return;
     try {
       await markReimbursementReceived(tx.id);
       void runSync();
-      show("已銷帳", { variant: "success" });
+      show(isLegacyReceived ? "已補入國泰活存" : "已銷帳，報銷款已加入國泰活存", { variant: "success" });
     } catch (err) {
       show(err instanceof Error ? err.message : "銷帳失敗", { variant: "error" });
     }
@@ -303,7 +306,9 @@ export function TransactionList({
   async function onUndoReimbursed(tx: Transaction) {
     const ok = await confirm({
       title: "取消銷帳？",
-      message: "會回到「待報銷」，帳戶金額不變。",
+      message: tx.reimbursement_holding_id
+        ? `會回到「待報銷」，並從入帳存款扣回 ${formatMoney(tx.reimbursable_amount ?? 0, currency)}。`
+        : "這筆舊資料尚未連動存款，只會改回「待報銷」狀態。",
       confirmLabel: "取消銷帳",
     });
     if (!ok) return;
@@ -619,7 +624,7 @@ export function TransactionList({
                         ? `待報銷 ${formatMoney(reimbAmount, currency)}`
                         : null,
                       reimbReceived && reimbAmount != null
-                        ? `已報銷 ${formatMoney(reimbAmount, currency)}`
+                        ? `已報銷 ${formatMoney(reimbAmount, currency)}${tx.reimbursement_holding_id ? ` · 入 ${holdingName[tx.reimbursement_holding_id] ?? "存款"}` : ""}`
                         : null,
                       borrowedPending
                         ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
@@ -822,15 +827,15 @@ export function TransactionList({
                             退回
                           </button>
                         ) : null}
-                        {reimbPending ? (
+                        {reimbPending || (reimbReceived && !tx.reimbursement_holding_id) ? (
                           <button
                             type="button"
                             className="mr-1 inline-flex min-h-8 items-center rounded-lg border border-sky-200 bg-sky-50/90 px-2.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 active:bg-sky-200 active:scale-95"
-                            aria-label="銷帳"
-                            title="銷帳"
+                            aria-label={reimbPending ? "銷帳" : "補入國泰活存"}
+                            title={reimbPending ? "銷帳" : "補入國泰活存"}
                             onClick={() => void onMarkReimbursed(tx)}
                           >
-                            銷帳
+                            {reimbPending ? "銷帳" : "補入國泰"}
                           </button>
                         ) : null}
                         {reimbReceived ? (

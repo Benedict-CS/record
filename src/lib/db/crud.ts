@@ -804,6 +804,7 @@ export async function createTransaction(
     reimbursement_status: reimbursable
       ? (input.reimbursement_status ?? "pending")
       : null,
+    reimbursement_holding_id: null,
     holding_id: null,
     tag: normalizeTransactionTag(input.type, input.tag),
     target_holding_id: null,
@@ -1028,6 +1029,40 @@ export async function updateTransaction(
               : (existing.reimbursement_status ?? "pending");
         }
       }
+      const reimbursement_holding_id =
+        reimbursement_status === "received"
+          ? existing.reimbursement_holding_id ?? null
+          : null;
+      const oldReimbursementCredit =
+        existing.reimbursement_status === "received" && existing.reimbursement_holding_id
+          ? existing.reimbursable_amount ?? 0
+          : 0;
+      const nextReimbursementCredit =
+        reimbursement_holding_id ? reimbursable_amount ?? 0 : 0;
+      const oldReimbursementHoldingId =
+        existing.reimbursement_status === "received"
+          ? existing.reimbursement_holding_id ?? null
+          : null;
+      if (
+        oldReimbursementHoldingId &&
+        oldReimbursementHoldingId !== reimbursement_holding_id
+      ) {
+        await applyReimbursementBalance(
+          existing.book_id,
+          oldReimbursementHoldingId,
+          -oldReimbursementCredit,
+        );
+      }
+      if (reimbursement_holding_id) {
+        await applyReimbursementBalance(
+          existing.book_id,
+          reimbursement_holding_id,
+          nextReimbursementCredit -
+            (oldReimbursementHoldingId === reimbursement_holding_id
+              ? oldReimbursementCredit
+              : 0),
+        );
+      }
 
       let borrowed_from: string | null = null;
       let borrowed_amount: number | null = null;
@@ -1112,6 +1147,7 @@ export async function updateTransaction(
           : null,
         reimbursable_amount,
         reimbursement_status,
+        reimbursement_holding_id,
         holding_id,
         target_holding_id:
           nextType === "invest" ? existing.target_holding_id : null,
@@ -1366,40 +1402,73 @@ export async function duplicateTransaction(
   });
 }
 
-/**
- * Mark company reimbursement as received (e.g. with salary).
- * Does not create income — cash already left on the expense; salary covers it.
- */
-export async function markReimbursementReceived(id: string): Promise<void> {
-  const existing = await getTransaction(id);
-  if (
-    !existing ||
-    existing.type !== "expense" ||
-    !existing.reimbursable_amount ||
-    existing.reimbursement_status !== "pending"
-  ) {
-    return;
+async function applyReimbursementBalance(
+  bookId: string,
+  holdingId: string,
+  delta: number,
+) {
+  const holding = await db.holdings.get(holdingId);
+  if (!holding || holding.deleted_at || holding.book_id !== bookId || holding.kind !== "savings") {
+    throw new Error("找不到報銷入帳的活存帳戶");
   }
-  await db.transactions.update(id, {
-    reimbursement_status: "received",
+  const next = centsOf(holding.amount) + centsOf(delta);
+  if (next < 0) {
+    throw new Error(`「${holding.name}」餘額不足，無法撤銷這筆報銷入帳`);
+  }
+  await db.holdings.update(holding.id, {
+    amount: next / 100,
     ...touchMeta(),
   });
 }
 
-/** Undo 銷帳: back to pending (still no cash change). */
+/** Mark a reimbursement received and deposit it into Cathay (or its linked bank). */
+export async function markReimbursementReceived(id: string): Promise<void> {
+  await db.transaction("rw", db.transactions, db.holdings, async () => {
+    const existing = await db.transactions.get(id);
+    if (
+      !existing || existing.deleted_at || existing.type !== "expense" ||
+      !existing.reimbursable_amount ||
+      (existing.reimbursement_status !== "pending" &&
+        !(existing.reimbursement_status === "received" && !existing.reimbursement_holding_id))
+    ) return;
+
+    const savings = await db.holdings.where("book_id").equals(existing.book_id)
+      .filter((row) => row.kind === "savings" && !row.deleted_at).toArray();
+    const destination = savings.find((row) => /國泰/.test(`${row.name}${row.institution}`))
+      ?? savings.find((row) => row.id === existing.holding_id);
+    if (!destination) throw new Error("請先新增國泰活存，才能把報銷款入帳");
+
+    await applyReimbursementBalance(existing.book_id, destination.id, existing.reimbursable_amount);
+    await db.transactions.update(id, {
+      reimbursement_status: "received",
+      reimbursement_holding_id: destination.id,
+      ...touchMeta(),
+    });
+  });
+}
+
+/** Undo a received reimbursement and reverse its bank deposit. */
 export async function undoReimbursementReceived(id: string): Promise<void> {
-  const existing = await getTransaction(id);
-  if (
-    !existing ||
-    existing.type !== "expense" ||
-    !existing.reimbursable_amount ||
-    existing.reimbursement_status !== "received"
-  ) {
-    return;
-  }
-  await db.transactions.update(id, {
-    reimbursement_status: "pending",
-    ...touchMeta(),
+  await db.transaction("rw", db.transactions, db.holdings, async () => {
+    const existing = await db.transactions.get(id);
+    if (
+      !existing || existing.deleted_at || existing.type !== "expense" ||
+      !existing.reimbursable_amount || existing.reimbursement_status !== "received"
+    ) return;
+
+    // Older received rows were status-only. They have no stored bank movement.
+    if (existing.reimbursement_holding_id) {
+      await applyReimbursementBalance(
+        existing.book_id,
+        existing.reimbursement_holding_id,
+        -existing.reimbursable_amount,
+      );
+    }
+    await db.transactions.update(id, {
+      reimbursement_status: "pending",
+      reimbursement_holding_id: null,
+      ...touchMeta(),
+    });
   });
 }
 

@@ -399,7 +399,7 @@ export function TransactionEditor({
     try {
       await markReimbursementReceived(transaction.id);
       void runSync();
-      show("已銷帳（不另記收入）", { variant: "success" });
+      show(isReimbursed ? "已補入國泰活存" : "已銷帳，報銷款已加入國泰活存", { variant: "success" });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "銷帳失敗");
@@ -1097,6 +1097,17 @@ export function TransactionEditor({
               </button>
             ) : null}
 
+            {isReimbursed && !transaction.reimbursement_holding_id ? (
+              <button
+                type="button"
+                disabled={marking}
+                onClick={() => void onMarkReimbursed()}
+                className="min-h-12 w-full rounded-xl bg-[#E9F5F0] text-[#08785C] border border-[#A7DCC7] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#DDF0E8] active:scale-95 disabled:opacity-60 transition"
+              >
+                {marking ? "處理中…" : "補入國泰活存"}
+              </button>
+            ) : null}
+
             {isReimbursed ? (
               <button
                 type="button"
@@ -1115,7 +1126,9 @@ export function TransactionEditor({
 
             {isReimbursed ? (
               <p className="text-center text-xs text-[var(--muted)]">
-                帳戶仍記實付全額；列表主數字是自付。可按上方取消銷帳。
+                {transaction.reimbursement_holding_id
+                  ? "報銷款已加入國泰活存；列表主數字顯示扣除報銷後的自付金額。取消銷帳會從該存款扣回。"
+                  : "這筆舊資料只標記已報銷，尚未連動存款；可按上方「補入國泰活存」。"}
               </p>
             ) : null}
 

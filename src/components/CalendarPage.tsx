@@ -220,8 +220,10 @@ export function CalendarPage() {
                 const bucket = dayMap.get(dateKey);
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
+                const isReserveReminderDay = day === 15;
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
+                if (isReserveReminderDay) labelParts.push("資金準備提醒：預留 32,000 元");
                 if (bucket && bucket.expense > 0) {
                   labelParts.push(
                     `實際花掉 ${formatMoney(bucket.expense, currency)}`,
@@ -288,12 +290,36 @@ export function CalendarPage() {
                           +{compactMoney(bucket.income, currency)}
                         </span>
                       ) : null}
+                      {isReserveReminderDay ? (
+                        <span className="block truncate rounded bg-[#E9F5F0] px-1 text-[9px] font-medium leading-4 text-[#08785C] md:text-[10px]">
+                          備款提醒
+                        </span>
+                      ) : null}
                     </span>
                   </button>
                 );
               })}
             </div>
           </section>
+
+          {selectedDate.endsWith("-15") ? (
+            <section className="rounded-2xl border border-[#A7DCC7] bg-[#F0F8F4] px-4 py-3" aria-label="每月資金準備提醒">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#08785C]">每月 15 日｜資金準備提醒</h2>
+                  <p className="mt-1 text-xs text-[var(--muted)]">你希望至少預留</p>
+                </div>
+                <p className="shrink-0 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(32000, currency)}</p>
+              </div>
+              <div className="mt-3 space-y-1 border-t border-[#A7DCC7] pt-2 text-xs text-[var(--muted)]">
+                <p className="flex justify-between gap-2"><span>房租</span><span className="tabular-nums">約 {formatMoney(15000, currency)}</span></p>
+                <p className="flex justify-between gap-2"><span>美股定期定額</span><span className="tabular-nums">US$600，約 {formatMoney(21000, currency)}</span></p>
+                <p className="mt-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 leading-relaxed text-[#92400E]">
+                  兩筆目前估計合計約 {formatMoney(36000, currency)}；你提到的 {formatMoney(32000, currency)} 可能少約 {formatMoney(4000, currency)}。美金實際扣款會隨匯率與費用變動。
+                </p>
+              </div>
+            </section>
+          ) : null}
 
           <DayTransactionPanel
             date={selectedDate}

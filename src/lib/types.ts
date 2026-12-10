@@ -64,6 +64,8 @@ export interface Transaction extends SyncMeta {
   reimbursable_amount: number | null;
   /** Expense only: pending until marked received with salary. */
   reimbursement_status: ReimbursementStatus | null;
+  /** Savings holding where a received reimbursement was deposited. */
+  reimbursement_holding_id?: string | null;
   /**
    * Bank expense or income: 存款 holding this row moves.
    * Cash rows stay null so holdings are not changed.
