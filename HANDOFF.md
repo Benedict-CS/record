@@ -95,3 +95,9 @@
 - Vercel deployment: `dpl_BnPBw1PxVE26hCZGBE5UshiHpue9`, status `READY`; aliases include `https://record.benedicttiong.site` and `https://record-spinnedict.vercel.app`.
 - `vercel curl /calendar` returned HTTP 200 on the deployed build.
 - This follow-up sets rent reserve default to NT$10,500 with a per-device editable calendar amount; reminder start is 2026-12; settlement movements share the daily transaction card; arrow keys move the selected calendar day by one day/week and keep focus.
+
+## 2026-12-10 correction: actual 0050 dates and deployment workflow
+
+- 0050 actual buy markers must use each `stock_trades.trade_date` and display the trade details. Never mark an earlier scheduled reminder complete because a later trade happened in that reminder window (for example, a 12/8 buy must not mark the shifted 12/7 reminder as bought).
+- Exact investment start date is 2026-12-08. Hide 0050 reminders and actual investment cash movement before that date; keep later scheduled reminders. December target days 1 and 6 therefore do not appear.
+- Duplicate Vercel deployments in this session came from pushing the feature branch and `main`, running explicit `vercel deploy --prod` in addition to Git auto-deploy, then pushing documentation-only commits. User preference for future changes: commit, push directly to `main` once, and wait for the single Git-triggered production deployment. Do not push the feature branch or run a second manual Vercel deploy.

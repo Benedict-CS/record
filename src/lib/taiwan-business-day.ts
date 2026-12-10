@@ -46,6 +46,7 @@ export const US_VOO_SCHEDULE = {
 } as const;
 
 export const INVESTMENT_START_MONTH = "2026-12";
+export const INVESTMENT_START_DATE = "2026-12-08";
 export const MONTHLY_RENT_RESERVE_TWD = 10500;
 
 export function toTaiwanDateKey(year: number, month: number, day: number) {

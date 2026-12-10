@@ -22,7 +22,7 @@ import {
 import { postDueRecurring } from "@/lib/db/recurring-post";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
-import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
+import { INVESTMENT_START_DATE, INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
   useAccounts,
   useCategories,
@@ -183,6 +183,7 @@ export function HomePage() {
         trade.settlement_status === "settled" &&
         !trade.source_tx_id &&
         Boolean(trade.bank_holding_id) &&
+        (trade.settlement_date ?? trade.trade_date) >= INVESTMENT_START_DATE &&
         (trade.settlement_date ?? trade.trade_date).startsWith(`${monthKey}-`),
       )
       .map((trade) => ({

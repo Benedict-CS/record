@@ -25,6 +25,7 @@ import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
 import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
 import {
   CREDIT_CARD_CYCLE,
+  INVESTMENT_START_DATE,
   INVESTMENT_START_MONTH,
   monthlyTaiwanBusinessDay,
   monthlyTaiwanStockTradingDay,
@@ -135,20 +136,36 @@ export function CalendarPage() {
     const holding0050 = holdings.find((holding) =>
       holding.kind === "stock" && (holding.ticker === "0050" || holding.name.includes("0050")),
     );
-    const scheduleDates = TW_0050_SCHEDULE.days.map((day) => monthlyTaiwanStockTradingDay(year, month, day));
-    for (const [index, day] of TW_0050_SCHEDULE.days.entries()) {
-      const date = scheduleDates[index];
-      const nextDate = scheduleDates[index + 1];
-      const bought = Boolean(holding0050 && stockTrades.some((trade) =>
-        trade.holding_id === holding0050.id && trade.action === "buy" && trade.trade_date >= date && (!nextDate || trade.trade_date < nextDate) && trade.trade_date.startsWith(monthPrefix),
-      ));
+    const actual0050Buys = stockTrades.filter((trade) =>
+      holding0050 &&
+      trade.holding_id === holding0050.id &&
+      trade.action === "buy" &&
+      trade.trade_date >= INVESTMENT_START_DATE &&
+      trade.trade_date.startsWith(monthPrefix),
+    );
+    for (const trade of actual0050Buys) {
+      rows.push({
+        id: `tw-0050-actual-${trade.id}`,
+        date: trade.trade_date,
+        kind: "tw-stock",
+        title: "0050 已買",
+        detail: `${trade.shares.toLocaleString("zh-TW")} 股 × ${formatMoney(trade.price, currency)} · 含費 ${formatMoney(trade.total_amount, currency)}`,
+        completed: true,
+      });
+    }
+
+    const scheduleDates = TW_0050_SCHEDULE.days
+      .map((day) => monthlyTaiwanStockTradingDay(year, month, day))
+      .filter((date) => date >= INVESTMENT_START_DATE);
+    for (const date of scheduleDates) {
+      if (actual0050Buys.some((trade) => trade.trade_date === date)) continue;
       rows.push({
         id: `tw-0050-${date}`,
         date,
         kind: "tw-stock",
-        title: `0050 零股買進${bought ? " · 已記錄" : "提醒"}`,
-        detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 ${formatMoney(TW_0050_SCHEDULE.maxAmountTwd, currency)}${date.endsWith(`-${String(day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
-        completed: bought,
+        title: "0050 買進提醒",
+        detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 ${formatMoney(TW_0050_SCHEDULE.maxAmountTwd, currency)}${TW_0050_SCHEDULE.days.some((day) => date.endsWith(`-${String(day).padStart(2, "0")}`)) ? "" : " · 休市順延"}`,
+        completed: false,
       });
     }
 
