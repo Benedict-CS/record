@@ -5,6 +5,7 @@ import {
   ledgerEndYear,
   pickerYears,
   searchBounds,
+  shiftLedgerDate,
 } from "./period-jump";
 
 function assert(condition: unknown, label: string): asserts condition {
@@ -34,6 +35,10 @@ assert(clampLedgerPeriod(2019, 8, 2026).year === 2020 && clampLedgerPeriod(2019,
 assert(clampLedgerPeriod(2021, 6, 2026).year === 2021 && clampLedgerPeriod(2021, 6, 2026).month === 6, "later months stay put");
 assert(clampLedgerPeriod(2027, 3, 2026).year === 2026 && clampLedgerPeriod(2027, 3, 2026).month === 12, "navigation stops at December of this year");
 assert(clampLedgerPeriod(2027, 3, 2028).year === 2027 && clampLedgerPeriod(2027, 3, 2028).month === 3, "a booked future year can be opened");
+assert(shiftLedgerDate("2026-12-31", 1, 2027) === "2027-01-01", "right arrow crosses into next month/year");
+assert(shiftLedgerDate("2027-01-01", -1, 2027) === "2026-12-31", "left arrow crosses into prior month/year");
+assert(shiftLedgerDate("2027-12-31", 1, 2027) === "2027-12-31", "navigation stays inside the latest ledger year");
+assert(shiftLedgerDate("2020-01-01", -1, 2026) === "2020-01-01", "navigation stays inside the first ledger date");
 
 assert(dayAfter("2024-02-28") === "2024-02-29", "leap day");
 assert(dayAfter("2025-02-28") === "2025-03-01", "non-leap February");

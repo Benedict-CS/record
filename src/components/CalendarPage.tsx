@@ -21,10 +21,11 @@ import {
   useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
-import { clampLedgerPeriod } from "@/lib/period-jump";
+import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
+import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
 import {
   CREDIT_CARD_CYCLE,
-  MONTHLY_RENT_RESERVE_TWD,
+  INVESTMENT_START_MONTH,
   monthlyTaiwanBusinessDay,
   monthlyTaiwanStockTradingDay,
   nextTaiwanCalendarDay,
@@ -81,6 +82,7 @@ export function CalendarPage() {
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState(today);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const rentReserveTwd = useMonthlyRentReserveTwd();
   const pendingEditId = useRef<string | null>(null);
 
   const accounts = useAccounts();
@@ -103,7 +105,7 @@ export function CalendarPage() {
         paymentByCard.set(tx.transfer_account_id, (paymentByCard.get(tx.transfer_account_id) ?? 0) + tx.amount);
       }
     }
-    if (creditCards.length > 0) {
+    if (monthPrefix.slice(0, 7) >= INVESTMENT_START_MONTH && creditCards.length > 0) {
       const closeDate = `${monthPrefix}${String(CREDIT_CARD_CYCLE.statementDay).padStart(2, "0")}`;
       for (const card of creditCards) {
         rows.push({
@@ -127,6 +129,8 @@ export function CalendarPage() {
         });
       }
     }
+
+    if (monthPrefix.slice(0, 7) < INVESTMENT_START_MONTH) return rows;
 
     const holding0050 = holdings.find((holding) =>
       holding.kind === "stock" && (holding.ticker === "0050" || holding.name.includes("0050")),
@@ -264,6 +268,17 @@ export function CalendarPage() {
     }
   }
 
+  function moveSelectedDateByDays(delta: number) {
+    const dateKey = shiftLedgerDate(selectedDate, delta, endYear);
+    const [nextYear, nextMonth] = dateKey.split("-").map(Number);
+    setYear(nextYear);
+    setMonth(nextMonth);
+    setSelectedDate(dateKey);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`calendar-date-${dateKey}`)?.focus();
+    });
+  }
+
   return (
     <AppShell title="日曆">
       {!ready ? (
@@ -361,7 +376,20 @@ export function CalendarPage() {
                 return (
                   <button
                     key={dateKey}
+                    id={`calendar-date-${dateKey}`}
                     type="button"
+                    tabIndex={isSelected ? 0 : -1}
+                    onKeyDown={(event) => {
+                      const delta = {
+                        ArrowLeft: -1,
+                        ArrowRight: 1,
+                        ArrowUp: -7,
+                        ArrowDown: 7,
+                      }[event.key];
+                      if (delta == null) return;
+                      event.preventDefault();
+                      moveSelectedDateByDays(delta);
+                    }}
                     onClick={() => {
                       setSelectedDate(dateKey);
                       // Bring the day panel into view after selecting a cell.
@@ -425,17 +453,24 @@ export function CalendarPage() {
             </div>
           </section>
 
-          {selectedDate.endsWith("-15") ? (
+          {selectedDate.endsWith("-15") && selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH ? (
             <section className="rounded-2xl border border-[#A7DCC7] bg-[#F0F8F4] px-4 py-3" aria-label="每月資金準備提醒">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[#08785C]">每月 15 日｜資金準備提醒</h2>
                 <p className="mt-1 text-xs text-[var(--muted)]">房租與美股定期定額準備</p>
                 </div>
-              <p className="shrink-0 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(MONTHLY_RENT_RESERVE_TWD + US_VOO_SCHEDULE.reserveTwd, currency)}</p>
+              <p className="shrink-0 text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(rentReserveTwd + US_VOO_SCHEDULE.reserveTwd, currency)}</p>
               </div>
               <div className="mt-3 space-y-1 border-t border-[#A7DCC7] pt-2 text-xs text-[var(--muted)]">
-              <p className="flex justify-between gap-2"><span>房租</span><span className="tabular-nums">約 {formatMoney(MONTHLY_RENT_RESERVE_TWD, currency)}</span></p>
+              <label className="flex items-center justify-between gap-2"><span>房租預留（可調整）</span><span className="inline-flex items-center gap-1"><span>約</span><input key={rentReserveTwd} defaultValue={rentReserveTwd} onBlur={(event) => {
+                const amount = Number(event.currentTarget.value);
+                if (Number.isSafeInteger(amount) && amount >= 0 && amount <= 1_000_000) {
+                  setMonthlyRentReserveTwd(amount);
+                } else {
+                  event.currentTarget.value = String(rentReserveTwd);
+                }
+              }} aria-label="每月房租預留金額" type="number" min="0" max="1000000" step="100" className="w-24 rounded-lg border border-[#CFE1D7] bg-white px-2 py-1 text-right text-xs tabular-nums text-[var(--ink)]" /> <span>元</span></span></label>
               <p className="flex justify-between gap-2"><span>VOO 定期定額 US$600</span><span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span></p>
               <p className="mt-2 leading-relaxed">美金實際扣款會依匯率與手續費變動；VOO 預留金額可先作為緩衝。</p>
               </div>

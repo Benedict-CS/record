@@ -13,6 +13,7 @@ import { RecurringPage } from "@/components/RecurringPage";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
+import type { LedgerMovementEntry } from "@/components/TransactionList";
 import { useToast } from "@/components/ToastProvider";
 import {
   findLatestTransactionMonth,
@@ -21,6 +22,7 @@ import {
 import { postDueRecurring } from "@/lib/db/recurring-post";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
+import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
   useAccounts,
   useCategories,
@@ -174,6 +176,7 @@ export function HomePage() {
 
   const settledStockMovements = useMemo(() => {
     const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+    if (monthKey < INVESTMENT_START_MONTH) return [];
     const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
     return stockTrades
       .filter((trade) =>
@@ -348,35 +351,18 @@ export function HomePage() {
                 categories={categories}
                 onEdit={setEditing}
                 onAddForDate={openAdd}
+                movementEntries={typeFilter === "all" ? settledStockMovements.map(({ trade, stockName, bankName }) => ({
+                  id: trade.id,
+                  date: trade.settlement_date ?? trade.trade_date,
+                  title: `${stockName} ${trade.action === "buy" ? "買進交割" : trade.action === "sell" ? "賣出入帳" : "股利入帳"}`,
+                  detail: trade.action === "buy" ? `從 ${bankName} 扣款` : `入 ${bankName}`,
+                  amount: trade.total_amount,
+                  direction: trade.action === "buy" ? "out" : "in",
+                } satisfies LedgerMovementEntry)) : []}
                 groupByDay
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"
               />
             )}
-            {typeFilter === "all" && settledStockMovements.length > 0 ? (
-              <section className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--ink)]">股票交割與入帳</h3>
-                  <span className="text-[11px] text-[var(--muted)]">資金異動 · 不計入收支</span>
-                </div>
-                <ul className="divide-y divide-[var(--line)]">
-                  {settledStockMovements.map(({ trade, stockName, bankName }) => {
-                    const date = trade.settlement_date ?? trade.trade_date;
-                    const isBuy = trade.action === "buy";
-                    const amount = formatMoney(trade.total_amount, book?.currency);
-                    const description = trade.action === "buy" ? "買進交割" : trade.action === "sell" ? "賣出入帳" : "股利入帳";
-                    return (
-                      <li key={trade.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                        <span className="min-w-0">
-                          <span className="block font-medium text-[var(--ink)]">{date} · {stockName} {description}</span>
-                          <span className="mt-0.5 block truncate text-[var(--muted)]">{isBuy ? `從 ${bankName} 扣款` : `存入 ${bankName}`}</span>
-                        </span>
-                        <span className={`shrink-0 font-semibold tabular-nums ${isBuy ? "text-[var(--ink)]" : "text-emerald-700"}`}>{isBuy ? "−" : "+"}{amount}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ) : null}
           </section>
         </div>
       )}

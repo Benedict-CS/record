@@ -44,6 +44,23 @@ export function clampLedgerPeriod(
   return { year, month };
 }
 
+/** Move by a number of calendar days while keeping the result inside the ledger period. */
+export function shiftLedgerDate(dateKey: string, deltaDays: number, endYear = new Date().getFullYear()) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const target = new Date(year, month - 1, day + deltaDays);
+  const targetYear = target.getFullYear();
+  const targetMonth = target.getMonth() + 1;
+  const bounded = clampLedgerPeriod(targetYear, targetMonth, endYear);
+  const targetPeriod = targetYear * 12 + targetMonth;
+  const boundedPeriod = bounded.year * 12 + bounded.month;
+  const boundedDay = targetPeriod === boundedPeriod
+    ? target.getDate()
+    : targetPeriod < boundedPeriod
+      ? 1
+      : new Date(bounded.year, bounded.month, 0).getDate();
+  return `${bounded.year}-${String(bounded.month).padStart(2, "0")}-${String(boundedDay).padStart(2, "0")}`;
+}
+
 /** The calendar day after `YYYY-MM-DD`. */
 export function dayAfter(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);

@@ -147,6 +147,15 @@ function IconTrash({ className }: { className?: string }) {
 const actionBtn =
   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors active:bg-[var(--paper)]";
 
+export type LedgerMovementEntry = {
+  id: string;
+  date: string;
+  title: string;
+  detail: string;
+  amount: number;
+  direction: "in" | "out";
+};
+
 export function TransactionList({
   transactions,
   accounts,
@@ -154,6 +163,7 @@ export function TransactionList({
   onEdit,
   onAddForDate,
   dayHref,
+  movementEntries = [],
   emptyMessage = "這個月還沒有紀錄，離線也能先記一筆。",
   groupByDay = false,
   /** One shared card with dividers (use for a single-day panel). */
@@ -170,6 +180,8 @@ export function TransactionList({
   onAddForDate?: (date: string) => void;
   /** Optional route for opening the home ledger on a transaction's date. */
   dayHref?: (date: string) => string;
+  /** Informational cash movements shown inside their date's ledger card. */
+  movementEntries?: LedgerMovementEntry[];
   emptyMessage?: string;
   groupByDay?: boolean;
   framed?: boolean;
@@ -211,26 +223,31 @@ export function TransactionList({
     const categoryNameOf = (categoryId: string | null) =>
       categoryId ? categoryMap[categoryId]?.name : null;
     const result = groupByDay
-      ? transactions.reduce<Array<{ date: string; items: Transaction[] }>>(
-          (acc, tx) => {
-            const last = acc[acc.length - 1];
-            if (last && last.date === tx.date) {
-              last.items.push(tx);
-            } else {
-              acc.push({ date: tx.date, items: [tx] });
-            }
-            return acc;
-          },
-          [],
-        )
-      : [{ date: "", items: [...transactions] }];
+      ? (() => {
+          const byDate = new Map<
+            string,
+            { date: string; items: Transaction[]; movements: LedgerMovementEntry[] }
+          >();
+          for (const tx of transactions) {
+            const group = byDate.get(tx.date) ?? { date: tx.date, items: [], movements: [] };
+            group.items.push(tx);
+            byDate.set(tx.date, group);
+          }
+          for (const movement of movementEntries) {
+            const group = byDate.get(movement.date) ?? { date: movement.date, items: [], movements: [] };
+            group.movements.push(movement);
+            byDate.set(movement.date, group);
+          }
+          return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+        })()
+      : [{ date: "", items: [...transactions], movements: [] as LedgerMovementEntry[] }];
     if (groupByDay) {
       for (const group of result) {
         group.items.sort((a, b) => compareSameDayTransactions(a, b, categoryNameOf));
       }
     }
     return result;
-  }, [transactions, groupByDay, categoryMap]);
+  }, [transactions, movementEntries, groupByDay, categoryMap]);
 
   useEffect(() => {
     if (!menuId) return;
@@ -446,7 +463,7 @@ export function TransactionList({
     }
   }
 
-  if (transactions.length === 0) {
+  if (transactions.length === 0 && movementEntries.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
         {emptyMessage}
@@ -486,7 +503,7 @@ export function TransactionList({
                 <p className="min-w-0 text-xs font-medium text-[var(--ink)]">
                   {formatDayHeading(group.date)}
                   <span className="ml-1.5 font-normal text-[var(--muted)]">
-                    {group.items.length} 筆
+                    {group.items.length + group.movements.length} 筆
                   </span>
                 </p>
                 <div className="flex shrink-0 items-center gap-1">
@@ -1003,6 +1020,24 @@ export function TransactionList({
                   </li>
                 );
               })}
+              {group.movements.map((movement) => (
+                <li key={`movement-${movement.id}`}>
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <span className="inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white shadow-2xs" aria-hidden>
+                      <svg className="h-3.5 w-3.5 stroke-current stroke-2" fill="none" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0-4-4m4 4-4 4M16 17H4m0 0 4 4m-4-4 4-4" />
+                      </svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-[var(--ink)]">{movement.title}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{movement.detail} · 資金異動 · 不計入收支</span>
+                    </span>
+                    <span className={`shrink-0 text-xs font-semibold tabular-nums ${movement.direction === "in" ? "text-emerald-700" : "text-[var(--ink)]"}`}>
+                      {movement.direction === "in" ? "+" : "−"}{formatMoney(movement.amount, currency)}
+                    </span>
+                  </div>
+                </li>
+              ))}
             </ul>
           </section>
         );

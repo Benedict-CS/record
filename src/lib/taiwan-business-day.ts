@@ -45,7 +45,8 @@ export const US_VOO_SCHEDULE = {
   reserveTwd: 21000,
 } as const;
 
-export const MONTHLY_RENT_RESERVE_TWD = 15000;
+export const INVESTMENT_START_MONTH = "2026-12";
+export const MONTHLY_RENT_RESERVE_TWD = 10500;
 
 export function toTaiwanDateKey(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
