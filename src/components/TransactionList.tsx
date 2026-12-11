@@ -47,7 +47,7 @@ import {
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { runSync } from "@/lib/sync/engine";
 import { formatShares, formatStockPrice } from "@/lib/stocks";
-import type { StockTrade } from "@/lib/types";
+import type { StockSettlementMovement } from "@/lib/stock-settlement-movements";
 import type { Account, Category, Transaction } from "@/lib/types";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = {
@@ -150,19 +150,7 @@ function IconTrash({ className }: { className?: string }) {
 const actionBtn =
   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors active:bg-[var(--paper)]";
 
-export type LedgerMovementEntry = {
-  id: string;
-  date: string;
-  title: string;
-  detail: string;
-  amount: number;
-  direction: "in" | "out";
-  trade: StockTrade;
-  stockName: string;
-  bankName: string;
-  quoteCurrency: "TWD" | "USD";
-  editHref: string;
-};
+export type LedgerMovementEntry = StockSettlementMovement;
 
 export function TransactionList({
   transactions,
@@ -1042,7 +1030,7 @@ export function TransactionList({
                       <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{movement.detail} · 資金異動 · 不計入收支</span>
                     </span>
                     <span className={`shrink-0 text-xs font-semibold tabular-nums ${movement.direction === "in" ? "text-emerald-700" : "text-[var(--ink)]"}`}>
-                      {movement.direction === "in" ? "+" : "−"}{formatMoney(movement.amount, currency)}
+                      {movement.amount === 0 ? "" : movement.direction === "in" ? "+" : "−"}{formatMoney(movement.amount, currency)}
                     </span>
                     <div className="relative shrink-0" data-row-menu>
                       <button type="button" aria-label={`更多：${movement.title}`} aria-expanded={menuId === `movement-${movement.id}`} onClick={() => setMenuId((current) => current === `movement-${movement.id}` ? null : `movement-${movement.id}`)} className={actionBtn}>
@@ -1051,7 +1039,7 @@ export function TransactionList({
                       {menuId === `movement-${movement.id}` ? (
                         <div role="menu" className="absolute right-0 top-10 z-30 min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] py-1 shadow-lg">
                           <button type="button" role="menuitem" className="w-full px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => { setMenuId(null); setMovementDetail(movement); }}>查看明細</button>
-                          <Link role="menuitem" href={movement.editHref} className="block w-full px-3 py-2.5 text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => setMenuId(null)}>編輯交易</Link>
+                          {movement.trades.length === 1 ? <Link role="menuitem" href={`/holdings?editStockTrade=${encodeURIComponent(movement.trades[0].id)}`} className="block w-full px-3 py-2.5 text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => setMenuId(null)}>編輯交易</Link> : null}
                         </div>
                       ) : null}
                     </div>
@@ -1072,12 +1060,21 @@ export function TransactionList({
             </div>
             <dl className="grid grid-cols-2 gap-y-2 text-xs">
               <dt className="text-[var(--muted)]">標的</dt><dd className="text-right text-[var(--ink)]">{movementDetail.stockName}</dd>
-              <dt className="text-[var(--muted)]">{movementDetail.trade.action === "dividend" ? "股息" : "成交"}</dt><dd className="text-right text-[var(--ink)]">{movementDetail.trade.action === "dividend" ? formatMoney(movementDetail.trade.total_amount, currency) : `${movementDetail.trade.action === "buy" ? "買進" : "賣出"} ${formatShares(movementDetail.trade.shares)} 股 × ${formatStockPrice(movementDetail.trade.price, movementDetail.quoteCurrency)}${movementDetail.quoteCurrency === "USD" ? " USD" : ""}`}</dd>
-              <dt className="text-[var(--muted)]">手續費</dt><dd className="text-right tabular-nums text-[var(--ink)]">{formatMoney(movementDetail.trade.fee_twd ?? movementDetail.trade.fee, currency)}</dd>
-              <dt className="text-[var(--muted)]">交割日期</dt><dd className="text-right text-[var(--ink)]">{movementDetail.trade.settlement_date ?? movementDetail.trade.trade_date}</dd>
+              <dt className="text-[var(--muted)]">交割日</dt><dd className="text-right text-[var(--ink)]">{movementDetail.date}</dd>
               <dt className="text-[var(--muted)]">資金來源</dt><dd className="text-right text-[var(--ink)]">{movementDetail.bankName}</dd>
             </dl>
-            <Link href={movementDetail.editHref} className="inline-flex min-h-10 items-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 text-sm font-semibold text-[#2563EB]" onClick={() => setMovementDetail(null)}>編輯交易</Link>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[var(--muted)]">交易明細</p>
+              {movementDetail.trades.map((trade) => (
+                <div key={trade.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+                  <div className="min-w-0 text-xs">
+                    <p className="truncate font-medium text-[var(--ink)]">{trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"}{trade.action === "dividend" ? "" : ` ${formatShares(trade.shares)} × ${formatStockPrice(trade.price, movementDetail.quoteCurrency)}${movementDetail.quoteCurrency === "USD" ? " USD" : ""}`}</p>
+                    <p className="mt-0.5 text-[var(--muted)]">金額 {formatMoney(trade.total_amount, currency)} · 費用 {formatMoney(trade.fee_twd ?? trade.fee, currency)}</p>
+                  </div>
+                  <Link href={`/holdings?editStockTrade=${encodeURIComponent(trade.id)}`} className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]" onClick={() => setMovementDetail(null)}>編輯</Link>
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
       </BottomSheet>

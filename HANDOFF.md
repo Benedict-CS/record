@@ -119,3 +119,14 @@
 - Month/year/range/all scopes now show buy investment amount (TWD settlement amount, fees included), buy count, per-ticker shares bought, and—when present—sale proceeds/count and shares sold. Buy/sell volumes remain separated; dividends are excluded from trading volume.
 - Removed duplicate unit copy so `formatShares()` is not followed by a second `股`.
 - No schema or query changes. Verification and release status to be appended after this change is tested and deployed.
+
+## 2026-12-11: net same-day stock settlement and distinguish sells
+
+- `groupStockSettlementTrades()` groups same stock + bank + settlement date cash flows. Buys are negative cash, sells/dividends positive; same-day buy/sell rows show the net (the 12/11 0050 example settles as +NT$5 from NT$4,769 sale proceeds less NT$4,764 purchase cost).
+- Holdings shows a pending net settlement summary when both buy and sell legs share a settlement date, while keeping each original trade and its settle/edit controls visible for reconciliation.
+- Liquidity and Cathay available-balance calculations now reserve pending net stock cash flow (`pending buys - pending sells`), so a same-day pair of NT$4,764 buy and NT$4,769 sell reserves only NT$5 instead of NT$4,764. At settlement, the bank balance receives the same +NT$5 and the reservation clears, so it does not create a double gain.
+- Home and Calendar now show one net cash movement for grouped settled trades, and the movement detail sheet retains every underlying trade with per-trade edit links. Zero-net events remain visible as records.
+- Recent stock trade rows use distinct soft blue buy and soft rose sell badges/backgrounds.
+- Reports show period net invested cash (buy amounts minus net sale proceeds), per-ticker period net share count, and current per-ticker holdings. Different stock symbols are never summed into one share total. Sale proceeds remain separate from buy investment.
+- Added a unit scenario for the +NT$5 same-day 0050 buy/sell settlement in `src/lib/stocks.test.ts`.
+- No migration or Supabase query added. `npm test`, production build, targeted ESLint, and `git diff --check` passed. Release follows by one push to `main`; do not run a separate Vercel deploy.

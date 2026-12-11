@@ -26,7 +26,7 @@ import {
   yearlyTotals,
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
-import { formatShares } from "@/lib/stocks";
+import { formatShares, summarizeStockPortfolio } from "@/lib/stocks";
 import {
   calendarDateInYear,
   formatMoney,
@@ -194,6 +194,8 @@ export function ReportsPage() {
     return true;
   }), [stockTrades, today, scope, year, month, rangeBounds]);
   const stockActivity = useMemo(() => {
+    const currentPositions = summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0).positions;
+    const currentSharesByTicker = new Map(currentPositions.map(({ holding, shares }) => [holding.ticker || holding.name, shares]));
     const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
     const byTicker = new Map<string, { bought: number; sold: number }>();
     let buyAmount = 0;
@@ -220,9 +222,15 @@ export function ReportsPage() {
       sellAmount,
       buyCount,
       sellCount,
-      byTicker: [...byTicker.entries()],
+      netInvested: buyAmount - sellAmount,
+      byTicker: [...byTicker.entries()].map(([ticker, shares]) => ({
+        ticker,
+        ...shares,
+        net: shares.bought - shares.sold,
+        current: currentSharesByTicker.get(ticker) ?? 0,
+      })),
     };
-  }, [holdings, scopedStockTrades]);
+  }, [book?.stock_usd_twd_rate, holdings, scopedStockTrades, stockTrades]);
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
     [activeTransactions, categories],
@@ -696,12 +704,19 @@ export function ReportsPage() {
                   </div>
                 ) : null}
               </div>
+              <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-[var(--line)] pt-2">
+                <p className="text-[11px] text-[var(--muted)]">本期淨投入（買進－賣出）</p>
+                <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(stockActivity.netInvested, currency)}</p>
+              </div>
               <div className="mt-2 space-y-1 border-t border-[var(--line)] pt-2 text-xs text-[var(--muted)]">
-                {stockActivity.byTicker.map(([ticker, shares]) => (
-                  <p key={ticker} className="flex justify-between gap-3">
-                    <span className="font-medium text-[var(--ink)]">{ticker}</span>
-                    <span className="text-right">{shares.bought > 0 ? `買進 ${formatShares(shares.bought)}` : ""}{shares.bought > 0 && shares.sold > 0 ? " · " : ""}{shares.sold > 0 ? `賣出 ${formatShares(shares.sold)}` : ""}</span>
-                  </p>
+                {stockActivity.byTicker.map((shares) => (
+                  <div key={shares.ticker}>
+                    <p className="flex justify-between gap-3">
+                      <span className="font-medium text-[var(--ink)]">{shares.ticker}</span>
+                      <span>目前 {formatShares(shares.current)}</span>
+                    </p>
+                    <p className="mt-0.5 text-right">{shares.bought > 0 ? `買 ${formatShares(shares.bought)}` : ""}{shares.bought > 0 && shares.sold > 0 ? " · " : ""}{shares.sold > 0 ? `賣 ${formatShares(shares.sold)}` : ""}{" · "}{shares.net > 0 ? "淨買" : shares.net < 0 ? "淨賣" : "持平"} {formatShares(Math.abs(shares.net))}</p>
+                  </div>
                 ))}
               </div>
             </section>

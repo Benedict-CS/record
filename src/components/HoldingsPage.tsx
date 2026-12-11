@@ -652,14 +652,15 @@ export function HoldingsPage() {
     liquidAssets
       .reduce((sum, holding) => sum + holding.amount, 0),
   );
+  const pendingStockNet = roundMoney(stockSummary.pendingBuyTotal - stockSummary.pendingSellTotal);
   const liquidTotal = roundMoney(
-    liquidBalance - stockSummary.pendingBuyTotal - creditSummary.totalUnpaidDebt,
+    liquidBalance - pendingStockNet - creditSummary.totalUnpaidDebt,
   );
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
     .sort((a, b) => a.sort_order - b.sort_order)[0];
   const cathayAvailable = cathaySavings
-    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - stockSummary.pendingBuyTotal)
+    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - pendingStockNet)
     : null;
   const today = todayLocal();
   const maturingHoldings = useMemo(
@@ -845,17 +846,17 @@ export function HoldingsPage() {
                 <span className="text-[var(--muted)]">活存＋定存餘額</span>
                 <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidBalance, currency)}</span>
               </div>
-              {stockSummary.pendingBuyTotal > 0 ? (
+              {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">待交割股票款（先從可用資金保留）</span>
-                  <span className="font-semibold tabular-nums text-[#B45309]">-{formatMoney(stockSummary.pendingBuyTotal, currency)}</span>
+                  <span className="text-[var(--muted)]">待交割股票淨額（先從可用資金保留）</span>
+                  <span className="font-semibold tabular-nums text-[#B45309]">{pendingStockNet > 0 ? "-" : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
                 </div>
               ) : null}
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="text-[var(--muted)]">待繳信用卡卡費（尚未扣款）</span>
                 <span className="font-semibold tabular-nums text-[#B45309]">{creditSummary.totalUnpaidDebt > 0 ? `-${formatMoney(creditSummary.totalUnpaidDebt, currency)}` : formatMoney(0, currency)}</span>
               </div>
-              {stockSummary.pendingBuyTotal > 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票款先從可用資金保留，到交割日才從國泰活存扣除。</p> : null}
+              {pendingStockNet !== 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票待交割買賣先按淨額計入可用資金，交割日再更新國泰活存。</p> : null}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">設定待繳（不扣款）</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>

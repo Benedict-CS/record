@@ -28,6 +28,7 @@ import {
 } from "@/lib/stocks";
 import { formatMoney, todayLocal } from "@/lib/format";
 import { roundMoney } from "@/lib/calculator";
+import { groupStockSettlementTrades } from "@/lib/stock-settlement-movements";
 import { useToast } from "@/components/ToastProvider";
 import { runSync } from "@/lib/sync/engine";
 import type { Holding, StockTrade, StockTradeAction } from "@/lib/types";
@@ -55,6 +56,13 @@ export function StockPortfolioPanel({
   const currency = book?.currency ?? "TWD";
   const usdTwdRate = book?.stock_usd_twd_rate ?? 0;
   const summary = useMemo(() => summarizeStockPortfolio(holdings, trades, usdTwdRate), [holdings, trades, usdTwdRate]);
+  const pendingNetSettlements = useMemo(
+    () => groupStockSettlementTrades(trades, holdings, "pending").filter((movement) =>
+      movement.trades.some((trade) => trade.action === "buy") &&
+      movement.trades.some((trade) => trade.action === "sell"),
+    ),
+    [holdings, trades],
+  );
 
   const [tradeHolding, setTradeHolding] = useState<Holding | null>(null);
   const [action, setAction] = useState<StockTradeAction>("buy");
@@ -357,7 +365,51 @@ export function StockPortfolioPanel({
       {unfilledDca.length ? <section className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] p-3"><div><h3 className="text-xs font-semibold text-[#1D4ED8]">定期定額待補成交股數</h3><p className="mt-0.5 text-[10px] leading-relaxed text-[#475569]">固定扣款已移入股票資產；成交後補記股數、價格及實際台幣金額，不會重複扣款。</p></div>{unfilledDca.map((transaction) => { const holding = holdings.find((row) => row.id === transaction.target_holding_id); return holding ? <div key={transaction.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{transaction.date} · {holding.name}</p><p className="text-[10px] text-[var(--muted)]">已轉入 {formatMoney(transaction.amount, currency)} · {transaction.note}</p></div><button className={softBlue} onClick={() => openDcaFill(holding, transaction.id, transaction.date)}>補記成交</button></div> : null; })}</section> : null}
       <section className="space-y-1.5">
         <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-[var(--muted)]">{showAllTrades ? "全部交易紀錄" : "最近交易紀錄"}</h3>{trades.length > 8 ? <button className="text-xs font-medium text-[#2563EB]" onClick={() => setShowAllTrades((value) => !value)}>{showAllTrades ? "收合" : `查看全部 ${trades.length} 筆`}</button> : null}</div>
-        {(showAllTrades ? trades : trades.slice(0, 8)).map((trade) => { const holding = holdings.find((row) => row.id === trade.holding_id); const tradeCurrency = holding?.market === "US" ? "USD" : "TWD"; const settlementLabel = trade.action === "dividend" ? "股利已入帳" : trade.settlement_status === "pending" ? `待交割 · ${trade.settlement_date ?? "日期未設定"}` : `已交割 · ${trade.settlement_date ?? trade.trade_date}`; return <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2"><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--ink)]">{trade.trade_date} · {holding?.ticker || holding?.name} · {trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"} {trade.action !== "dividend" ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}` : ""} · {formatMoney(trade.total_amount, currency)}</p><p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementLabel}{trade.funded_by_dividend ? " · 股息再投入" : ""}</p></div><div className="flex shrink-0 gap-1"><button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button>{trade.action !== "dividend" ? trade.settlement_status === "pending" ? <button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button> : <button className={softBlue} onClick={() => void cancelSettlement(trade.id)}>取消交割</button> : null}</div></div>; })}
+        {pendingNetSettlements.length > 0 ? (
+          <div className="space-y-2 rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] p-3">
+            <p className="text-xs font-semibold text-[#1D4ED8]">待交割淨額</p>
+            {pendingNetSettlements.map((movement) => (
+              <div key={movement.id} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-[var(--ink)]">{movement.stockName} · {movement.date} · {movement.bankName}</p>
+                  <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">{movement.detail}</p>
+                </div>
+                <p className={`shrink-0 text-sm font-semibold tabular-nums ${movement.direction === "in" ? "text-emerald-700" : "text-rose-700"}`}>
+                  {movement.amount === 0 ? "±" : movement.direction === "in" ? "+" : "−"}{formatMoney(movement.amount, currency)}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {(showAllTrades ? trades : trades.slice(0, 8)).map((trade) => {
+          const holding = holdings.find((row) => row.id === trade.holding_id);
+          const tradeCurrency = holding?.market === "US" ? "USD" : "TWD";
+          const isBuy = trade.action === "buy";
+          const isSell = trade.action === "sell";
+          const settlementLabel = trade.action === "dividend" ? "股利已入帳" : trade.settlement_status === "pending" ? `待交割 · ${trade.settlement_date ?? "日期未設定"}` : `已交割 · ${trade.settlement_date ?? trade.trade_date}`;
+          const actionLabel = isBuy ? "買進" : isSell ? "賣出" : "股利";
+          const actionStyle = isBuy
+            ? "border-[#BFDBFE] bg-[#F0F7FF] text-[#2563EB]"
+            : isSell
+              ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
+              : "border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]";
+          return (
+            <div key={trade.id} className={`flex items-center justify-between gap-2 border-b border-[var(--line)] py-2 ${isSell ? "bg-[#FFF8F8]/70" : ""}`}>
+              <div className="min-w-0">
+                <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--ink)]">
+                  <span className="shrink-0">{trade.trade_date} · {holding?.ticker || holding?.name}</span>
+                  <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${actionStyle}`}>{actionLabel}</span>
+                  {trade.action !== "dividend" ? <span className="min-w-0 truncate">{formatShares(trade.shares)} × {formatStockPrice(trade.price, tradeCurrency)}{tradeCurrency === "USD" ? " USD" : ""} · {formatMoney(trade.total_amount, currency)}</span> : <span className="truncate">{formatMoney(trade.total_amount, currency)}</span>}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[var(--muted)]">{settlementLabel}{trade.funded_by_dividend ? " · 股息再投入" : ""}</p>
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <button className={softBlue} onClick={() => openEditTrade(trade)}>編輯</button>
+                {trade.action !== "dividend" ? trade.settlement_status === "pending" ? <button className={softBlue} onClick={() => void markSettled(trade.id)}>已交割</button> : <button className={softBlue} onClick={() => void cancelSettlement(trade.id)}>取消交割</button> : null}
+              </div>
+            </div>
+          );
+        })}
       </section>
 
       <BottomSheet open={Boolean(tradeHolding)} onClose={() => setTradeHolding(null)} title={`${action === "buy" ? "買進" : action === "sell" ? "賣出" : "記錄股利"}${tradeHolding ? ` · ${tradeHolding.name}` : ""}`} description={isUs ? "美股價格以 USD 輸入，實際扣款／入帳以 TWD 記錄。" : action === "buy" ? "買進款先從可用流動資金保留，台股一般於 T+2 從國泰活存扣款。" : "依成交通知輸入成交價、費用與日期。"}>

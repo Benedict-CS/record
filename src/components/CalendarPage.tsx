@@ -270,10 +270,7 @@ export function CalendarPage() {
     return transactions.filter((tx) => tx.date === selectedDate);
   }, [selectedDate, dayMap, transactions]);
   const panelMovements = useMemo(() => listStockSettlementMovements(stockTrades, holdings, selectedDate)
-    .map((movement) => ({
-      ...movement,
-      editHref: `/holdings?editStockTrade=${encodeURIComponent(movement.id)}`,
-    } satisfies LedgerMovementEntry)), [stockTrades, holdings, selectedDate]);
+    .map((movement) => movement satisfies LedgerMovementEntry), [stockTrades, holdings, selectedDate]);
   const stockMovementsByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const movement of listStockSettlementMovements(stockTrades, holdings)) {
@@ -381,6 +378,7 @@ export function CalendarPage() {
                 const dateKey = toDateKey(year, month, day);
                 const bucket = dayMap.get(dateKey);
                 const stockMovementAmount = stockMovementsByDate.get(dateKey) ?? 0;
+                const hasStockMovement = stockMovementsByDate.has(dateKey);
                 const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
@@ -404,7 +402,7 @@ export function CalendarPage() {
                     `收入 ${formatMoney(bucket.income, currency)}`,
                   );
                 }
-                if (stockMovementAmount > 0) labelParts.push(`股票交割 ${formatMoney(stockMovementAmount, currency)}`);
+                if (hasStockMovement) labelParts.push(`股票交割 ${formatMoney(stockMovementAmount, currency)}`);
 
                 return (
                   <button
@@ -469,7 +467,7 @@ export function CalendarPage() {
                           +{compactMoney(bucket.income, currency)}
                         </span>
                       ) : null}
-                      {stockMovementAmount > 0 ? (
+                      {hasStockMovement ? (
                         <span className="block truncate text-[10px] tabular-nums leading-tight text-sky-700 md:text-xs">
                           交割 {compactMoney(stockMovementAmount, currency)}
                         </span>

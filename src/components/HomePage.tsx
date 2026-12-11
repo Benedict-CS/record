@@ -334,10 +334,7 @@ export function HomePage() {
                 categories={categories}
                 onEdit={setEditing}
                 onAddForDate={openAdd}
-                movementEntries={typeFilter === "all" ? settledStockMovements.map((movement) => ({
-                  ...movement,
-                  editHref: `/holdings?editStockTrade=${encodeURIComponent(movement.id)}`,
-                } satisfies LedgerMovementEntry)) : []}
+                movementEntries={typeFilter === "all" ? settledStockMovements.map((movement) => movement satisfies LedgerMovementEntry) : []}
                 groupByDay
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"
               />

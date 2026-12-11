@@ -13,6 +13,7 @@ import {
   recomputeStockPosition,
   summarizeStockPortfolio,
 } from "./stocks";
+import { groupStockSettlementTrades, listStockSettlementMovements } from "./stock-settlement-movements";
 import type { Holding, StockTrade } from "./types";
 
 // 2026-12-08 is Tuesday -> T+2 is Thursday 2026-12-10
@@ -143,6 +144,27 @@ const unreservedPortfolio = summarizeStockPortfolio([stock], [
 ]);
 assert.equal(unreservedPortfolio.pendingBuyUnreservedTotal, 2001);
 assert.equal(portfolio.pendingTrades.length, 1);
+
+const settlementBank: Holding = { ...stock, id: "bank1", name: "國泰", kind: "savings", ticker: null };
+const sameDayBuy: StockTrade = {
+  ...trades[0], id: "same-day-buy", trade_date: "2026-12-11", settlement_date: "2026-12-15",
+  settlement_status: "pending", shares: 55, price: 86.6, total_amount: 4764,
+};
+const sameDaySell: StockTrade = {
+  ...sameDayBuy, id: "same-day-sell", action: "sell", shares: 55, price: 86.8, total_amount: 4769,
+};
+const pendingNet = groupStockSettlementTrades([sameDayBuy, sameDaySell], [stock, settlementBank], "pending");
+assert.equal(pendingNet.length, 1);
+assert.equal(pendingNet[0].amount, 5);
+assert.equal(pendingNet[0].direction, "in");
+assert.match(pendingNet[0].title, /買賣交割淨額/);
+const settledNet = listStockSettlementMovements(
+  [{ ...sameDayBuy, settlement_status: "settled" }, { ...sameDaySell, settlement_status: "settled" }],
+  [stock, settlementBank],
+  "2026-12-15",
+);
+assert.equal(settledNet.length, 1);
+assert.equal(settledNet[0].amount, 5);
 
 const stock56 = {
   ...stock,
