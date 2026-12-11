@@ -130,3 +130,11 @@
 - Reports show period net invested cash (buy amounts minus net sale proceeds), per-ticker period net share count, and current per-ticker holdings. Different stock symbols are never summed into one share total. Sale proceeds remain separate from buy investment.
 - Added a unit scenario for the +NT$5 same-day 0050 buy/sell settlement in `src/lib/stocks.test.ts`.
 - No migration or Supabase query added. `npm test`, production build, targeted ESLint, and `git diff --check` passed. Release follows by one push to `main`; do not run a separate Vercel deploy.
+
+## 2026-12-11: Taiwan trade principal rounds down to whole TWD
+
+- Taiwan stock notional is now floored to whole TWD before applying commission and tax. Example: 55 × NT$86.30 = NT$4,746.50; principal records as NT$4,746, and a NT$1 buy fee makes the cash total NT$4,747.
+- Buy commission estimates, sell tax estimates, the fee-threshold hint, create preview, edit preview, and saved TWD trade totals use the same `taiwanStockGrossAmount()` rule. USD settlement remains based on actual entered TWD amount.
+- Stock trade list keeps blue Buy and red Sell badges but no longer tints the entire sell row.
+- Added tests for 55 × 86.30 floor and buy total with NT$1 commission. Existing saved trade can be corrected through Edit + Save; the update path applies the amount delta to its linked savings holding.
+- Validation and deployment status to follow.

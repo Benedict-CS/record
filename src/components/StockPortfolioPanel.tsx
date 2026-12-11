@@ -24,6 +24,7 @@ import {
   roundShares,
   roundStockPrice,
   summarizeStockPortfolio,
+  taiwanStockGrossAmount,
   TAIWAN_ONE_DOLLAR_FEE_LIMIT,
 } from "@/lib/stocks";
 import { formatMoney, todayLocal } from "@/lib/format";
@@ -104,9 +105,9 @@ export function StockPortfolioPanel({
     ? 0
     : isUs
       ? action === "buy" ? 0.1 : 0
-      : estimateTaiwanStockFee(Math.round(enteredShares * priceValue), { discount: 0.28, minFee: 1 });
+      : estimateTaiwanStockFee(taiwanStockGrossAmount(enteredShares, priceValue), { discount: 0.28, minFee: 1 });
   const taxEstimate = tradeHolding && action === "sell" && !isUs
-    ? estimateTaiwanStockTax(Math.round(enteredShares * priceValue), isEtfTicker(tradeHolding.ticker || tradeHolding.name))
+    ? estimateTaiwanStockTax(taiwanStockGrossAmount(enteredShares, priceValue), isEtfTicker(tradeHolding.ticker || tradeHolding.name))
     : 0;
   const feeValue = fee === "" ? feeEstimate : Number(fee);
   const taxValue = tax === "" ? taxEstimate : Number(tax);
@@ -394,7 +395,7 @@ export function StockPortfolioPanel({
               ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
               : "border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]";
           return (
-            <div key={trade.id} className={`flex items-center justify-between gap-2 border-b border-[var(--line)] py-2 ${isSell ? "bg-[#FFF8F8]/70" : ""}`}>
+            <div key={trade.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-2">
               <div className="min-w-0">
                 <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--ink)]">
                   <span className="shrink-0">{trade.trade_date} · {holding?.ticker || holding?.name}</span>
@@ -421,7 +422,7 @@ export function StockPortfolioPanel({
           {isUs ? <div className="space-y-1"><label className="block text-xs text-[var(--muted)]">實際{action === "sell" || action === "dividend" ? "入帳" : "扣款"}台幣金額（TWD）<input required type="number" min="0.01" step="0.01" placeholder={estimatedTwd ? estimatedTwd.toFixed(2) : "請輸入對帳實際金額"} value={actualTwd} onChange={(event) => setActualTwd(event.target.value)} className={`${fieldClass} mt-1`} /></label>{estimatedTwd > 0 && !actualTwd ? <button type="button" className="text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(estimatedTwd.toFixed(2))}>帶入參考匯率試算 {formatMoney(estimatedTwd, currency)}</button> : null}</div> : null}
           {!sourceTransactionId ? <label className="block text-xs text-[var(--muted)]">台幣交割存款<select value={bankId} onChange={(event) => setBankId(event.target.value)} className={`${fieldClass} mt-1`}>{bankHoldings.map((bank) => <option key={bank.id} value={bank.id}>{bank.name}（餘額 {formatMoney(bank.amount, currency)}）</option>)}</select></label> : <p className="rounded-xl bg-[#F0F7FF] px-3 py-2 text-xs text-[#1D4ED8]">已從定期定額移入台幣資產，這次補記不會重複扣款。</p>}
           {action !== "dividend" ? <div className="grid grid-cols-2 gap-2"><label className="text-xs text-[var(--muted)]">{isUs ? "手續費（USD）" : "估算手續費（TWD）"}<input type="number" min="0" step={isUs ? "0.01" : "1"} value={fee === "" ? feeEstimate || "" : fee} onChange={(event) => setFee(event.target.value)} className={`${fieldClass} mt-1`} /></label>{action === "sell" ? <label className="text-xs text-[var(--muted)]">{isUs ? "證交稅（USD）" : "估算證交稅（TWD）"}<input type="number" min="0" step={isUs ? "0.01" : "1"} value={tax === "" ? taxEstimate || "" : tax} onChange={(event) => setTax(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}</div> : null}
-          {action === "buy" && !sourceTransactionId ? <>{!isUs ? <p className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">{Math.round(numericShares * priceValue) <= TAIWAN_ONE_DOLLAR_FEE_LIMIT ? `成交金額 ${formatMoney(Math.round(numericShares * priceValue), currency)}，在 ${formatMoney(TAIWAN_ONE_DOLLAR_FEE_LIMIT, currency)} 內，鎖定 1 元手續費；距上限剩 ${formatMoney(Math.max(0, TAIWAN_ONE_DOLLAR_FEE_LIMIT - Math.round(numericShares * priceValue)), currency)}。` : "超過 5,012 元，依 0.1425% × 2.8 無條件捨去估算；仍可按對帳單修正。"}</p> : null}<label className="flex min-h-9 items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={fundedByDividend} onChange={(event) => setFundedByDividend(event.target.checked)} />使用股息再投入</label></> : null}
+          {action === "buy" && !sourceTransactionId ? <>{!isUs ? <p className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">{numericShares > 0 && priceValue > 0 ? `${numericShares} × ${formatStockPrice(priceValue, currency)} = ${(numericShares * priceValue).toFixed(2)}，台幣成交本金取整為 ${formatMoney(taiwanStockGrossAmount(numericShares, priceValue), currency)}。${taiwanStockGrossAmount(numericShares, priceValue) <= TAIWAN_ONE_DOLLAR_FEE_LIMIT ? `在 ${formatMoney(TAIWAN_ONE_DOLLAR_FEE_LIMIT, currency)} 內，鎖定 1 元手續費；距上限剩 ${formatMoney(Math.max(0, TAIWAN_ONE_DOLLAR_FEE_LIMIT - taiwanStockGrossAmount(numericShares, priceValue)), currency)}。` : "手續費依 0.1425% × 2.8 無條件捨去估算；仍可按對帳單修正。"}` : `台幣成交本金以股數 × 單價計算，元以下捨去；手續費可按對帳單修正。`}</p> : null}<label className="flex min-h-9 items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={fundedByDividend} onChange={(event) => setFundedByDividend(event.target.checked)} />使用股息再投入</label></> : null}
           {action !== "dividend" ? <div className="grid grid-cols-2 gap-2"><label className="text-xs text-[var(--muted)]">成交日期<input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setSettlementDate(defaultSettlementDate(event.target.value)); }} className={`${fieldClass} mt-1`} /></label>{!isUs ? <label className="text-xs text-[var(--muted)]">預計交割日<input required type="date" value={settlementDate} onChange={(event) => setSettlementDate(event.target.value)} className={`${fieldClass} mt-1`} /></label> : null}</div> : null}
           {action !== "dividend" && !isUs ? <label className="flex min-h-9 items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" checked={settled} onChange={(event) => setSettled(event.target.checked)} />已交割</label> : null}
           <div className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">{isUs ? `實際 USD/TWD ${effectiveFx > 0 ? effectiveFx.toFixed(6) : "待輸入"} · ` : "台幣"}{action === "dividend" ? "入帳" : action === "buy" ? "預扣／扣款" : "賣出入帳"} <strong className="text-[var(--ink)]">{formatMoney(tradeTotal, currency)}</strong>{isUs && action === "dividend" ? ` · 稅後 ${formatUsd(Math.max(0, nativeGross - usWithholding))}` : ""}</div>

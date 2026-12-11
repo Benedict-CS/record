@@ -112,6 +112,12 @@ export function estimateTaiwanStockTax(
   return Math.floor(grossAmount * (isEtf ? 0.001 : 0.003));
 }
 
+/** Taiwan trade principal is recorded in whole TWD; drop fractional dollars before fees/tax. */
+export function taiwanStockGrossAmount(shares: number, price: number): number {
+  const gross = Math.max(0, shares) * Math.max(0, price);
+  return Math.floor(gross + Number.EPSILON * Math.max(1, gross));
+}
+
 export function computeTradeTotal(input: {
   action: StockTradeAction;
   shares: number;
@@ -123,7 +129,7 @@ export function computeTradeTotal(input: {
   if (input.action === "dividend") {
     return roundMoney(Math.max(0, input.dividendAmount ?? input.price));
   }
-  const gross = Math.round(Math.max(0, input.shares) * Math.max(0, input.price));
+  const gross = taiwanStockGrossAmount(input.shares, input.price);
   const fee = roundMoney(Math.max(0, input.fee));
   const tax = roundMoney(Math.max(0, input.tax));
   if (input.action === "buy") {

@@ -12,6 +12,7 @@ import {
   roundStockPrice,
   recomputeStockPosition,
   summarizeStockPortfolio,
+  taiwanStockGrossAmount,
 } from "./stocks";
 import { groupStockSettlementTrades, listStockSettlementMovements } from "./stock-settlement-movements";
 import type { Holding, StockTrade } from "./types";
@@ -49,6 +50,8 @@ assert.equal(
 );
 assert.equal(computeTradeTotal({ action: "buy", shares: 50, price: 91.2, fee: 1, tax: 0 }), 4561);
 assert.equal(computeTradeTotal({ action: "buy", shares: 100, price: 46.34, fee: 1, tax: 0 }), 4635);
+assert.equal(taiwanStockGrossAmount(55, 86.3), 4746);
+assert.equal(computeTradeTotal({ action: "buy", shares: 55, price: 86.3, fee: 1, tax: 0 }), 4747);
 assert.equal(
   computeTradeTotal({ action: "sell", shares: 10, price: 220, fee: 1, tax: 2 }),
   2197,
