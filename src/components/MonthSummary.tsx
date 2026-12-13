@@ -140,9 +140,9 @@ export function MonthSummary({
         <p className="mt-2 text-[11px] tabular-nums text-[var(--muted)]">
           {Math.abs(spendDelta) < 0.005
             ? isCurrentMonth
-              ? "支出和上月同一天一樣"
-              : "支出和上月一樣"
-            : `${isCurrentMonth ? "支出比上月同期" : "支出比上月"}${
+              ? "自付支出和上月同一天一樣"
+              : "自付支出和上月一樣"
+            : `${isCurrentMonth ? "自付支出比上月同期" : "自付支出比上月"}${
                 spendDelta > 0 ? "多" : "少"
               } ${formatMoney(Math.abs(spendDelta), currency)}`}
         </p>

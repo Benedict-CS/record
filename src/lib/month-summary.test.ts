@@ -1,5 +1,6 @@
 import {
   categoryBreakdown,
+  compareSummaries,
   computeAccountFlowTotals,
   csvCell,
   dailyAverageExpense,
@@ -96,6 +97,10 @@ assert(withReimb.reimbursablePending === 400, "only pending reimbursable counted
 assert(withReimb.expense === 1588, "full expense still counted");
 assert(withReimb.selfPay === 1488, "selfPay subtracts only received reimbursable");
 assert(withReimb.outflow === 1488, "outflow follows selfPay when no holds");
+const comparison = compareSummaries(withReimb, monthSummary([
+  tx({ type: "expense", amount: 300, date: "2026-07-10" }),
+]));
+assert(comparison.expenseDelta === 788, "spending comparison excludes pending reimbursements from both periods");
 
 const crossMonth = monthSummary([
   tx({

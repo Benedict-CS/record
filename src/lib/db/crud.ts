@@ -2387,14 +2387,19 @@ export function compareSummaries(
   previous: PeriodSummary,
 ): SummaryComparison {
   const incomeDelta = roundMoney(current.income - previous.income);
-  const expenseDelta = roundMoney(current.selfPay - previous.selfPay);
+  // Reimbursement-pending amounts are not personal spend. Compare the same
+  // out-of-pocket measure on both periods, while leaving the cash expense
+  // summary untouched until the reimbursement is actually received.
+  const currentOutOfPocket = roundMoney(Math.max(0, current.selfPay - current.reimbursablePending));
+  const previousOutOfPocket = roundMoney(Math.max(0, previous.selfPay - previous.reimbursablePending));
+  const expenseDelta = roundMoney(currentOutOfPocket - previousOutOfPocket);
   return {
     incomeDelta,
     expenseDelta,
     incomePercent:
       previous.income === 0 ? 0 : (incomeDelta / previous.income) * 100,
     expensePercent:
-      previous.selfPay === 0 ? 0 : (expenseDelta / previous.selfPay) * 100,
+      previousOutOfPocket === 0 ? 0 : (expenseDelta / previousOutOfPocket) * 100,
   };
 }
 

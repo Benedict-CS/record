@@ -138,3 +138,10 @@
 - Stock trade list keeps blue Buy and red Sell badges but no longer tints the entire sell row.
 - Added tests for 55 × 86.30 floor and buy total with NT$1 commission. Existing saved trade can be corrected through Edit + Save; the update path applies the amount delta to its linked savings holding.
 - Validation and deployment status to follow.
+
+## 2026-12-13: exclude pending reimbursements from spend comparison
+
+- `compareSummaries()` now compares out-of-pocket spending (`selfPay - reimbursablePending`) for both periods, clamped at zero. Pending reimbursements remain visible in the summary split and do not alter cash expense/balance until received.
+- Month comparison copy now says「自付支出」to make clear that it excludes reimbursable amounts still awaiting settlement.
+- Added a month-summary regression assertion showing pending reimbursement is excluded from the comparison.
+- No schema/query changes. Validation/release status to follow.
