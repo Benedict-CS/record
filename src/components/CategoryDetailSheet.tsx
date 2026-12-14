@@ -68,7 +68,7 @@ export function CategoryDetailSheet({
       });
   }, [transactions, categoryId, categoryName, kind]);
 
-  const countedRows = rows.filter((tx) => !isBorrowedPending(tx));
+  const countedRows = rows;
   const total = countedRows.reduce((sum, tx) => sum + rowAmount(tx), 0);
   const average = countedRows.length > 0 ? total / countedRows.length : 0;
   const treatRows = countedRows.filter((tx) => tx.tag === TREAT_TAG);

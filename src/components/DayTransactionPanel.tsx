@@ -6,7 +6,6 @@ import { useBook } from "@/components/BookProvider";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
 import { useToast } from "@/components/ToastProvider";
-import { isBorrowedPending } from "@/lib/borrowed";
 import { formatDayHeading, formatMoney } from "@/lib/format";
 import {
   expenseDisplayAmount,
@@ -43,7 +42,7 @@ export function DayTransactionPanel({
     let income = 0;
     let held = 0;
     for (const tx of transactions) {
-      if (tx.type === "expense" && !isBorrowedPending(tx)) {
+      if (tx.type === "expense") {
         expense += expenseDisplayAmount(tx);
       } else if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
         income += tx.amount;

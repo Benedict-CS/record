@@ -48,7 +48,7 @@ import {
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
-import { isBorrowedPending, normalizeBorrowedName } from "@/lib/borrowed";
+import { borrowedAmount, isBorrowedPending, normalizeBorrowedName } from "@/lib/borrowed";
 import type {
   Account,
   AccountBalance,
@@ -2184,23 +2184,31 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
   let heldOutstanding = 0;
   let reimbursablePending = 0;
   let reimbursableReceived = 0;
+  let borrowedPending = 0;
+  let borrowedPendingSpend = 0;
   let splitSettled = 0;
   for (const tx of transactions) {
-    if (isBorrowedPending(tx)) continue;
+    const isPendingBorrowedExpense = isBorrowedPending(tx);
     if (tx.type === "income") {
       if (isHoldRefundIncome(tx, refundIds)) continue;
       income += tx.amount;
     }
     if (tx.type === "expense") {
-      expense += tx.amount;
+      if (isPendingBorrowedExpense) {
+        // It is a real personal expense/liability, but not a cash outflow yet.
+        borrowedPending += borrowedAmount(tx);
+        borrowedPendingSpend += tx.amount;
+      } else {
+        expense += tx.amount;
+      }
       if (tx.reimbursable_amount != null && tx.reimbursable_amount > 0) {
         if (tx.reimbursement_status === "pending") {
           reimbursablePending += tx.reimbursable_amount;
-        } else if (tx.reimbursement_status === "received") {
+        } else if (tx.reimbursement_status === "received" && !isPendingBorrowedExpense) {
           reimbursableReceived += tx.reimbursable_amount;
         }
       }
-      if (tx.splits?.length) {
+      if (tx.splits?.length && !isPendingBorrowedExpense) {
         for (const share of tx.splits) {
           if (share.settled && share.amount > 0) {
             splitSettled += share.amount;
@@ -2219,8 +2227,9 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
   const roundedHeld = roundMoney(held);
   const roundedHeldOutstanding = roundMoney(heldOutstanding);
   const roundedReimbPending = roundMoney(reimbursablePending);
+  const roundedBorrowedPending = roundMoney(borrowedPending);
   const selfPay = roundMoney(
-    Math.max(0, roundedExpense - reimbursableReceived - splitSettled),
+    Math.max(0, roundedExpense - reimbursableReceived - splitSettled) + borrowedPendingSpend,
   );
   return {
     income: roundedIncome,
@@ -2231,6 +2240,8 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
     // Net uses full cash expense so salary/補助 income is not double-counted.
     net: roundMoney(roundedIncome - roundedExpense),
     reimbursablePending: roundedReimbPending,
+    reimbursableReceived: roundMoney(reimbursableReceived),
+    borrowedPending: roundedBorrowedPending,
     selfPay,
   };
 }
@@ -2247,7 +2258,6 @@ export function categoryBreakdown(
   const refundIds =
     type === "income" ? holdRefundIncomeIds(transactions) : new Set<string>();
   for (const tx of transactions) {
-    if (isBorrowedPending(tx)) continue;
     if (tx.type !== type) continue;
     if (type === "income" && isHoldRefundIncome(tx, refundIds)) continue;
     const key = tx.category_id;
@@ -2303,7 +2313,7 @@ export function groupTransactionsByDay(
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
       bucket.income = roundMoney(bucket.income + tx.amount);
     }
-    if (tx.type === "expense" && !isBorrowedPending(tx)) {
+    if (tx.type === "expense") {
       bucket.expense = roundMoney(bucket.expense + expenseDisplayAmount(tx));
     }
     if (tx.type === "hold") {
@@ -2329,7 +2339,6 @@ export function yearlyTotals(
   }));
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
-    if (isBorrowedPending(tx)) continue;
     const year = Number(tx.date.slice(0, 4));
     const row = years[year - startYear];
     if (!row) continue;
@@ -2353,7 +2362,6 @@ export function monthlyTotalsForYear(transactions: Transaction[]) {
   // Match monthSummary: a hold refund is not earnings.
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
-    if (isBorrowedPending(tx)) continue;
     const month = Number(tx.date.slice(5, 7));
     if (!month || month < 1 || month > 12) continue;
     if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
@@ -2375,7 +2383,7 @@ export function dailyAverageExpense(
   if (daysInPeriod <= 0) return 0;
   let expense = 0;
   for (const tx of transactions) {
-    if (tx.type === "expense" && !isBorrowedPending(tx)) {
+    if (tx.type === "expense") {
       expense += expenseDisplayAmount(tx);
     }
   }
@@ -2407,7 +2415,6 @@ export function dailyTrend(transactions: Transaction[]): DailyTrendPoint[] {
   const map = new Map<string, DailyTrendPoint>();
   const refundIds = holdRefundIncomeIds(transactions);
   for (const tx of transactions) {
-    if (isBorrowedPending(tx)) continue;
     const point = map.get(tx.date) ?? {
       date: tx.date,
       income: 0,

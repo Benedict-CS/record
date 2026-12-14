@@ -472,7 +472,7 @@ export function TransactionList({
     <div className="space-y-3">
       {groups.map((group, groupIndex) => {
         const dayExpense = group.items
-          .filter((tx) => tx.type === "expense" && !isBorrowedPending(tx))
+          .filter((tx) => tx.type === "expense")
           .reduce((sum, tx) => sum + expenseDisplayAmount(tx), 0);
         const dayHeld = group.items
           .filter((tx) => tx.type === "hold")

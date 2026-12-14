@@ -9,7 +9,6 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionList } from "@/components/TransactionList";
-import { isBorrowedPending } from "@/lib/borrowed";
 import { formatMoney } from "@/lib/format";
 import { searchBounds } from "@/lib/period-jump";
 import {
@@ -227,7 +226,7 @@ export function SearchPage() {
       if (tx.type === "income" && !isHoldRefundIncome(tx, refundIds)) {
         income += tx.amount;
       }
-      if (tx.type === "expense" && !isBorrowedPending(tx)) {
+      if (tx.type === "expense") {
         expense += expenseDisplayAmount(tx);
       }
       if (tx.type === "hold") held += tx.amount;

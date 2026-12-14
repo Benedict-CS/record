@@ -255,30 +255,38 @@ const withBorrowed = [
     borrowed_settled: true,
   }),
 ];
-assert(monthSummary(withBorrowed).selfPay === 650, "monthSummary skips pending borrowed only");
+assert(monthSummary(withBorrowed).expense === 650, "pending borrowed is not a cash expense until repaid");
+assert(monthSummary(withBorrowed).selfPay === 1450, "pending borrowed still counts as personal spending");
+assert(monthSummary(withBorrowed).borrowedPending === 800, "pending amount owed is summarized separately");
 assert(
-  categoryBreakdown(withBorrowed, [], "expense")[0].amount === 650,
-  "categoryBreakdown skips pending borrowed and counts settled borrowed",
+  compareSummaries(monthSummary(withBorrowed), monthSummary([
+    tx({ type: "expense", amount: 300, date: "2026-07-10" }),
+  ])).expenseDelta === 1150,
+  "unpaid borrowed expenses count in personal spending comparisons",
+);
+assert(
+  categoryBreakdown(withBorrowed, [], "expense")[0].amount === 1450,
+  "categoryBreakdown includes pending borrowed spending",
 );
 const borrowedDays = groupTransactionsByDay(withBorrowed);
 const aug10 = borrowedDays.find((d) => d.date === "2026-08-10");
 assert(aug10?.transactions.length === 2, "pending borrowed stays visible in day transactions");
-assert(aug10?.expense === 250, "groupTransactionsByDay excludes pending borrowed from day expense");
+assert(aug10?.expense === 1050, "groupTransactionsByDay includes pending borrowed spending");
 assert(
-  monthlyTotalsForYear(withBorrowed)[7].expense === 650,
-  "monthlyTotalsForYear skips pending borrowed",
+  monthlyTotalsForYear(withBorrowed)[7].expense === 1450,
+  "monthlyTotalsForYear includes pending borrowed spending",
 );
 assert(
-  yearlyTotals(withBorrowed, 2026, 2026)[0].expense === 650,
-  "yearlyTotals skips pending borrowed",
+  yearlyTotals(withBorrowed, 2026, 2026)[0].expense === 1450,
+  "yearlyTotals includes pending borrowed spending",
 );
 assert(
-  dailyTrend(withBorrowed).find((p) => p.date === "2026-08-10")?.expense === 250,
-  "dailyTrend skips pending borrowed",
+  dailyTrend(withBorrowed).find((p) => p.date === "2026-08-10")?.expense === 1050,
+  "dailyTrend includes pending borrowed spending",
 );
 assert(
-  dailyAverageExpense(withBorrowed, 10) === 65,
-  "dailyAverageExpense skips pending borrowed",
+  dailyAverageExpense(withBorrowed, 10) === 145,
+  "dailyAverageExpense includes pending borrowed spending",
 );
 
 // computeAccountFlowTotals skips pending borrowed and separates transfers cleanly.

@@ -8,19 +8,20 @@ function assert(condition: unknown, label: string): asserts condition {
   if (!condition) throw new Error(label);
 }
 
-// 2026 year card: spend 138952, full expense 140689, holds 22000, income 0.
+// Summary keeps received reimbursement explicit because borrowed expenses can exceed cash expenses.
 const year = {
   income: 0,
   expense: 140689,
   held: 22000,
   selfPay: 138952,
+  reimbursableReceived: 1737,
 };
 
 assert(periodSpend(year) === 138952, "spend is self pay");
 assert(periodBalance(year) === -138952, "balance equals income minus spend");
-assert(reimbursedAmount(year) === 1737, "reimbursed is the gap between cash expense and spend");
+assert(reimbursedAmount(year) === 1737, "reimbursed uses the received amount, not cash/spend difference");
 
-const withIncome = { income: 50000, expense: 8035, selfPay: 7135 };
+const withIncome = { income: 50000, expense: 8035, selfPay: 7135, reimbursableReceived: 900 };
 assert(periodBalance(withIncome) === 50000 - 7135, "income reduces the shown balance");
 assert(reimbursedAmount(withIncome) === 900, "received reimbursable is not spend");
 

@@ -17,7 +17,7 @@ export function periodBalance(
 
 /** Portion of cash expense already removed from spend by 銷帳. */
 export function reimbursedAmount(
-  summary: Pick<PeriodSummary, "expense" | "selfPay">,
+  summary: Pick<PeriodSummary, "reimbursableReceived">,
 ): number {
-  return Math.max(0, summary.expense - summary.selfPay);
+  return summary.reimbursableReceived;
 }

@@ -236,9 +236,13 @@ export interface PeriodSummary {
   net: number;
   /** Pending reimbursable amounts still awaiting 銷帳. */
   reimbursablePending: number;
+  /** Reimbursement already received and deducted from reported spend. */
+  reimbursableReceived: number;
+  /** Amount still owed to another person for expenses they advanced. */
+  borrowedPending: number;
   /**
-   * Expense minus received reimbursable (matches list / day「花」).
-   * Pending reimbursable still counts in full until 銷帳.
+   * Personal spend includes expenses someone else advanced until repaid,
+   * and subtracts received reimbursements and repaid split shares.
    */
   selfPay: number;
 }

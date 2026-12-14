@@ -145,3 +145,11 @@
 - Month comparison copy now says「自付支出」to make clear that it excludes reimbursable amounts still awaiting settlement.
 - Added a month-summary regression assertion showing pending reimbursement is excluded from the comparison.
 - No schema/query changes. Validation/release status to follow.
+
+## 2026-12-14: count unpaid borrowed expenses in spending
+
+- Pending `borrowed_from` expenses now count in personal-spending summaries, category/month/year totals, trends, daily totals, and comparisons. The separate summary line `待還他人` shows the outstanding amount owed to the person who advanced the money.
+- Cash expense totals and account balances still exclude these entries until the user records repayment, because no money has left the user's account yet. Reimbursable amounts still awaiting settlement remain excluded from spend comparisons; split shares are deducted only when marked repaid.
+- The summary now tracks received reimbursements explicitly instead of deriving them as `expense - selfPay`, which is invalid when personal spend includes an unpaid borrowed expense.
+- No database schema, migration, or Supabase query changes; this is local aggregation/UI logic and adds no egress.
+- Validation/release status to follow.

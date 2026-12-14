@@ -23,10 +23,10 @@ export function SimpleSummary({
   const balance = periodBalance(summary);
   const reimbursed = reimbursedAmount(summary);
   const pending = summary.reimbursablePending;
-  const kept = Math.max(0, summary.selfPay - pending);
+  const kept = Math.max(0, summary.selfPay - pending - summary.borrowedPending);
   const heldShown =
     heldMode === "outstanding" ? summary.heldOutstanding : summary.held;
-  const showSplit = pending > 0 || heldShown > 0;
+  const showSplit = pending > 0 || summary.borrowedPending > 0 || heldShown > 0;
   const notes: Array<{ key: string; text: string; tone: string }> = [];
   if (reimbursed > 0) {
     notes.push({
@@ -92,7 +92,7 @@ export function SimpleSummary({
       {showSplit ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line)]/60 px-1 pt-2 text-[11px] text-[var(--muted)]">
           <span>
-            實付自付：
+            已付自付：
             <strong className="font-semibold tabular-nums text-[var(--ink)]">
               {formatMoney(kept, currency)}
             </strong>
@@ -102,6 +102,14 @@ export function SimpleSummary({
               待核銷：
               <strong className="font-semibold tabular-nums">
                 {formatMoney(pending, currency)}
+              </strong>
+            </span>
+          ) : null}
+          {summary.borrowedPending > 0 ? (
+            <span className="text-rose-700 dark:text-rose-400">
+              待還他人：
+              <strong className="font-semibold tabular-nums">
+                {formatMoney(summary.borrowedPending, currency)}
               </strong>
             </span>
           ) : null}
