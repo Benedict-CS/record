@@ -4,6 +4,7 @@ import {
   nextUpcomingCharge,
   periodsDue,
   recurringExpenseRowsMissing,
+  recurringRowExists,
   recurringTransactionId,
   upcomingChargeLabel,
 } from "./recurring";
@@ -186,6 +187,30 @@ assert(
     holdRowExists: false,
   }),
   "do not require a hold row when the rule has no held amount",
+);
+assert(
+  recurringRowExists({
+    exists: true,
+    deleted: true,
+    restoreDeleted: false,
+  }),
+  "automatic posting respects a user-deleted recurring row",
+);
+assert(
+  !recurringRowExists({
+    exists: true,
+    deleted: true,
+    restoreDeleted: true,
+  }),
+  "manual posting can restore a deleted recurring row",
+);
+assert(
+  recurringRowExists({
+    exists: true,
+    deleted: false,
+    restoreDeleted: true,
+  }),
+  "manual posting does not treat an active recurring row as missing",
 );
 
 const ended = nextUpcomingCharge({

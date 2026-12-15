@@ -121,6 +121,14 @@ export function recurringExpenseRowsMissing(input: {
   );
 }
 
+export function recurringRowExists(input: {
+  exists: boolean;
+  deleted: boolean;
+  restoreDeleted: boolean;
+}): boolean {
+  return input.exists && (!input.restoreDeleted || !input.deleted);
+}
+
 function dateDiffDays(from: string, to: string): number {
   const start = Date.UTC(
     Number(from.slice(0, 4)),

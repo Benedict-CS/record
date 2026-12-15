@@ -13,6 +13,7 @@ import {
   monthSpan,
   periodsDue,
   recurringExpenseRowsMissing,
+  recurringRowExists,
   recurringTransactionId,
 } from "@/lib/recurring";
 import type { RecurringRule } from "@/lib/types";
@@ -81,6 +82,7 @@ async function writeGenerated(
     amount: number;
     date: string;
     note: string;
+    restoreDeleted?: boolean;
   },
 ) {
   await db.transaction(
@@ -89,9 +91,8 @@ async function writeGenerated(
     db.holdings,
     db.accounts,
     async () => {
-      // Respect existing rows including tombstones (deleted_at != null).
       const existing = await db.transactions.get(input.id);
-      if (existing) return;
+      if (existing && (!existing.deleted_at || !input.restoreDeleted)) return;
       const reimbursable =
         input.type === "expense" &&
         rule.reimbursable_amount != null &&
@@ -134,7 +135,11 @@ async function writeGenerated(
   );
 }
 
-async function postExpense(rule: RecurringRule, period: string) {
+async function postExpense(
+  rule: RecurringRule,
+  period: string,
+  restoreDeleted = false,
+) {
   const [year, month] = period.split("-").map(Number);
   const date = dueDate(year, month, rule.day_of_month);
   const { spent, held } = splitCharge(rule);
@@ -152,6 +157,7 @@ async function postExpense(rule: RecurringRule, period: string) {
           amount: spent,
           date,
           note: rule.name,
+          restoreDeleted,
         });
       }
       if (held > 0) {
@@ -161,6 +167,7 @@ async function postExpense(rule: RecurringRule, period: string) {
           amount: held,
           date,
           note: holdNote(rule),
+          restoreDeleted,
         });
       }
       await markRule(rule, { last_posted: period, last_error: null });
@@ -240,6 +247,7 @@ async function runPostDueRecurring(
     ) {
       const [year, month] = currentPeriod.split("-").map(Number);
       if (today >= dueDate(year, month, rule.day_of_month)) {
+        const restoreDeleted = ruleId === rule.id;
         const mainId = recurringTransactionId(rule.id, currentPeriod);
         const holdId = recurringTransactionId(`${rule.id}:hold`, currentPeriod);
         const [mainRow, holdRow] = await db.transactions.bulkGet([mainId, holdId]);
@@ -247,8 +255,16 @@ async function runPostDueRecurring(
           recurringExpenseRowsMissing({
             amount: rule.amount,
             heldAmount: rule.held_amount,
-            mainRowExists: Boolean(mainRow),
-            holdRowExists: Boolean(holdRow),
+            mainRowExists: recurringRowExists({
+              exists: Boolean(mainRow),
+              deleted: Boolean(mainRow?.deleted_at),
+              restoreDeleted,
+            }),
+            holdRowExists: recurringRowExists({
+              exists: Boolean(holdRow),
+              deleted: Boolean(holdRow?.deleted_at),
+              restoreDeleted,
+            }),
           }) &&
           !periods.includes(currentPeriod)
         ) {
@@ -262,7 +278,13 @@ async function runPostDueRecurring(
       try {
         if (rule.kind === "invest") await postInvest(rule, period);
         else if (rule.kind === "income") await postIncome(rule, period);
-        else await postExpense(rule, period);
+        else {
+          await postExpense(
+            rule,
+            period,
+            ruleId === rule.id && period === currentPeriod,
+          );
+        }
         posted += 1;
       } catch (error) {
         rule.last_posted = prevPosted;
