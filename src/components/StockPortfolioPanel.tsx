@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { useStockTrades, useTransactionsBetween } from "@/lib/hooks/useLedgerData";
+import { useInvestTransactions, useStockTrades } from "@/lib/hooks/useLedgerData";
 import {
   assignStockTradeBank,
   createStockTrade,
@@ -133,7 +133,8 @@ export function StockPortfolioPanel({
 }) {
   const { bookId, book } = useBook();
   const trades = useStockTrades();
-  const investTransactions = useTransactionsBetween("2000-01-01", "2100-01-01", true);
+  // Only invest rows are needed (unfilled DCA); never load the whole book here.
+  const investTransactions = useInvestTransactions();
   const { show } = useToast();
   const confirm = useConfirm();
   const currency = book?.currency ?? "TWD";
@@ -250,10 +251,17 @@ export function StockPortfolioPanel({
     (selectedBank?.amount ?? 0) < tradeTotal;
   const detailsOpen = detailsPref ?? (hasOverride || bankChoiceMatters);
 
+  const holdingIds = new Set(holdings.map((holding) => holding.id));
+  const filledSourceIds = new Set(
+    trades
+      .filter((trade) => trade.source_tx_id && !trade.deleted_at)
+      .map((trade) => trade.source_tx_id),
+  );
   const unfilledDca = investTransactions.filter((transaction) =>
     transaction.type === "invest" &&
-    holdings.some((holding) => holding.id === transaction.target_holding_id) &&
-    !trades.some((trade) => trade.source_tx_id === transaction.id && !trade.deleted_at),
+    !!transaction.target_holding_id &&
+    holdingIds.has(transaction.target_holding_id) &&
+    !filledSourceIds.has(transaction.id),
   );
 
   function latestBuy(holding: Holding): StockTrade | undefined {
@@ -939,10 +947,11 @@ export function StockPortfolioPanel({
             <details
               open={detailsOpen}
               onToggle={(event) => setDetailsPref(event.currentTarget.open)}
-              className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3"
+              className="group rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3"
             >
-              <summary className="flex min-h-10 cursor-pointer items-center text-xs font-medium text-[var(--muted)]">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-xs font-medium text-[var(--muted)] [&::-webkit-details-marker]:hidden">
                 調整費用與交割
+                <span aria-hidden className="text-sm transition-transform group-open:rotate-90">›</span>
               </summary>
               <div className="space-y-3 pb-3">
                 {!sourceTransactionId ? (

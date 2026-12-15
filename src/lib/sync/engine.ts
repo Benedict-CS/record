@@ -1466,6 +1466,9 @@ function needsMaintenance(forceFull: boolean): boolean {
 const SYNC_LOCK = "record-cloud-sync";
 /** Follow-up rounds after the first, so a stream of edits cannot loop forever. */
 const MAX_SYNC_ROUNDS = 3;
+/** Lock waits skipped in a row before running without the cross-tab lock. */
+const MAX_LOCK_SKIPS = 3;
+let consecutiveLockSkips = 0;
 /** Delay before a follow-up chain for a rerun queued in the last round. */
 const FOLLOW_UP_SYNC_DELAY_MS = 2_000;
 
@@ -1531,9 +1534,17 @@ export function runSync(options: RunSyncOptions = {}): Promise<void> {
           // Another tab holding the lock past the wait is syncing already:
           // skip this round rather than pulling the same rows concurrently.
           lockWaitAbort = new AbortController();
-          await withTabLockOrSkip(SYNC_LOCK, () => runSyncOnce(next), {
-            abort: lockWaitAbort.signal,
-          });
+          if (consecutiveLockSkips >= MAX_LOCK_SKIPS) {
+            // Another tab has held the lock for several rounds (likely hung):
+            // run anyway so this tab's pending edits are not stuck forever.
+            consecutiveLockSkips = 0;
+            await runSyncOnce(next);
+          } else {
+            const result = await withTabLockOrSkip(SYNC_LOCK, () => runSyncOnce(next), {
+              abort: lockWaitAbort.signal,
+            });
+            consecutiveLockSkips = result.ran ? 0 : consecutiveLockSkips + 1;
+          }
         } catch (error) {
           setStatus("error", formatSyncError(error));
         }
@@ -1635,6 +1646,11 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
     // Do not adopt this device's logged-out ledger, or another account's rows.
     // Each account only pulls and pushes rows stamped with its own user id.
     const { pulledAt, full } = await pullAll(user.id, { forceFull });
+    if (full) {
+      // Record the full pull right away: if a later step (push, receipts) keeps
+      // failing, a due full pull must not repeat on every sync.
+      await db.sync_state.update(syncStateKey(user.id), { last_full_pull_at: pulledAt });
+    }
     // Cheap no-op once the account has any book; only a brand-new account
     // (nothing came down in the pull) gets the default books here.
     await ensureOwnerLedger(user.id);

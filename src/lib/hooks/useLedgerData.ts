@@ -24,6 +24,7 @@ import {
   listTransactionsForAccount,
   accountFlowTotals,
   listHoldings,
+  listInvestTransactions,
   listOpenItems,
   outstandingHeldTotal,
   searchTransactions,
@@ -201,6 +202,16 @@ export function useYearTransactions(year: number, enabled = true) {
         ? listTransactionsForYear(bookId, year)
         : Promise.resolve([]),
     [bookId, year, enabled],
+    bookId,
+  );
+}
+
+/** Live 定期定額 (invest) rows, newest first. Indexed read, not a whole-book scan. */
+export function useInvestTransactions() {
+  const { bookId } = useBook();
+  return useLiveList<Transaction>(
+    () => (bookId ? listInvestTransactions(bookId) : Promise.resolve([])),
+    [bookId],
     bookId,
   );
 }

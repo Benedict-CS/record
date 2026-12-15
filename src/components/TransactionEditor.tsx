@@ -305,13 +305,14 @@ export function TransactionEditor({
   useEffect(() => {
     if (transaction.type !== "income") return;
     let cancelled = false;
+    // Type index: scan only 扣住 rows, not every row in the book.
     void db.transactions
-      .where("book_id")
-      .equals(transaction.book_id)
+      .where("type")
+      .equals("hold")
       .filter(
         (tx) =>
+          tx.book_id === transaction.book_id &&
           !tx.deleted_at &&
-          tx.type === "hold" &&
           tx.release_transaction_id === transaction.id,
       )
       .first()

@@ -62,7 +62,7 @@ function incomeCategories(): Omit<
   return [
     { name: "薪水", kind: "income", icon: "wallet", color: "#27ae60", sort_order: 0 },
     { name: "定存利息", kind: "income", icon: "building", color: "#1abc9c", sort_order: 1 },
-    { name: "投資收益", kind: "income", icon: "chart", color: "#f1c40f", sort_order: 2 },
+    { name: "投資收益", kind: "income", icon: "chart", color: "#ca8a04", sort_order: 2 },
     { name: "兼職", kind: "income", icon: "briefcase", color: "#3498db", sort_order: 3 },
     { name: "紅包獎金", kind: "income", icon: "gift", color: "#e74c3c", sort_order: 4 },
     { name: "其他收入", kind: "income", icon: "dots", color: "#95a5a6", sort_order: 5 },

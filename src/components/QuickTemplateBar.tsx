@@ -54,7 +54,7 @@ export function QuickTemplateBar() {
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-medium text-[var(--ink)]">一鍵複用</h2>
-      <div className="no-scrollbar -mx-4 overflow-x-auto px-4">
+      <div className="no-scrollbar -mx-4 overflow-x-auto px-4 max-[400px]:-mx-3.5 max-[400px]:px-3.5">
         <ul className="flex w-max items-stretch gap-2 pb-0.5">
           {templates.map((template) => {
             const done = doneId === template.id;

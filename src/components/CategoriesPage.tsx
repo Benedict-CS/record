@@ -117,7 +117,7 @@ function CategorySection({
                     </button>
                   </div>
                 ) : isPinnedLastCategory(category) ? (
-                  <span className="min-w-11 shrink-0 px-1 text-center text-[10px] text-[var(--muted)]">
+                  <span className="min-w-11 shrink-0 px-1 text-center text-xs text-[var(--muted)]/70">
                     固定
                   </span>
                 ) : (

@@ -48,7 +48,7 @@ export function CardStatementDetail({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[11px] font-medium text-[#2563EB] transition hover:text-[#1D4ED8] active:scale-95"
+        className="inline-flex min-h-9 items-center gap-1 rounded-lg px-1 text-xs font-medium text-[#2563EB] transition hover:text-[#1D4ED8] active:scale-95"
       >
         {open ? "收起卡費明細" : "看明細"}
         <span aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`}>›</span>

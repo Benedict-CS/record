@@ -211,6 +211,54 @@ function bookTransactions(bookId: string) {
     .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]);
 }
 
+/** Same order bookTransactions() yields: date ascending, then id (index tie-break). */
+function compareBookIndexOrder(a: Transaction, b: Transaction) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Live rows in this book whose account_id is one of `accountIds`, plus live
+ * transfers whose transfer_account_id is one of them. Reads the account_id and
+ * type indexes instead of the whole book, so a phone with years of history
+ * does not load every row (and a write to an unrelated account does not wake
+ * the liveQuery). Callers must only rely on transfer_account_id for
+ * type === "transfer" rows. Result is in bookTransactions() order.
+ */
+async function transactionsTouchingAccounts(
+  bookId: string,
+  accountIds: readonly string[],
+): Promise<Transaction[]> {
+  if (accountIds.length === 0) return [];
+  const idSet = new Set(accountIds);
+  const [direct, transfersIn] = await Promise.all([
+    db.transactions
+      .where("account_id")
+      .anyOf([...accountIds])
+      .filter(
+        (row) =>
+          row.book_id === bookId &&
+          !row.deleted_at &&
+          typeof row.date === "string",
+      )
+      .toArray(),
+    db.transactions
+      .where("type")
+      .equals("transfer")
+      .filter(
+        (row) =>
+          row.book_id === bookId &&
+          !row.deleted_at &&
+          typeof row.date === "string" &&
+          !!row.transfer_account_id &&
+          idSet.has(row.transfer_account_id) &&
+          !idSet.has(row.account_id),
+      )
+      .toArray(),
+  ]);
+  return [...direct, ...transfersIn].sort(compareBookIndexOrder);
+}
+
 function monthRange(year: number, month: number) {
   const start = `${year}-${String(month).padStart(2, "0")}-01`;
   const endMonth = month === 12 ? 1 : month + 1;
@@ -982,14 +1030,9 @@ export async function listCreditCardTransactions(
       .map((account) => account.id),
   );
   if (creditIds.size === 0) return [];
-  return bookTransactions(bookId)
-    .filter(
-      (row) =>
-        !row.deleted_at &&
-        (creditIds.has(row.account_id) ||
-          (!!row.transfer_account_id && creditIds.has(row.transfer_account_id))),
-    )
-    .toArray();
+  // Index reads instead of a whole-book scan. Consumers (creditCardDebtSummary,
+  // cardStatementDetails) only read transfer_account_id on transfers.
+  return transactionsTouchingAccounts(bookId, [...creditIds]);
 }
 
 export async function updateTransaction(
@@ -1711,14 +1754,9 @@ export async function accountFlowTotals(
   transferIn: number;
   transferOut: number;
 }> {
-  const rows = await bookTransactions(bookId)
-    .filter(
-      (row) =>
-        !row.deleted_at &&
-        row.type !== "invest" &&
-        (row.account_id === accountId || row.transfer_account_id === accountId),
-    )
-    .toArray();
+  // computeAccountFlowTotals skips invest rows and only reads
+  // transfer_account_id on transfers, so the indexed slice is enough.
+  const rows = await transactionsTouchingAccounts(bookId, [accountId]);
   return computeAccountFlowTotals(rows, accountId);
 }
 
@@ -1993,15 +2031,41 @@ export async function listOpenItems(bookId: string): Promise<Transaction[]> {
 
 /** Sum of live 扣住 rows that have not been refunded yet. */
 export async function outstandingHeldTotal(bookId: string): Promise<number> {
-  const rows = await bookTransactions(bookId)
+  // The type index reads only 扣住 rows instead of the whole book.
+  const rows = await db.transactions
+    .where("type")
+    .equals("hold")
     .filter(
       (row) =>
+        row.book_id === bookId &&
+        typeof row.date === "string" &&
         !row.deleted_at &&
-        row.type === "hold" &&
         (row.hold_status ?? "held") === "held",
     )
     .toArray();
+  rows.sort(compareBookIndexOrder);
   return roundMoney(rows.reduce((sum, row) => sum + row.amount, 0));
+}
+
+/**
+ * Live 定期定額 (invest) rows for this book, newest first — the same order
+ * listTransactionsBetween() returns. Reads the type index so the stock panel
+ * does not load the whole book just to find unfilled DCA contributions.
+ */
+export async function listInvestTransactions(
+  bookId: string,
+): Promise<Transaction[]> {
+  const rows = await db.transactions
+    .where("type")
+    .equals("invest")
+    .filter(
+      (row) =>
+        row.book_id === bookId &&
+        typeof row.date === "string" &&
+        !row.deleted_at,
+    )
+    .toArray();
+  return rows.sort(compareBookIndexOrder).reverse();
 }
 
 export async function bookTotals(

@@ -39,6 +39,9 @@ import { rememberSearch, useRecentSearches } from "@/lib/recent-search";
 import type { Transaction, TransactionType } from "@/lib/types";
 
 type TypeFilter = "all" | TransactionType;
+
+/** Result rows mounted per 「顯示更多」 step. */
+const SEARCH_PAGE_SIZE = 200;
 type SortKey = "date-desc" | "date-asc" | "amount-desc" | "amount-asc";
 
 const TYPE_OPTIONS: { id: TypeFilter; label: string }[] = [
@@ -234,6 +237,20 @@ export function SearchPage() {
     return { income, expense, held };
   }, [results]);
 
+  // Filter-only searches can match years of rows; render them in pages so a
+  // phone never mounts thousands of list rows at once. Totals still
+  // cover every result. A new search starts again from the first page.
+  const resultsKey = JSON.stringify([query, searchOptions, sort, hasFilters]);
+  const [page, setPage] = useState({ key: resultsKey, count: SEARCH_PAGE_SIZE });
+  if (page.key !== resultsKey) {
+    setPage({ key: resultsKey, count: SEARCH_PAGE_SIZE });
+  }
+  const shownCount = page.key === resultsKey ? page.count : SEARCH_PAGE_SIZE;
+  const shownResults = useMemo(
+    () => (results.length > shownCount ? results.slice(0, shownCount) : results),
+    [results, shownCount],
+  );
+
   const visibleSelectedRows = useMemo(
     () => results.filter((r) => selectedIds.has(r.id)),
     [results, selectedIds],
@@ -266,10 +283,11 @@ export function SearchPage() {
   }
 
   function handleSelectAll() {
-    if (visibleSelectedIds.size === results.length) {
+    // Only rows on screen: never select (and batch-delete) rows hidden behind 「顯示更多」.
+    if (shownResults.length > 0 && shownResults.every((r) => visibleSelectedIds.has(r.id))) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(results.map((r) => r.id)));
+      setSelectedIds(new Set(shownResults.map((r) => r.id)));
     }
   }
 
@@ -630,9 +648,11 @@ export function SearchPage() {
                         onClick={handleSelectAll}
                         className="inline-flex min-h-9 items-center rounded-xl px-2 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
                       >
-                        {visibleSelectedIds.size === results.length
+                        {shownResults.length > 0 && shownResults.every((r) => visibleSelectedIds.has(r.id))
                           ? "取消全選"
-                          : "全選"}
+                          : results.length > shownResults.length
+                            ? `全選這 ${shownResults.length} 筆`
+                            : "全選"}
                       </button>
                       <button
                         type="button"
@@ -698,17 +718,30 @@ export function SearchPage() {
                   : "找不到符合的紀錄"}
               </p>
             ) : (
-              <TransactionList
-                transactions={results}
-                accounts={accounts}
-                categories={categories}
-                onEdit={setEditing}
-                dayHref={(date) => `/?y=${date.slice(0, 4)}&m=${date.slice(5, 7)}#day-${date}`}
-                selectable={selecting}
-                selectedIds={visibleSelectedIds}
-                onToggleSelect={toggleSelect}
-                emptyMessage="找不到符合的紀錄"
-              />
+              <>
+                <TransactionList
+                  transactions={shownResults}
+                  accounts={accounts}
+                  categories={categories}
+                  onEdit={setEditing}
+                  dayHref={(date) => `/?y=${date.slice(0, 4)}&m=${date.slice(5, 7)}#day-${date}`}
+                  selectable={selecting}
+                  selectedIds={visibleSelectedIds}
+                  onToggleSelect={toggleSelect}
+                  emptyMessage="找不到符合的紀錄"
+                />
+                {results.length > shownResults.length ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPage({ key: resultsKey, count: shownCount + SEARCH_PAGE_SIZE })
+                    }
+                    className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] text-sm font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
+                  >
+                    顯示更多（還有 {results.length - shownResults.length} 筆）
+                  </button>
+                ) : null}
+              </>
             )}
           </section>
         </div>

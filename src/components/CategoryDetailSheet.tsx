@@ -15,6 +15,9 @@ import { useAccounts, useCategories } from "@/lib/hooks/useLedgerData";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import type { CategoryKind, Transaction } from "@/lib/types";
 
+/** Rows mounted per 「顯示更多」 step (全部 scope can hold years of rows). */
+const DETAIL_PAGE_SIZE = 200;
+
 function rowAmount(tx: Transaction) {
   return tx.type === "expense" ? expenseDisplayAmount(tx) : tx.amount;
 }
@@ -68,6 +71,8 @@ export function CategoryDetailSheet({
       });
   }, [transactions, categoryId, categoryName, kind]);
 
+  const [shownCount, setShownCount] = useState(DETAIL_PAGE_SIZE);
+  const shownRows = rows.length > shownCount ? rows.slice(0, shownCount) : rows;
   const countedRows = rows;
   const total = countedRows.reduce((sum, tx) => sum + rowAmount(tx), 0);
   const average = countedRows.length > 0 ? total / countedRows.length : 0;
@@ -168,7 +173,7 @@ export function CategoryDetailSheet({
             </p>
           ) : (
             <ul className="space-y-2">
-              {rows.map((tx) => (
+              {shownRows.map((tx) => (
                 <li key={tx.id}>
                   <button
                     type="button"
@@ -215,6 +220,17 @@ export function CategoryDetailSheet({
                   </button>
                 </li>
               ))}
+              {rows.length > shownRows.length ? (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setShownCount((count) => count + DETAIL_PAGE_SIZE)}
+                    className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] text-sm font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
+                  >
+                    顯示更多（還有 {rows.length - shownRows.length} 筆）
+                  </button>
+                </li>
+              ) : null}
             </ul>
           )}
         </div>
