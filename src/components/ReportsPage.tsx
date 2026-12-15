@@ -26,9 +26,9 @@ import {
   yearlyTotals,
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
-import { formatShares, summarizeStockPortfolio } from "@/lib/stocks";
+import { summarizeStockPeriod } from "@/lib/stocks";
+import { StockReportCard } from "@/components/reports/StockReportCard";
 import {
-  MINUS,
   calendarDateInYear,
   formatMoney,
   shiftYearMonth,
@@ -187,60 +187,23 @@ export function ReportsPage() {
     () => summarizeDiscounts(activeTransactions),
     [activeTransactions],
   );
-  const scopedStockTrades = useMemo(() => stockTrades.filter((trade) => {
-    if (trade.trade_date > today) return false;
-    if (scope === "month") return trade.trade_date.startsWith(`${year}-${pad2(month)}`);
-    if (scope === "year") return trade.trade_date.startsWith(`${year}-`);
-    if (scope === "range") return trade.trade_date >= rangeBounds.start && trade.trade_date < rangeBounds.endExclusive;
-    return true;
-  }), [stockTrades, today, scope, year, month, rangeBounds]);
-  const stockActivity = useMemo(() => {
-    const currentPositions = summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0).positions;
-    const currentSharesByTicker = new Map(currentPositions.map(({ holding, shares }) => [holding.ticker || holding.name, shares]));
-    const holdingById = new Map(holdings.map((holding) => [holding.id, holding]));
-    const byTicker = new Map<string, { bought: number; sold: number }>();
-    let buyAmount = 0;
-    let sellAmount = 0;
-    let buyCount = 0;
-    let sellCount = 0;
-    let dividendAmount = 0;
-    let dividendCount = 0;
-    for (const trade of scopedStockTrades) {
-      if (trade.action === "dividend") {
-        dividendAmount += trade.total_amount;
-        dividendCount += 1;
-        continue;
-      }
-      const ticker = holdingById.get(trade.holding_id)?.ticker || holdingById.get(trade.holding_id)?.name || "股票";
-      const totals = byTicker.get(ticker) ?? { bought: 0, sold: 0 };
-      if (trade.action === "buy") {
-        buyAmount += trade.total_amount;
-        buyCount += 1;
-        totals.bought += trade.shares;
-      } else {
-        sellAmount += trade.total_amount;
-        sellCount += 1;
-        totals.sold += trade.shares;
-      }
-      byTicker.set(ticker, totals);
-    }
-    return {
-      buyAmount,
-      sellAmount,
-      buyCount,
-      sellCount,
-      dividendAmount,
-      dividendCount,
-      // Same sign convention as Holdings: money put in minus money taken back out.
-      netInvested: buyAmount - sellAmount - dividendAmount,
-      byTicker: [...byTicker.entries()].map(([ticker, shares]) => ({
-        ticker,
-        ...shares,
-        net: shares.bought - shares.sold,
-        current: currentSharesByTicker.get(ticker) ?? 0,
-      })),
-    };
-  }, [book?.stock_usd_twd_rate, holdings, scopedStockTrades, stockTrades]);
+  const stockPeriod = useMemo(() => {
+    const next = shiftYearMonth(year, month, 1);
+    const bounds =
+      scope === "month"
+        ? { start: `${year}-${pad2(month)}-01`, endExclusive: `${next.year}-${pad2(next.month)}-01` }
+        : scope === "year"
+          ? { start: `${year}-01-01`, endExclusive: `${year + 1}-01-01` }
+          : scope === "range"
+            ? { start: rangeBounds.start, endExclusive: rangeBounds.endExclusive }
+            : {};
+    return summarizeStockPeriod(
+      holdings,
+      stockTrades,
+      { ...bounds, through: today },
+      book?.stock_usd_twd_rate ?? 0,
+    );
+  }, [book?.stock_usd_twd_rate, holdings, stockTrades, scope, year, month, rangeBounds, today]);
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
     [activeTransactions, categories],
@@ -426,6 +389,8 @@ export function ReportsPage() {
         : scope === "range"
           ? "區間消費最多"
           : "全部消費最多";
+  const periodWord = scope === "month" ? "本月" : scope === "year" ? "本年" : "此期";
+  const scopeWord = scope === "all" ? "累計" : periodWord;
   const rankingTitle = `${pieKind === "expense" ? "支出" : "收入"}排行 TOP 5`;
 
   function shiftPeriod(delta: number) {
@@ -692,14 +657,15 @@ export function ReportsPage() {
               summary={summary}
               currency={currency}
               heldMode={scope === "month" ? "period" : "outstanding"}
-              periodLabel={scope === "month" ? "本月" : scope === "year" ? "本年" : "此期"}
+              periodLabel={periodWord}
             />
           </section>
 
+          <div className="grid gap-4 md:grid-cols-2 md:items-start">
           {hasPreviousPeriod ? (
             <section className="space-y-2">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-sm font-medium text-[var(--ink)]">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">
                   與上期比較
                 </h2>
                 <p className="text-[11px] text-[var(--muted)]">
@@ -727,17 +693,13 @@ export function ReportsPage() {
             </section>
           ) : null}
 
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
+          <section className={`rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5 ${hasPreviousPeriod ? "" : "md:col-span-2"}`}>
             <div className="flex items-baseline justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[var(--muted)]">
-                  {scope === "month"
-                    ? "本月共折抵"
-                    : scope === "year"
-                      ? "本年共折抵"
-                      : "此期共折抵"}
-                </p>
-                <p className="mt-0.5 text-xl font-bold tabular-nums text-[#15803D]">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">
+                  {periodWord}折抵
+                </h2>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#15803D]">
                   {formatMoney(discountSummary.total, currency)}
                 </p>
               </div>
@@ -774,25 +736,24 @@ export function ReportsPage() {
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="mt-1.5 text-[11px] text-[var(--muted)]">
-                支出記帳時填寫「點數／優惠折抵」，這裡就會統計省下的總金額。
-              </p>
-            )}
+            ) : null}
           </section>
+          </div>
 
           {topExpense ? (
             <button
               type="button"
               onClick={() => setDetail({ ...topExpense, kind: "expense" })}
-              className="w-full rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-4 text-left transition active:bg-[var(--paper)]"
+              aria-label={`${topExpenseTitle}：${topExpense.name}，看明細`}
+              className="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4 text-left transition hover:bg-white active:bg-[var(--paper)]"
             >
-              <p className="text-xs font-medium tracking-wide text-[var(--accent)]">
-                {topExpenseTitle} · 點開看明細
+              <p className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--accent)]">
+                <span>{topExpenseTitle}</span>
+                <svg aria-hidden className="h-3.5 w-3.5 text-[var(--muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
               </p>
               <div className="mt-2 flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate text-xl font-semibold text-[var(--ink)]">
+                  <p className="truncate text-lg font-semibold text-[var(--ink)]">
                     {topExpense.name}
                   </p>
                   <p className="mt-1 text-sm text-[var(--muted)]">
@@ -812,7 +773,7 @@ export function ReportsPage() {
           ) : null}
 
           <section className="space-y-2">
-            <h2 className="text-sm font-medium text-[var(--ink)]">收支趨勢</h2>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">收支趨勢</h2>
             <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-2 py-3 sm:px-3">
               <TrendLineChart
                 points={trendPoints}
@@ -830,41 +791,21 @@ export function ReportsPage() {
 
           {scope === "all" ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-medium text-[var(--ink)]">各年收支</h2>
-              <ul className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-                {[...historyYears].reverse().map((row) => (
-                  <li key={row.year} className="border-t border-[var(--line)] first:border-t-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setYear(row.year);
-                        setScope("year");
-                      }}
-                      aria-label={`查看 ${row.year} 年報表`}
-                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left active:bg-[var(--paper)]"
-                    >
-                      <span className="w-14 shrink-0 text-sm font-medium tabular-nums text-[var(--ink)]">
-                        {row.year}
-                      </span>
-                      <span className="min-w-0 flex-1 text-right text-sm tabular-nums text-rose-700">
-                        {formatMoney(row.expense, currency)}
-                      </span>
-                      <span className="min-w-0 flex-1 text-right text-sm tabular-nums text-emerald-700">
-                        {formatMoney(row.income, currency)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="px-1 text-[11px] text-[var(--muted)]">
-                左紅是支出，右綠是收入。點一年可看該年的年報表。
-              </p>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">各年收支</h2>
+              <YearTotalsList
+                rows={historyYears}
+                currency={currency}
+                onSelect={(selected) => {
+                  setYear(selected);
+                  setScope("year");
+                }}
+              />
             </section>
           ) : null}
 
           {scope === "year" ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-medium text-[var(--ink)]">各月收支</h2>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">各月收支</h2>
               <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-2 py-3 sm:px-3">
                 <YearBarChart months={monthlyTotals} currency={currency} />
                 <div className="mt-3 grid grid-cols-4 gap-1.5 px-1 sm:grid-cols-6">
@@ -890,7 +831,7 @@ export function ReportsPage() {
 
           {scope === "range" && customRange.mode === "month" && rangeMonths.length > 1 ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-medium text-[var(--ink)]">各月收支</h2>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">各月收支</h2>
               <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-2 py-3 sm:px-3">
                 <YearBarChart months={rangeMonths} currency={currency} />
                 <div className="mt-3 flex flex-wrap gap-1.5 px-1">
@@ -916,41 +857,22 @@ export function ReportsPage() {
 
           {scope === "range" && customRange.mode === "year" ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-medium text-[var(--ink)]">各年收支</h2>
-              <ul className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-                {[...rangeYears].reverse().map((row) => (
-                  <li key={row.year} className="border-t border-[var(--line)] first:border-t-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setYear(row.year);
-                        setScope("year");
-                      }}
-                      aria-label={`查看 ${row.year} 年報表`}
-                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left active:bg-[var(--paper)]"
-                    >
-                      <span className="w-14 shrink-0 text-sm font-medium tabular-nums text-[var(--ink)]">
-                        {row.year}
-                      </span>
-                      <span className="min-w-0 flex-1 text-right text-sm tabular-nums text-rose-700">
-                        {formatMoney(row.expense, currency)}
-                      </span>
-                      <span className="min-w-0 flex-1 text-right text-sm tabular-nums text-emerald-700">
-                        {formatMoney(row.income, currency)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="px-1 text-[11px] text-[var(--muted)]">
-                左紅是支出，右綠是收入。點一年可看該年的年報表。
-              </p>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">各年收支</h2>
+              <YearTotalsList
+                rows={rangeYears}
+                currency={currency}
+                onSelect={(selected) => {
+                  setYear(selected);
+                  setScope("year");
+                }}
+              />
             </section>
           ) : null}
 
+          <div className="grid gap-4 md:grid-cols-2 md:items-start">
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-medium text-[var(--ink)]">分類占比</h2>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">分類占比</h2>
               <div className="flex gap-1.5">
                 {(
                   [
@@ -989,12 +911,9 @@ export function ReportsPage() {
           </section>
 
           <section className="space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-sm font-medium text-[var(--ink)]">
-                {rankingTitle}
-              </h2>
-              <p className="text-[11px] text-[var(--muted)]">點一下看明細</p>
-            </div>
+            <h2 className="flex min-h-9 items-center text-sm font-semibold text-[var(--ink)]">
+              {rankingTitle}
+            </h2>
             {ranking.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
                 此期間尚無資料
@@ -1053,39 +972,13 @@ export function ReportsPage() {
               </ul>
             )}
           </section>
+          </div>
 
-          {stockActivity.buyCount + stockActivity.sellCount + stockActivity.dividendCount > 0 ? (
-            <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
-              <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-[var(--muted)]">
-                <span className="font-medium text-[var(--ink)]">股票</span>
-                <span>· 買 {stockActivity.buyCount} 筆 <span className="tabular-nums text-[var(--ink)]">{formatMoney(stockActivity.buyAmount, currency)}</span></span>
-                <span>· 賣 {stockActivity.sellCount} 筆 <span className="tabular-nums text-[var(--ink)]">{formatMoney(stockActivity.sellAmount, currency)}</span></span>
-              </p>
-              <p className="mt-1 text-[11px] text-[var(--muted)]">
-                {scope === "month" ? "本月" : scope === "year" ? "本年" : "此期"}淨投入{" "}
-                <span className="font-semibold tabular-nums text-[var(--ink)]">
-                  {stockActivity.netInvested < 0 ? MINUS : ""}{formatMoney(Math.abs(stockActivity.netInvested), currency)}
-                </span>
-                （買進 − 賣出 − 股利{stockActivity.dividendAmount > 0 ? ` · 股利 ${formatMoney(stockActivity.dividendAmount, currency)}` : ""}）
-              </p>
-              {stockActivity.byTicker.length > 0 ? (
-                <ul className="mt-2 space-y-0.5 border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">
-                  {stockActivity.byTicker.map((shares) => (
-                    <li key={shares.ticker} className="flex justify-between gap-3">
-                      <span className="font-medium text-[var(--ink)]">{shares.ticker}</span>
-                      <span className="truncate tabular-nums">
-                        {[
-                          shares.bought > 0 ? `買 ${formatShares(shares.bought)}` : "",
-                          shares.sold > 0 ? `賣 ${formatShares(shares.sold)}` : "",
-                          `目前 ${formatShares(shares.current)}`,
-                        ].filter(Boolean).join(" · ")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
+          <StockReportCard
+            summary={stockPeriod}
+            scopeWord={scopeWord}
+            currency={currency}
+          />
         </div>
       )}
 
@@ -1161,6 +1054,50 @@ function DeltaCard({
           </span>
         )}
       </p>
+    </div>
+  );
+}
+
+function YearTotalsList({
+  rows,
+  currency,
+  onSelect,
+}: {
+  rows: { year: number; income: number; expense: number }[];
+  currency?: MoneyCurrency;
+  onSelect: (year: number) => void;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+      <div className="flex items-center gap-3 border-b border-[var(--line)] bg-[var(--paper)]/50 px-4 py-1.5 text-[11px] text-[var(--muted)]">
+        <span className="w-14 shrink-0">年度</span>
+        <span className="flex-1 text-right">支出</span>
+        <span className="flex-1 text-right">收入</span>
+        <span className="w-3.5 shrink-0" aria-hidden />
+      </div>
+      <ul>
+        {[...rows].reverse().map((row) => (
+          <li key={row.year} className="border-t border-[var(--line)] first:border-t-0">
+            <button
+              type="button"
+              onClick={() => onSelect(row.year)}
+              aria-label={`查看 ${row.year} 年報表`}
+              className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-white active:bg-[var(--paper)]"
+            >
+              <span className="w-14 shrink-0 text-sm font-medium tabular-nums text-[var(--ink)]">
+                {row.year}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-right text-sm tabular-nums text-rose-700">
+                {formatMoney(row.expense, currency)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-right text-sm tabular-nums text-emerald-700">
+                {formatMoney(row.income, currency)}
+              </span>
+              <svg aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

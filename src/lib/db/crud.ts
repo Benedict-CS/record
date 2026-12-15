@@ -17,7 +17,7 @@ import {
 import { db } from "@/lib/db/schema";
 import { rankNotes } from "@/lib/note-suggest";
 import { seedBookContents } from "@/lib/db/seed";
-import { formatMoney, isIsoDate } from "@/lib/format";
+import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
 import { parseSplits } from "@/lib/split";
 import {
   hasDiscount,
@@ -44,9 +44,11 @@ import { applyInvestMove, reverseInvestMove } from "@/lib/db/invest-move";
 import { isOpenItem } from "@/lib/open-items";
 import {
   expenseDisplayAmount,
+  findReimbursementHolding,
   HOLD_REFUND_NOTE_PREFIX,
   holdRefundIncomeIds,
   isHoldRefundIncome,
+  REIMBURSEMENT_HOLDING_MISSING,
 } from "@/lib/reimbursement";
 import { borrowedAmount, isBorrowedPending, normalizeBorrowedName } from "@/lib/borrowed";
 import type {
@@ -932,13 +934,15 @@ export async function payCreditCardBill(
 }
 
 /**
- * Update a credit card account's pending unpaid debt directly without
- * deducting any bank holdings or adding fake expense transactions.
+ * Update a credit card account's 待繳 (closed statement, not yet paid)
+ * directly without deducting any bank holdings or adding fake expense rows.
+ * Spending dated after the last statement closing date stays 下期累積.
  */
 export async function setCreditCardPendingDebt(
   bookId: string,
   creditAccountId: string,
   targetDebt: number,
+  asOf: string = todayLocal(),
 ): Promise<void> {
   const safeDebt = roundMoney(targetDebt);
   if (!Number.isFinite(safeDebt) || safeDebt < 0) {
@@ -962,8 +966,30 @@ export async function setCreditCardPendingDebt(
     creditAccountId,
     safeDebt,
     transactions,
+    asOf,
   );
   await updateAccount(creditAccountId, { opening_balance: nextOpening });
+}
+
+/** Live rows that touch a credit account (charges, refunds, payments). */
+export async function listCreditCardTransactions(
+  bookId: string,
+): Promise<Transaction[]> {
+  const accounts = await listAccounts(bookId);
+  const creditIds = new Set(
+    accounts
+      .filter((account) => !account.deleted_at && account.type === "credit")
+      .map((account) => account.id),
+  );
+  if (creditIds.size === 0) return [];
+  return bookTransactions(bookId)
+    .filter(
+      (row) =>
+        !row.deleted_at &&
+        (creditIds.has(row.account_id) ||
+          (!!row.transfer_account_id && creditIds.has(row.transfer_account_id))),
+    )
+    .toArray();
 }
 
 export async function updateTransaction(
@@ -1432,10 +1458,10 @@ export async function markReimbursementReceived(id: string): Promise<void> {
         !(existing.reimbursement_status === "received" && !existing.reimbursement_holding_id))
     ) return;
 
-    const savings = await db.holdings.where("book_id").equals(existing.book_id)
-      .filter((row) => row.kind === "savings" && !row.deleted_at).toArray();
-    const destination = savings.find((row) => /國泰/.test(`${row.name}${row.institution}`));
-    if (!destination) throw new Error("請先新增國泰活存，才能把報銷款入帳");
+    // Reimbursements are only ever received into the 國泰 savings account.
+    const holdings = await db.holdings.where("book_id").equals(existing.book_id).toArray();
+    const destination = findReimbursementHolding(holdings, existing.book_id);
+    if (!destination) throw new Error(REIMBURSEMENT_HOLDING_MISSING);
 
     await applyReimbursementBalance(existing.book_id, destination.id, existing.reimbursable_amount);
     await db.transactions.update(id, {
@@ -1992,7 +2018,8 @@ export async function bookTotals(
   const holdingSum = roundMoney(
     holdings.reduce((sum, item) => sum + item.amount, 0),
   );
-  const creditDebt = creditCardDebtSummaryFromBalances(balances).totalUnpaidDebt;
+  // All card debt (closed statement + next cycle), not just 待繳.
+  const creditDebt = creditCardDebtSummaryFromBalances(balances).totalDebt;
   return {
     accounts,
     holdings: holdingSum,

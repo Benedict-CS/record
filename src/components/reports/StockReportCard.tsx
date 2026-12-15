@@ -1,0 +1,149 @@
+"use client";
+
+import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
+import { formatShares, formatStockPrice, type StockPeriodSummary } from "@/lib/stocks";
+
+/** Soft, distinct allocation colours from the light palette (no lavender, no neon yellow). */
+const ALLOCATION_COLORS = [
+  "#0F7A5F", // app green
+  "#3B82F6", // soft blue
+  "#E07A5F", // terracotta
+  "#D97706", // amber
+  "#0891B2", // teal
+  "#DB2777", // rose
+  "#64748B", // slate
+];
+
+function shareCount(value: number) {
+  return formatShares(value).replace(/\s*股$/, "");
+}
+
+export function StockReportCard({
+  summary,
+  scopeWord,
+  currency,
+}: {
+  summary: StockPeriodSummary;
+  /** 本月 / 本年 / 此期 / 全部 */
+  scopeWord: string;
+  currency?: MoneyCurrency;
+}) {
+  const { tickers } = summary;
+  if (tickers.length === 0 && summary.tradeCount === 0) return null;
+  const colorOf = (index: number) => ALLOCATION_COLORS[index % ALLOCATION_COLORS.length];
+  const held = tickers.filter((row) => row.costBasis > 0);
+
+  return (
+    <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4" aria-label="股票投資">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-[var(--ink)]">股票投資</h2>
+        <span className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11px] text-[var(--muted)]">
+          {scopeWord}
+        </span>
+      </div>
+
+      {summary.tradeCount === 0 ? (
+        <p className="mt-2 text-xs text-[var(--muted)]">{scopeWord}沒有股票交易</p>
+      ) : (
+        <div className="mt-3 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-6">
+          <div>
+            <p className="text-[11px] text-[var(--muted)]">{scopeWord}淨投入</p>
+            <p className="mt-0.5 text-2xl font-semibold tabular-nums text-[var(--ink)]">
+              {summary.netInvested < 0 ? MINUS : ""}
+              {formatMoney(Math.abs(summary.netInvested), currency)}
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[var(--line)] pt-3 text-xs">
+              <Stat label="買進" count={summary.buyCount} value={formatMoney(summary.buyAmount, currency)} />
+              <Stat label="賣出" count={summary.sellCount} value={formatMoney(summary.sellAmount, currency)} />
+              <Stat label="股利" count={summary.dividendCount} value={formatMoney(summary.dividendAmount, currency)} />
+              <Stat label="手續費＋稅" value={formatMoney(summary.feesAndTaxes, currency)} />
+            </dl>
+          </div>
+
+          {tickers.length > 0 ? (
+            <div className="mt-4 border-t border-[var(--line)] pt-3 md:mt-0 md:border-t-0 md:pt-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[var(--muted)]">目前持股</h3>
+                <span className="text-[11px] tabular-nums text-[var(--muted)]">
+                  投入成本 {formatMoney(summary.totalCostBasis, currency)}
+                </span>
+              </div>
+              {held.length > 1 ? (
+                <div
+                  className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--paper)]"
+                  role="img"
+                  aria-label={held.map((row) => `${row.symbol} ${(row.weight * 100).toFixed(0)}%`).join("、")}
+                >
+                  {tickers.map((row, index) =>
+                    row.weight > 0 ? (
+                      <span
+                        key={row.holding.id}
+                        className="h-full border-r-2 border-[var(--surface)] last:border-r-0"
+                        style={{ width: `${row.weight * 100}%`, backgroundColor: colorOf(index) }}
+                      />
+                    ) : null,
+                  )}
+                </div>
+              ) : null}
+              <ul className="mt-2 divide-y divide-[var(--line)]">
+                {tickers.map((row, index) => {
+                  const period = [
+                    row.boughtShares > 0 ? `買 ${shareCount(row.boughtShares)}` : "",
+                    row.soldShares > 0 ? `賣 ${shareCount(row.soldShares)}` : "",
+                    row.dividendAmount > 0 ? `股利 ${formatMoney(row.dividendAmount, currency)}` : "",
+                  ].filter(Boolean).join(" · ");
+                  return (
+                    <li key={row.holding.id} className="py-2">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span
+                            aria-hidden
+                            className="inline-block h-2.5 w-2.5 shrink-0 translate-y-px rounded-full"
+                            style={{ backgroundColor: row.costBasis > 0 ? colorOf(index) : "var(--line)" }}
+                          />
+                          <span className="shrink-0 text-sm font-semibold text-[var(--ink)]">{row.symbol}</span>
+                          {row.label ? (
+                            <span className="truncate text-[11px] text-[var(--muted)]">{row.label}</span>
+                          ) : null}
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                          {formatMoney(row.costBasis, currency)}
+                          {held.length > 1 && row.weight > 0 ? (
+                            <span className="ml-1 text-[10px] font-normal text-[var(--muted)]">
+                              {(row.weight * 100).toFixed(0)}%
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 pl-4 text-[11px] tabular-nums text-[var(--muted)]">
+                        <span>
+                          {formatShares(row.currentShares)}
+                          {row.currentShares > 0 && row.avgCost > 0
+                            ? ` · 均價 ${row.market === "US" ? `${formatStockPrice(row.avgCost, "USD")} USD` : formatStockPrice(row.avgCost)}`
+                            : ""}
+                        </span>
+                        {period ? <span>{scopeWord} {period}</span> : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value, count }: { label: string; value: string; count?: number }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-[var(--muted)]">
+        {label}
+        {count ? <span className="ml-1 tabular-nums">{count} 筆</span> : null}
+      </dt>
+      <dd className="mt-0.5 truncate font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
+    </div>
+  );
+}

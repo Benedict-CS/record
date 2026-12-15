@@ -52,9 +52,13 @@ export function UpcomingRecurring() {
     const hasDue = upcoming.some(({ next }) => next.daysUntil <= 0);
     if (!hasDue) return;
     let cancelled = false;
-    void postDueRecurring(bookId, today).then((count) => {
-      if (!cancelled && count > 0) void runSync();
-    });
+    void postDueRecurring(bookId, today)
+      .then((count) => {
+        if (!cancelled && count > 0) void runSync();
+      })
+      .catch((error: unknown) => {
+        console.warn("自動入帳失敗", error);
+      });
     return () => {
       cancelled = true;
     };
@@ -75,7 +79,8 @@ export function UpcomingRecurring() {
         const postDate = next.daysUntil > 0 ? next.date : today;
         const count = await postDueRecurring(bookId, postDate, rule.id);
         const updated = await db.recurring_rules.get(rule.id);
-        void runSync();
+        // Only a write needs uploading; a no-op tap should not hit the cloud.
+        if (count > 0 || updated?.sync_status === "pending") void runSync();
         if (updated?.last_error) {
           show(updated.last_error, { variant: "error" });
         } else if (count > 0) {

@@ -9,6 +9,7 @@ import { CardSkeleton, ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import {
   calculateMonthlyAllowance,
+  latestBudgetPerSlot,
   resolveEffectiveMonthBudget,
   resolveEffectiveYearBudget,
   type EffectiveBudget,
@@ -102,7 +103,9 @@ export function BudgetsPage() {
   }, []);
 
   const targetMonth = scope === "year" ? 0 : month;
-  const allBudgets = useAllBudgetsForYear(year);
+  const rawBudgets = useAllBudgetsForYear(year);
+  // Two devices may each have saved the same slot before syncing.
+  const allBudgets = useMemo(() => latestBudgetPerSlot(rawBudgets), [rawBudgets]);
   const endYear = useLedgerEndYear();
   const rawCategories = useCategories("expense");
   const categories = useMemo(
@@ -352,7 +355,11 @@ export function BudgetsPage() {
       const trimmed = raw.trim();
       if (!trimmed || overrideValue === "") {
         if (explicit) {
-          await softDeleteBudget(explicit.id);
+          // Clear every copy of this slot, or an older duplicate reappears.
+          const copies = rawBudgets.filter(
+            (b) => b.month === explicit.month && b.category_id === explicit.category_id,
+          );
+          for (const copy of copies) await softDeleteBudget(copy.id);
           show(`已清除${name}${categoryId ? "預算" : ""}`, { variant: "success" });
           void runSync();
         }

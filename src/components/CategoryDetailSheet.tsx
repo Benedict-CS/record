@@ -93,7 +93,7 @@ export function CategoryDetailSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="sheet-enter relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl"
+        className="sheet-enter relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-lg md:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">

@@ -1,5 +1,6 @@
 import {
   calculateMonthlyAllowance,
+  latestBudgetPerSlot,
   resolveEffectiveMonthBudget,
   resolveEffectiveYearBudget,
 } from "./budget-calc";
@@ -178,5 +179,36 @@ const allowancePast = calculateMonthlyAllowance({
 assert(allowancePast !== null, "past year allowance not null");
 assert(allowancePast.baseMonthly === 5000, "base monthly is 5000");
 assert(allowancePast.remainingMonths === 0, "remaining months is 0 for past year");
+
+// 11. Duplicate rows for the same slot (two devices, before sync) keep the newest
+const dupes = [
+  mockBudget({ id: "old", month: 3, category_id: "cat-food", amount: 3000, updated_at: "2026-03-01T00:00:00.000Z" }),
+  mockBudget({ id: "new", month: 3, category_id: "cat-food", amount: 5000, updated_at: "2026-03-02T00:00:00.000Z" }),
+  mockBudget({ id: "other", month: 4, category_id: "cat-food", amount: 4000 }),
+];
+const kept = latestBudgetPerSlot(dupes);
+assert(kept.length === 2, "one row per month+category");
+assert(kept.some((b) => b.id === "new") && !kept.some((b) => b.id === "old"), "newest duplicate wins");
+
+// 12. Year derived from month budgets does not double-count duplicates
+const derivedNoDupes = resolveEffectiveYearBudget({
+  categoryId: "cat-food",
+  yearBudgets: [],
+  allMonthBudgets: dupes,
+  currency: "TWD",
+});
+assert(
+  derivedNoDupes.amount === Math.round(((5000 + 4000) / 2) * 12),
+  `duplicate month rows are not summed twice (got ${derivedNoDupes.amount})`,
+);
+
+// 13. Month view picks the newest of two duplicate explicit rows
+const explicitDupe = resolveEffectiveMonthBudget({
+  categoryId: "cat-food",
+  monthBudgets: dupes.filter((b) => b.month === 3),
+  yearBudgets: [],
+  currency: "TWD",
+});
+assert(explicitDupe.amount === 5000, "newest explicit month budget is used");
 
 console.log("budget-calc tests passed");

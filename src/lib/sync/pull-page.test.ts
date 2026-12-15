@@ -1,7 +1,10 @@
 import {
   FULL_PULL_VERSION,
   PULL_PAGE_SIZE,
+  PULL_FRESH_MS,
+  incrementalSince,
   needsFullCloudPull,
+  pullIsFresh,
   takePullPage,
 } from "./pull-page";
 
@@ -41,5 +44,28 @@ assert(
   needsFullCloudPull({ ...caughtUp, pullVersion: undefined }),
   "a cursor from before paged pulls downloads everything",
 );
+
+const now = Date.parse("2026-12-16T10:00:00.000Z");
+const fresh = {
+  last_pulled_at: new Date(now - 5_000).toISOString(),
+  pull_version: FULL_PULL_VERSION,
+};
+assert(pullIsFresh(fresh, now), "a pull five seconds ago is fresh");
+assert(
+  !pullIsFresh({ ...fresh, last_pulled_at: new Date(now - PULL_FRESH_MS).toISOString() }, now),
+  "a pull at the window edge is stale",
+);
+assert(!pullIsFresh({ ...fresh, pull_version: 1 }, now), "an old pull version is never fresh");
+assert(!pullIsFresh(null, now), "no state is not fresh");
+assert(
+  !pullIsFresh({ ...fresh, last_pulled_at: new Date(now + 60_000).toISOString() }, now),
+  "a cursor in the future (clock went back) is stale",
+);
+assert(
+  incrementalSince("2026-12-16T10:00:00.000Z", 60_000) === "2026-12-16T09:59:00.000Z",
+  "incremental cursor backs off by the overlap",
+);
+assert(incrementalSince(null) === null, "no cursor means no incremental window");
+assert(incrementalSince("garbage") === null, "a corrupt cursor falls back to no window");
 
 console.log("pull-page tests ok");

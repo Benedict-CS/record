@@ -14,6 +14,7 @@ import {
   summarizeStockPortfolio,
   dueStockSettlements,
   summarizeStockStatement,
+  summarizeStockPeriod,
   taiwanStockGrossAmount,
 } from "./stocks";
 import { groupStockSettlementTrades, listStockSettlementMovements } from "./stock-settlement-movements";
@@ -284,3 +285,45 @@ assert.equal(statement.paid, 23688);
 assert.equal(statement.net, -18919);
 assert.equal(statement.fees, 6);
 assert.equal(statement.taxes, 4);
+
+// Report period summary: December buys/sells/dividend by trade date, current positions and cost weights.
+{
+  const tw: Holding = { ...stock, id: "p50", name: "0050 元大台灣50", ticker: "0050" };
+  const tw56: Holding = { ...stock, id: "p56", name: "0056 元大高股息", ticker: "0056" };
+  const us: Holding = { ...stock, id: "voo", name: "VOO", ticker: "VOO", market: "US", currency: "USD" };
+  const base = { ...trades[0], settlement_status: "settled" as const, fee: 1, tax: 0 };
+  const rows: StockTrade[] = [
+    { ...base, id: "a", holding_id: "p50", trade_date: "2026-12-08", shares: 160, price: 100, total_amount: 16001 },
+    { ...base, id: "b", holding_id: "p50", trade_date: "2026-12-11", shares: 55, price: 86.6, total_amount: 4764 },
+    { ...base, id: "c", holding_id: "p50", action: "sell", trade_date: "2026-12-11", shares: 55, price: 86.8, total_amount: 4769, tax: 4 },
+    { ...base, id: "d", holding_id: "p56", trade_date: "2026-11-20", shares: 100, price: 40, total_amount: 4001 },
+    { ...base, id: "e", holding_id: "p56", action: "dividend", trade_date: "2026-12-12", shares: 0, price: 0, fee: 0, total_amount: 100 },
+    { ...base, id: "f", holding_id: "voo", trade_date: "2026-12-20", shares: 1, price: 600, total_amount: 19000, fee: 0, native_amount: 600, native_fee: 0, fee_twd: 0 },
+    { ...base, id: "g", holding_id: "p50", trade_date: "2027-01-02", shares: 10, price: 90, total_amount: 901, deleted_at: "2027-01-03T00:00:00Z" },
+  ];
+  const dec = summarizeStockPeriod([tw, tw56, us], rows, { start: "2026-12-01", endExclusive: "2027-01-01", through: "2026-12-15" });
+  assert.equal(dec.buyCount, 2);
+  assert.equal(dec.sellCount, 1);
+  assert.equal(dec.dividendCount, 1);
+  assert.equal(dec.buyAmount, 20765);
+  assert.equal(dec.sellAmount, 4769);
+  assert.equal(dec.dividendAmount, 100);
+  assert.equal(dec.feesAndTaxes, 7);
+  assert.equal(dec.netInvested, 20765 - 4769 - 100);
+  // Current positions use every trade (VOO's 12/20 buy included); weights sum to 1.
+  const [first, second, third] = dec.tickers;
+  assert.equal(first.symbol, "VOO");
+  assert.equal(first.costBasis, 19000);
+  assert.equal(first.boughtShares, 0);
+  assert.equal(second.symbol, "0050");
+  assert.equal(second.label, "元大台灣50");
+  assert.equal(second.currentShares, 160);
+  assert.equal(second.boughtShares, 215);
+  assert.equal(second.soldShares, 55);
+  assert.equal(third.symbol, "0056");
+  assert.equal(third.dividendAmount, 100);
+  assert.ok(Math.abs(dec.tickers.reduce((sum, t) => sum + t.weight, 0) - 1) < 1e-9);
+  const none = summarizeStockPeriod([tw], rows, { start: "2026-10-01", endExclusive: "2026-11-01" });
+  assert.equal(none.tradeCount, 0);
+  assert.equal(none.tickers.length, 1);
+}

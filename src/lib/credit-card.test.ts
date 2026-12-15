@@ -2,7 +2,10 @@ import {
   creditCardDebtSummary,
   creditCardDebtSummaryFromBalances,
   isCreditCardPayment,
+  lastStatementDate,
+  nextStatementDate,
   openingBalanceForTargetDebt,
+  statementDueDate,
 } from "./credit-card";
 import type { Account, Transaction } from "./types";
 
@@ -218,5 +221,129 @@ assert(
   targetOpeningWithBorrowed === -600,
   `openingBalanceForTargetDebt ignores pending borrowed expense, got ${targetOpeningWithBorrowed}`,
 );
+
+// 8. Statement cycle dates (closes on the 8th, due on the 24th)
+assert(lastStatementDate("2026-12-16") === "2026-12-08", "12/16 -> last close 12/08");
+assert(lastStatementDate("2026-12-08") === "2026-12-08", "closing day is inclusive");
+assert(lastStatementDate("2026-12-07") === "2026-11-08", "12/07 -> last close 11/08");
+assert(lastStatementDate("2027-01-03") === "2026-12-08", "January rolls back to December");
+assert(nextStatementDate("2026-12-16") === "2027-01-08", "next close after 12/16 is 1/08");
+assert(statementDueDate("2026-12-08") === "2026-12-24", "12/08 statement due 12/24");
+
+const TODAY = "2026-12-16";
+
+// 9. Bill paid: closed statement fully paid, post-closing charges are next cycle
+const paidSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 4000, account_id: "cc-1", date: "2026-11-20" }),
+    makeTx({ type: "expense", amount: 1000, account_id: "cc-1", date: "2026-12-08" }),
+    makeTx({
+      type: "transfer",
+      amount: 5000,
+      account_id: "bank-1",
+      transfer_account_id: "cc-1",
+      date: "2026-12-12",
+    }),
+    makeTx({ type: "expense", amount: 456, account_id: "cc-1", date: "2026-12-10" }),
+    makeTx({ type: "expense", amount: 200, account_id: "cc-1", date: "2026-12-15" }),
+  ],
+  TODAY,
+);
+assert(paidSummary.totalUnpaidDebt === 0, `paid bill -> 待繳 0, got ${paidSummary.totalUnpaidDebt}`);
+assert(paidSummary.nextCycleAccrued === 656, `post-closing charges -> 下期累積 656, got ${paidSummary.nextCycleAccrued}`);
+assert(paidSummary.totalDebt === 656, "totalDebt = 待繳 + 下期累積");
+assert(paidSummary.reservedForCards === 656, "available cash reserves next-cycle spending too");
+assert(paidSummary.statementDate === "2026-12-08", "summary exposes statement date");
+assert(paidSummary.dueDate === "2026-12-24", "summary exposes due date");
+assert(paidSummary.nextStatementDate === "2027-01-08", "summary exposes next statement date");
+assert(paidSummary.accounts[0].balance === -656, "balance is unchanged by the split");
+
+// 10. Unpaid closed statement: 待繳 = statement amount, later charges separate
+const unpaidSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 3200, account_id: "cc-1", date: "2026-11-30" }),
+    makeTx({ type: "income", amount: 200, account_id: "cc-1", date: "2026-12-02" }),
+    makeTx({ type: "expense", amount: 656, account_id: "cc-1", date: "2026-12-09" }),
+  ],
+  TODAY,
+);
+assert(unpaidSummary.totalUnpaidDebt === 3000, `unpaid statement -> 待繳 3000, got ${unpaidSummary.totalUnpaidDebt}`);
+assert(unpaidSummary.nextCycleAccrued === 656, "charges after closing stay next cycle");
+assert(unpaidSummary.totalDebt === 3656, "totalDebt sums both");
+
+// 11. Partial payment reduces 待繳 only
+const partialSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 3000, account_id: "cc-1", date: "2026-12-01" }),
+    makeTx({
+      type: "transfer",
+      amount: 1000,
+      account_id: "bank-1",
+      transfer_account_id: "cc-1",
+      date: "2026-12-14",
+    }),
+    makeTx({ type: "expense", amount: 500, account_id: "cc-1", date: "2026-12-13" }),
+  ],
+  TODAY,
+);
+assert(partialSummary.totalUnpaidDebt === 2000, `partial payment -> 待繳 2000, got ${partialSummary.totalUnpaidDebt}`);
+assert(partialSummary.nextCycleAccrued === 500, "partial payment leaves next cycle untouched");
+
+// 12. Overpayment spills into next cycle; post-closing refund reduces next cycle
+const overpaidSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 1000, account_id: "cc-1", date: "2026-12-01" }),
+    makeTx({
+      type: "transfer",
+      amount: 1300,
+      account_id: "bank-1",
+      transfer_account_id: "cc-1",
+      date: "2026-12-14",
+    }),
+    makeTx({ type: "expense", amount: 500, account_id: "cc-1", date: "2026-12-13" }),
+    makeTx({ type: "income", amount: 50, account_id: "cc-1", date: "2026-12-15" }),
+  ],
+  TODAY,
+);
+assert(overpaidSummary.totalUnpaidDebt === 0, "overpaid statement -> 待繳 0");
+assert(overpaidSummary.nextCycleAccrued === 150, `overpayment + refund offset next cycle, got ${overpaidSummary.nextCycleAccrued}`);
+
+// 13. Manual 更新待繳卡費 override sets the closed statement, keeps next cycle
+const cycleTxs = [
+  makeTx({ type: "expense", amount: 143, account_id: "cc-1", date: "2026-12-03" }),
+  makeTx({ type: "expense", amount: 656, account_id: "cc-1", date: "2026-12-11" }),
+];
+const cycleOpening = openingBalanceForTargetDebt("cc-1", 5000, cycleTxs, TODAY);
+const overrideSummary = creditCardDebtSummary(
+  [{ id: "cc-1", type: "credit", opening_balance: cycleOpening, deleted_at: null }],
+  cycleTxs,
+  TODAY,
+);
+assert(overrideSummary.totalUnpaidDebt === 5000, `override sets 待繳 5000, got ${overrideSummary.totalUnpaidDebt}`);
+assert(overrideSummary.nextCycleAccrued === 656, "override keeps 下期累積");
+const clearedOpening = openingBalanceForTargetDebt("cc-1", 0, cycleTxs, TODAY);
+const clearedSummary = creditCardDebtSummary(
+  [{ id: "cc-1", type: "credit", opening_balance: clearedOpening, deleted_at: null }],
+  cycleTxs,
+  TODAY,
+);
+assert(clearedSummary.totalUnpaidDebt === 0, "override to 0 clears 待繳");
+assert(clearedSummary.nextCycleAccrued === 656, "override to 0 keeps 下期累積");
+// After the next closing date the accrued spending becomes the new 待繳.
+const rolledSummary = creditCardDebtSummary(
+  [{ id: "cc-1", type: "credit", opening_balance: clearedOpening, deleted_at: null }],
+  cycleTxs,
+  "2027-01-08",
+);
+assert(rolledSummary.totalUnpaidDebt === 656, "next closing turns 下期累積 into 待繳");
+assert(rolledSummary.nextCycleAccrued === 0, "nothing accrued after the new closing");
+
+// 14. Undated fallback keeps legacy totals
+assert(fromBalances.nextCycleAccrued === 0, "fromBalances has no cycle split");
+assert(fromBalances.totalDebt === 14449, "fromBalances totalDebt equals legacy total");
 
 console.log("credit card tests ok");

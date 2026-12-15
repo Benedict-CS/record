@@ -7,10 +7,10 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { PendingHomeLink } from "@/components/PendingList";
 import { UpcomingRecurring } from "@/components/UpcomingRecurring";
 import { StockBuyReminderCard } from "@/components/StockBuyReminderCard";
+import { BackupNudge } from "@/components/BackupNudge";
 import { useBook } from "@/components/BookProvider";
 import { MonthSummary } from "@/components/MonthSummary";
 import { QuickTemplateBar } from "@/components/QuickTemplateBar";
-import { RecurringPage } from "@/components/RecurringPage";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
@@ -22,7 +22,7 @@ import {
   listTransactionsForMonth,
 } from "@/lib/db/crud";
 import { postDueRecurring } from "@/lib/db/recurring-post";
-import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
+import { formatDayHeading, formatMoney, todayLocal, formatMonthDay } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
@@ -49,7 +49,6 @@ export function HomePage() {
   const [addOpen, setAddOpen] = useState(false);
   /** When set, the add sheet is for this day. Null means today (the FAB). */
   const [addDate, setAddDate] = useState<string | null>(null);
-  const [addMode, setAddMode] = useState<"once" | "monthly">("once");
   const [typeFilter, setTypeFilter] = useState<
     "all" | "expense" | "income" | "hold"
   >("all");
@@ -93,7 +92,6 @@ export function HomePage() {
     function openFromHash() {
       if (window.location.hash === "#quick-add") {
         setAddDate(null);
-        setAddMode("once");
         setAddOpen(true);
       }
     }
@@ -207,7 +205,6 @@ export function HomePage() {
 
   function openAdd(date?: string) {
     setAddDate(date ?? null);
-    setAddMode("once");
     setAddOpen(true);
   }
 
@@ -224,6 +221,9 @@ export function HomePage() {
   }
 
   const addDay = addDate ? Number(addDate.slice(8, 10)) : undefined;
+  const newRecurringHref = addDay
+    ? `/recurring?new=1&day=${addDay}`
+    : "/recurring?new=1";
 
   function closeAddSheet() {
     setAddOpen(false);
@@ -258,7 +258,7 @@ export function HomePage() {
                 className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3 transition hover:bg-[#FEF3C7] active:scale-[0.99]"
               >
                 <span className="truncate text-xs font-medium text-[#92400E]">
-                  待繳卡費（未扣款）
+                  待繳卡費{creditSummary.dueDate ? `（${formatMonthDay(creditSummary.dueDate)} 截止）` : ""}
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#B45309]">
                   {formatMoney(creditSummary.totalUnpaidDebt, book?.currency)}
@@ -268,6 +268,7 @@ export function HomePage() {
             ) : null}
           </div>
           <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
+          <BackupNudge />
           <UpcomingRecurring />
           <QuickTemplateBar />
           <section className="space-y-2">
@@ -353,62 +354,31 @@ export function HomePage() {
       <BottomSheet
         open={addOpen}
         onClose={closeAddSheet}
-        title={
-          addMode === "monthly"
-            ? "每月固定"
-            : addDate
-              ? `記一筆 · ${formatDayHeading(addDate)}`
-              : "記一筆"
-        }
-        description={
-          addMode === "monthly"
-            ? "薪水、房貸、房租、訂閱，或 0050 這類定期定額"
-            : "記一筆支出、收入或押金"
-        }
+        title={addDate ? `記一筆 · ${formatDayHeading(addDate)}` : "記一筆"}
+        description="記一筆支出、收入或押金"
       >
-        <div className="mb-3 grid grid-cols-2 gap-2">
-          {(
-            [
-              ["once", "記一筆"],
-              ["monthly", "每月固定"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={addMode === id}
-              onClick={() => setAddMode(id)}
-              className={[
-                "min-h-11 rounded-xl text-sm transition active:scale-95",
-                addMode === id
-                  ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
-                  : "border border-[#E2E8F0] bg-white/80 font-medium text-[#64748B] hover:text-[#1E293B]",
-              ].join(" ")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {addMode === "once" ? (
-          <TransactionForm
-            key={`${addOpen ? "open" : "closed"}-${addDate ?? "today"}`}
-            bare
-            defaultDate={addDate ?? undefined}
-            accounts={accounts}
-            categories={categories}
-            onSaved={(saved) => {
-              closeAddSheet();
-              jumpToDate(saved.date);
-              show("已記一筆", { variant: "success" });
-            }}
-          />
-        ) : (
-          <RecurringPage
-            key={`monthly-${addDate ?? "today"}`}
-            embedded
-            initialDay={addDay}
-          />
-        )}
+        <TransactionForm
+          key={`${addOpen ? "open" : "closed"}-${addDate ?? "today"}`}
+          bare
+          defaultDate={addDate ?? undefined}
+          accounts={accounts}
+          categories={categories}
+          onSaved={(saved) => {
+            closeAddSheet();
+            jumpToDate(saved.date);
+            show("已記一筆", { variant: "success" });
+          }}
+        />
+        <Link
+          href={newRecurringHref}
+          onClick={closeAddSheet}
+          className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-white/80 px-3 text-xs text-[#64748B] transition hover:text-[#1E293B] active:scale-[0.99]"
+        >
+          <span className="min-w-0 truncate">房租、薪水、訂閱這類每月都有的？</span>
+          <span className="shrink-0 font-semibold text-[var(--accent)]">
+            設成每月固定 <span aria-hidden>›</span>
+          </span>
+        </Link>
       </BottomSheet>
 
       {editing ? (
@@ -425,7 +395,7 @@ export function HomePage() {
         onClick={() => openAdd()}
         aria-label="記一筆"
         title="記一筆"
-        className="quick-add-fab fixed z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-2xl font-light leading-none text-white shadow-lg shadow-[rgba(15,122,95,0.35)] transition active:scale-95"
+        className="quick-add-fab fixed z-50 flex h-14 w-14 items-center justify-center rounded-full border border-[#A7F3D0] bg-[#ECFDF5] text-3xl font-light leading-none text-[#0F7A5F] shadow-lg shadow-[rgba(15,122,95,0.22)] hover:bg-[#D1FAE5] transition active:scale-95"
       >
         +
       </button>

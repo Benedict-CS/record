@@ -29,7 +29,6 @@ import {
   restoreDeletedPair,
   softDeleteTransaction,
   undoReimbursementReceived,
-  listRecentNotes,
   updateTransaction,
 } from "@/lib/db/crud";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
@@ -42,6 +41,7 @@ import { HOLD_REFUND_NOTE_PREFIX } from "@/lib/reimbursement";
 import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { useHoldings } from "@/lib/hooks/useLedgerData";
+import { useNoteIndex } from "@/lib/hooks/useNoteIndex";
 import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
 
@@ -131,7 +131,6 @@ export function TransactionEditor({
     id: string;
     category: Category | null;
   } | null>(null);
-  const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
   /** null = auto (open when the record uses any advanced field). */
   const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
@@ -346,19 +345,7 @@ export function TransactionEditor({
     };
   }, [transaction.id, transaction.receipt_path, clearReceipt, receiptFile]);
 
-  useEffect(() => {
-    if (!book?.id || isTransfer) return;
-    let cancelled = false;
-    void listRecentNotes(book.id, {
-      type,
-      categoryId: type === "hold" ? null : effectiveCategoryId || null,
-    }).then((notes) => {
-      if (!cancelled) setNoteSuggestions(notes);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [book?.id, isTransfer, type, effectiveCategoryId]);
+  const noteIndex = useNoteIndex(book?.id);
 
   const totalAmount = totalWithFee(
     amount,
@@ -755,7 +742,7 @@ export function TransactionEditor({
           role="dialog"
           aria-modal="true"
           tabIndex={-1}
-          className="sheet-enter relative z-10 w-full max-w-lg rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-w-xl md:rounded-3xl md:pb-4"
+          className="sheet-enter relative z-10 w-full max-w-lg rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-w-lg md:rounded-2xl md:pb-4"
         >
           <h2 className="text-base font-semibold text-[var(--ink)]">定期定額</h2>
           <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
@@ -802,7 +789,7 @@ export function TransactionEditor({
           aria-label="編輯這筆"
           tabIndex={-1}
           onSubmit={onSubmit}
-          className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl md:pb-4"
+          className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-lg md:rounded-2xl md:pb-4"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--ink)]">編輯這筆</h2>
@@ -931,7 +918,9 @@ export function TransactionEditor({
               label={!isTransfer && type === "hold" ? "扣住項目" : "備註"}
               value={note}
               onChange={setNote}
-              suggestions={isTransfer ? [] : noteSuggestions}
+              index={isTransfer ? null : noteIndex}
+              type={type}
+              categoryId={type === "hold" ? null : effectiveCategoryId || null}
               placeholder={
                 isTransfer
                   ? "例：繳信用卡費"

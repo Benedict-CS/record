@@ -1,5 +1,10 @@
 import { isBorrowedPending } from "./borrowed";
 import { roundMoney } from "./calculator";
+import {
+  CREDIT_CARD_CYCLE,
+  monthlyTaiwanBusinessDay,
+  toTaiwanDateKey,
+} from "./taiwan-business-day";
 import type { Account, AccountBalance, Transaction } from "./types";
 
 type CreditAccountLike = Pick<
@@ -16,20 +21,60 @@ type CreditTxLike = Pick<
   | "deleted_at"
   | "borrowed_from"
   | "borrowed_settled"
->;
+> &
+  Partial<Pick<Transaction, "date">>;
 
+/**
+ * Credit card debt model (statement aware).
+ *
+ * The card balance is split at the most recent statement closing date
+ * (CREDIT_CARD_CYCLE.statementDay, closing day inclusive):
+ *
+ * - "closed" side: opening_balance (the manual 待繳 anchor), every charge /
+ *   refund dated on or before the closing date, and every payment into the
+ *   card (any date — a payment always settles the oldest debt first).
+ * - "open" side: charges / refunds dated after the closing date. These are
+ *   next statement's spending (下期累積), not money the bank is asking for yet.
+ *
+ * Overpayment on the closed side carries into the open side; net refunds on
+ * the open side reduce the closed statement. So
+ * `unpaidDebt + nextCycleAccrued === totalDebt === max(0, -balance)`.
+ */
 export interface CreditCardAccountDebt<
   TAccount extends CreditAccountLike = Account,
 > {
   account: TAccount;
+  /** Signed card balance, all rows (negative = owed). */
   balance: number;
+  /** 待繳: closed statement amount not yet paid. Pay this by the due date. */
   unpaidDebt: number;
+  /** 下期累積: spending after the last closing date, billed next statement. */
+  nextCycleAccrued: number;
+  /** Everything owed on this card = unpaidDebt + nextCycleAccrued. */
+  totalDebt: number;
 }
 
 export interface CreditCardDebtSummary<
   TAccount extends CreditAccountLike = Account,
 > {
+  /** 待繳卡費: closed statements not yet paid, summed across live cards. */
   totalUnpaidDebt: number;
+  /** 下期累積: post-closing spending not yet on a statement. */
+  nextCycleAccrued: number;
+  /** All card debt = totalUnpaidDebt + nextCycleAccrued (old totalUnpaidDebt). */
+  totalDebt: number;
+  /**
+   * Cash to hold back for cards when computing 可用 (available) balance.
+   * Both the open statement and next cycle's spending will be auto-debited
+   * from the bank, so available cash reserves all of it (= totalDebt).
+   */
+  reservedForCards: number;
+  /** Most recent closing date on or before asOf (null when summary is undated). */
+  statementDate: string | null;
+  /** Due date (Taiwan business day) for the statement closed on statementDate. */
+  dueDate: string | null;
+  /** Next closing date; nextCycleAccrued becomes 待繳 on this day. */
+  nextStatementDate: string | null;
   accounts: CreditCardAccountDebt<TAccount>[];
 }
 
@@ -37,6 +82,134 @@ function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
 }
 
+function shiftMonth(year: number, month: number, delta: number) {
+  const index = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+/** Most recent statement closing date on or before `asOf` (YYYY-MM-DD). */
+export function lastStatementDate(
+  asOf: string,
+  statementDay: number = CREDIT_CARD_CYCLE.statementDay,
+): string {
+  const [year, month, day] = asOf.split("-").map(Number);
+  const target = day >= statementDay ? { year, month } : shiftMonth(year, month, -1);
+  const lastDay = new Date(target.year, target.month, 0).getDate();
+  return toTaiwanDateKey(target.year, target.month, Math.min(statementDay, lastDay));
+}
+
+/** The closing date after the one that is current at `asOf`. */
+export function nextStatementDate(
+  asOf: string,
+  statementDay: number = CREDIT_CARD_CYCLE.statementDay,
+): string {
+  const [year, month] = lastStatementDate(asOf, statementDay).split("-").map(Number);
+  const next = shiftMonth(year, month, 1);
+  const lastDay = new Date(next.year, next.month, 0).getDate();
+  return toTaiwanDateKey(next.year, next.month, Math.min(statementDay, lastDay));
+}
+
+/** Payment due date (holiday-shifted) for a statement that closed on `statementDate`. */
+export function statementDueDate(statementDate: string): string {
+  const [year, month] = statementDate.split("-").map(Number);
+  const due =
+    CREDIT_CARD_CYCLE.dueDay > CREDIT_CARD_CYCLE.statementDay
+      ? { year, month }
+      : shiftMonth(year, month, 1);
+  return monthlyTaiwanBusinessDay(due.year, due.month, CREDIT_CARD_CYCLE.dueDay);
+}
+
+/** Signed delta of one row on one card, and whether it is a card payment. */
+function cardDelta(
+  tx: CreditTxLike,
+  accountId: string,
+): { delta: number; payment: boolean } {
+  if (tx.type === "income" && tx.account_id === accountId) {
+    return { delta: tx.amount, payment: false };
+  }
+  if ((tx.type === "expense" || tx.type === "hold") && tx.account_id === accountId) {
+    return { delta: -tx.amount, payment: false };
+  }
+  if (tx.type === "transfer") {
+    let delta = 0;
+    if (tx.account_id === accountId) delta -= tx.amount;
+    if (tx.transfer_account_id === accountId) delta += tx.amount;
+    // Money moved into the card is a payment; money moved out (cash advance)
+    // behaves like a charge.
+    return { delta, payment: tx.transfer_account_id === accountId && delta > 0 };
+  }
+  return { delta: 0, payment: false };
+}
+
+interface CardSides {
+  /** opening + closed-side rows (negative = owed). */
+  closed: number;
+  /** open-cycle rows only. */
+  open: number;
+}
+
+function cardSides(
+  accountId: string,
+  transactions: readonly CreditTxLike[],
+  closingDate: string | null,
+): CardSides {
+  let closed = 0;
+  let open = 0;
+  for (const tx of transactions) {
+    if (tx.deleted_at) continue;
+    if (isBorrowedPending(tx)) continue;
+    const { delta, payment } = cardDelta(tx, accountId);
+    if (delta === 0) continue;
+    const afterClosing =
+      closingDate !== null && !payment && !!tx.date && tx.date > closingDate;
+    if (afterClosing) open = roundMoney(open + delta);
+    else closed = roundMoney(closed + delta);
+  }
+  return { closed, open };
+}
+
+function splitDebt(closedBalance: number, openBalance: number) {
+  let closed = closedBalance;
+  let open = openBalance;
+  if (closed > 0) {
+    open = roundMoney(open + closed);
+    closed = 0;
+  }
+  if (open > 0) {
+    closed = roundMoney(closed + open);
+    open = 0;
+  }
+  return {
+    unpaidDebt: normalizeZero(Math.max(0, roundMoney(-closed))),
+    nextCycleAccrued: normalizeZero(Math.max(0, roundMoney(-open))),
+  };
+}
+
+function summarize<TAccount extends CreditAccountLike>(
+  accounts: CreditCardAccountDebt<TAccount>[],
+  statementDate: string | null,
+): CreditCardDebtSummary<TAccount> {
+  const sum = (pick: (item: CreditCardAccountDebt<TAccount>) => number) =>
+    normalizeZero(roundMoney(accounts.reduce((total, item) => total + pick(item), 0)));
+  const totalDebt = sum((item) => item.totalDebt);
+  return {
+    totalUnpaidDebt: sum((item) => item.unpaidDebt),
+    nextCycleAccrued: sum((item) => item.nextCycleAccrued),
+    totalDebt,
+    reservedForCards: totalDebt,
+    statementDate,
+    dueDate: statementDate ? statementDueDate(statementDate) : null,
+    nextStatementDate: statementDate
+      ? nextStatementDate(statementDate)
+      : null,
+    accounts,
+  };
+}
+
+/**
+ * Undated fallback from plain balances: no cycle split is possible, so all
+ * debt is reported as 待繳. Prefer creditCardDebtSummary(…, asOf).
+ */
 export function creditCardDebtSummaryFromBalances<
   TAccount extends CreditAccountLike = Account,
 >(
@@ -51,91 +224,62 @@ export function creditCardDebtSummaryFromBalances<
         account: item.account,
         balance,
         unpaidDebt,
+        nextCycleAccrued: 0,
+        totalDebt: unpaidDebt,
       };
     });
-  const totalUnpaidDebt = normalizeZero(
-    roundMoney(accounts.reduce((sum, item) => sum + item.unpaidDebt, 0)),
-  );
-  return {
-    totalUnpaidDebt,
-    accounts,
-  };
+  return summarize(accounts, null);
 }
 
 /**
- * Compute per-credit-account balances and unpaid debt on live rows.
- * Balance follows exact signed math:
- * opening_balance + income + transfer_in - expense - hold - transfer_out.
+ * Per-card debt split into 待繳 (closed statement, unpaid) and 下期累積
+ * (spending after the last closing date). `asOf` is today's YYYY-MM-DD;
+ * omit it to treat every row as closed (legacy, undated behaviour).
  */
 export function creditCardDebtSummary<
   TAccount extends CreditAccountLike = Account,
 >(
   accounts: readonly TAccount[],
   transactions: readonly CreditTxLike[],
+  asOf?: string,
 ): CreditCardDebtSummary<TAccount> {
-  const deltas = new Map<string, number>();
-  const add = (accountId: string | null | undefined, amount: number) => {
-    if (!accountId) return;
-    deltas.set(accountId, roundMoney((deltas.get(accountId) ?? 0) + amount));
-  };
-
-  for (const tx of transactions) {
-    if (tx.deleted_at) continue;
-    if (isBorrowedPending(tx)) continue;
-    if (tx.type === "income") {
-      add(tx.account_id, tx.amount);
-    } else if (tx.type === "expense" || tx.type === "hold") {
-      add(tx.account_id, -tx.amount);
-    } else if (tx.type === "transfer") {
-      add(tx.account_id, -tx.amount);
-      add(tx.transfer_account_id, tx.amount);
-    }
-  }
-
-  const balances: { account: TAccount; balance: number }[] = accounts
+  const closingDate = asOf ? lastStatementDate(asOf) : null;
+  const rows = accounts
     .filter((account) => !account.deleted_at && account.type === "credit")
-    .map((account) => ({
-      account,
-      balance: roundMoney(
-        (account.opening_balance ?? 0) + (deltas.get(account.id) ?? 0),
-      ),
-    }));
-
-  return creditCardDebtSummaryFromBalances(balances);
+    .map((account) => {
+      const sides = cardSides(account.id, transactions, closingDate);
+      const closed = roundMoney((account.opening_balance ?? 0) + sides.closed);
+      const balance = normalizeZero(roundMoney(closed + sides.open));
+      const { unpaidDebt, nextCycleAccrued } = splitDebt(closed, sides.open);
+      return {
+        account,
+        balance,
+        unpaidDebt,
+        nextCycleAccrued,
+        totalDebt: normalizeZero(roundMoney(unpaidDebt + nextCycleAccrued)),
+      };
+    });
+  return summarize(rows, closingDate);
 }
 
 /**
- * Compute the account opening_balance needed so a credit card's live
- * unpaidDebt equals `targetDebt` without touching any bank holdings or
- * creating fake expense rows.
+ * opening_balance that makes the card's 待繳 (closed, unpaid statement)
+ * equal `targetDebt`, without touching bank holdings or adding fake rows.
+ * With `asOf`, spending after the last closing date stays as 下期累積;
+ * without it every row counts as closed (legacy behaviour).
  */
 export function openingBalanceForTargetDebt(
   creditAccountId: string,
   targetDebt: number,
   transactions: readonly CreditTxLike[],
+  asOf?: string,
 ): number {
   const safeDebt = Math.max(0, roundMoney(targetDebt));
-  let txDelta = 0;
-  for (const tx of transactions) {
-    if (tx.deleted_at) continue;
-    if (isBorrowedPending(tx)) continue;
-    if (tx.type === "income" && tx.account_id === creditAccountId) {
-      txDelta = roundMoney(txDelta + tx.amount);
-    } else if (
-      (tx.type === "expense" || tx.type === "hold") &&
-      tx.account_id === creditAccountId
-    ) {
-      txDelta = roundMoney(txDelta - tx.amount);
-    } else if (tx.type === "transfer") {
-      if (tx.account_id === creditAccountId) {
-        txDelta = roundMoney(txDelta - tx.amount);
-      }
-      if (tx.transfer_account_id === creditAccountId) {
-        txDelta = roundMoney(txDelta + tx.amount);
-      }
-    }
-  }
-  return normalizeZero(roundMoney(-safeDebt - txDelta));
+  const closingDate = asOf ? lastStatementDate(asOf) : null;
+  const sides = cardSides(creditAccountId, transactions, closingDate);
+  // Net refunds after closing would spill into the closed side; pre-offset them.
+  const spill = sides.open > 0 ? sides.open : 0;
+  return normalizeZero(roundMoney(-safeDebt - sides.closed - spill));
 }
 
 export function isCreditCardPayment(

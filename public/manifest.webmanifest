@@ -10,7 +10,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f3efe6",
-  "theme_color": "#0f7a5f",
+  "theme_color": "#f3efe6",
   "categories": ["finance", "productivity"],
   "icons": [
     {

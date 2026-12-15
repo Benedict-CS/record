@@ -29,6 +29,17 @@ const withPWA = withPWAInit({
           cacheName: "supabase-network-only",
         },
       },
+      {
+        // OAuth / magic-link callback pages carry one-time codes in the URL;
+        // never store or replay them from the "pages" NetworkFirst cache.
+        urlPattern: ({ sameOrigin, url }) =>
+          sameOrigin && url.pathname.startsWith("/auth/"),
+        handler: "NetworkOnly",
+        method: "GET",
+        options: {
+          cacheName: "auth-network-only",
+        },
+      },
     ],
   },
 });

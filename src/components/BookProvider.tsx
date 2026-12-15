@@ -16,6 +16,7 @@ import { postDueRecurring } from "@/lib/db/recurring-post";
 import { settleDueStockTrades } from "@/lib/db/stock-trades";
 import { todayLocal } from "@/lib/format";
 import { runSync, subscribeSyncStatus } from "@/lib/sync/engine";
+import { withTabLock } from "@/lib/sync/tab-lock";
 import { getOwnerId, readActiveBookId, writeActiveBookId } from "@/lib/db/owner";
 import { ensureSeedData } from "@/lib/db/seed";
 import type { Book } from "@/lib/types";
@@ -143,14 +144,46 @@ export function BookProvider({ children }: { children: ReactNode }) {
     if (!ready || !bookId) return;
     let cancelled = false;
 
-    const triggerPost = () => {
+    // Focus and visibilitychange fire together, and every sync ends with a
+    // "synced" event. Run one pass at a time, fold triggers that land during a
+    // pass into one follow-up, and sync once per pass that actually wrote.
+    let running = false;
+    let again = false;
+    let lastStartedAt = 0;
+
+    const runPass = async () => {
+      running = true;
+      lastStartedAt = Date.now();
+      try {
+        do {
+          again = false;
+          const [posted, settled] = await Promise.allSettled([
+            postDueRecurring(bookId),
+            withTabLock(`record-stock-settle:${bookId}`, () =>
+              settleDueStockTrades(bookId, todayLocal()),
+            ),
+          ]);
+          let wrote = 0;
+          for (const result of [posted, settled]) {
+            if (result.status === "fulfilled") wrote += result.value;
+            else console.warn("自動入帳失敗", result.reason);
+          }
+          if (!cancelled && wrote > 0) void runSync();
+        } while (again && !cancelled);
+      } finally {
+        running = false;
+      }
+    };
+
+    /** `throttle` skips a trigger that comes within 10s of the last pass. */
+    const triggerPost = (throttle = false) => {
       if (cancelled) return;
-      void postDueRecurring(bookId).then((count) => {
-        if (!cancelled && count > 0) void runSync();
-      });
-      void settleDueStockTrades(bookId, todayLocal()).then((count) => {
-        if (!cancelled && count > 0) void runSync();
-      });
+      if (running) {
+        again = true;
+        return;
+      }
+      if (throttle && Date.now() - lastStartedAt < 10_000) return;
+      void runPass();
     };
 
     // 1. Initial run on book ready
@@ -159,11 +192,11 @@ export function BookProvider({ children }: { children: ReactNode }) {
     // 2. Window focus and visibility changes (e.g. mobile PWA wakes up from background)
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        triggerPost();
+        triggerPost(true);
       }
     };
-    const onFocus = () => triggerPost();
-    const onOnline = () => triggerPost();
+    const onFocus = () => triggerPost(true);
+    const onOnline = () => triggerPost(true);
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("focus", onFocus);
@@ -177,7 +210,9 @@ export function BookProvider({ children }: { children: ReactNode }) {
     });
 
     // 4. Periodic check every 60s for day rollover while keeping the app open
-    const interval = window.setInterval(triggerPost, 60_000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") triggerPost(true);
+    }, 60_000);
 
     return () => {
       cancelled = true;

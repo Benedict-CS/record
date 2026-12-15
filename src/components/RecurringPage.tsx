@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -88,12 +88,9 @@ function useRules(bookId: string | null) {
 }
 
 export function RecurringPage({
-  embedded = false,
   initialDay,
 }: {
-  /** Render inside the home add sheet, without the page shell. */
-  embedded?: boolean;
-  /** Prefill the day of month, for example the day card that opened the sheet. */
+  /** Prefill the day of month for new rules. */
   initialDay?: number;
 } = {}) {
   const { book, bookId } = useBook();
@@ -134,7 +131,6 @@ export function RecurringPage({
   const [error, setError] = useState<string | null>(null);
   const [postingRuleId, setPostingRuleId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [prevBookId, setPrevBookId] = useState(bookId);
 
@@ -166,6 +162,25 @@ export function RecurringPage({
     setTargetId("");
     setError(null);
   }
+
+  // /recurring?new=1 (optionally &day=15) opens the create sheet directly,
+  // e.g. from the home add sheet. The query is dropped afterwards so a
+  // refresh or back navigation does not reopen it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    const dayParam = Number(params.get("day"));
+    // The query string exists only in the browser; open after hydration.
+    if (Number.isInteger(dayParam) && dayParam >= 1 && dayParam <= 31) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
+      setDay(String(dayParam));
+    }
+    setSheetOpen(true);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new");
+    url.searchParams.delete("day");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
 
   useEffect(() => {
     if (!bookId) return;
@@ -429,11 +444,7 @@ export function RecurringPage({
     setHoldingTouched(true);
     setTargetId(rule.target_holding_id ?? "");
     setError(null);
-    if (embedded) {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      setSheetOpen(true);
-    }
+    setSheetOpen(true);
   }
 
   function openCreate() {
@@ -461,26 +472,9 @@ export function RecurringPage({
 
   const form = (
         <form
-          ref={formRef}
           onSubmit={onSubmit}
-          className={
-            embedded
-              ? "space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
-              : "space-y-3"
-          }
+          className="space-y-3"
         >
-          {embedded && editingId ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-[var(--ink)]">修改這筆每月固定</p>
-              <button
-                type="button"
-                onClick={clearForm}
-                className="inline-flex min-h-9 items-center px-2 text-xs text-[var(--muted)]"
-              >
-                取消
-              </button>
-            </div>
-          ) : null}
           <div className="grid grid-cols-3 gap-2">
             {(
               [
@@ -835,33 +829,23 @@ export function RecurringPage({
       <p className="text-sm leading-relaxed text-[var(--muted)]">
         到了每月那天會自動記帳。
       </p>
-      {embedded ? (
-        <>
-          {form}
-          {list}
-        </>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
-          >
-            ＋ 新增每月固定
-          </button>
-          {list}
-          <BottomSheet
-            open={sheetOpen}
-            onClose={closeSheet}
-            title={editingId ? "修改每月固定" : "新增每月固定"}
-          >
-            {form}
-          </BottomSheet>
-        </>
-      )}
+      <button
+        type="button"
+        onClick={openCreate}
+        className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
+      >
+        ＋ 新增每月固定
+      </button>
+      {list}
+      <BottomSheet
+        open={sheetOpen}
+        onClose={closeSheet}
+        title={editingId ? "修改每月固定" : "新增每月固定"}
+      >
+        {form}
+      </BottomSheet>
     </div>
   );
 
-  if (embedded) return body;
   return <AppShell title="每月固定" backHref="/more">{body}</AppShell>;
 }

@@ -624,7 +624,7 @@ export function StockPortfolioPanel({
 
   return (
     <div className="space-y-3">
-      <ul className="space-y-2">
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {summary.positions.map((position) => {
           const holding = position.holding;
           return (
@@ -652,7 +652,9 @@ export function StockPortfolioPanel({
                   </span>
                   <span className="mt-1 block text-xs tabular-nums text-[var(--muted)]">
                     {formatShares(position.shares)}
-                    {position.shares > 0 && position.avgCost > 0 ? ` · 均價 ${formatMoney(position.avgCost, currency)}` : ""}
+                    {position.shares > 0 && position.avgCost > 0
+                      ? ` · 均價 ${holding.market === "US" ? `${formatStockPrice(position.avgCost, "USD")} USD` : formatStockPrice(position.avgCost, currency)}`
+                      : ""}
                   </span>
                 </button>
                 <div className="shrink-0 text-right">

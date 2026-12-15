@@ -107,3 +107,9 @@ export function downloadCsv(filename: string, csv: string) {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/** "2026-12-24" → "12/24"; empty string for null/invalid. */
+export function formatMonthDay(iso: string | null | undefined) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return "";
+  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+}

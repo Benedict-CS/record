@@ -172,7 +172,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   toast.action?.onClick();
                   dismiss(toast.id);
                 }}
-                className="shrink-0 rounded-lg px-2 py-1.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--paper)]"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--paper)]"
               >
                 {toast.action.label}
               </button>

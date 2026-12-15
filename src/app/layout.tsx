@@ -24,8 +24,13 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
+    // Dark status-bar text on the light paper background (never black-translucent).
     statusBarStyle: "default",
-    title: "記帳",
+    title: "記帳本",
+  },
+  formatDetection: {
+    // Amounts and account numbers must not turn into tel: links on iOS.
+    telephone: false,
   },
   icons: {
     // app/favicon.ico is picked up by convention and stays first in the list.
@@ -40,8 +45,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f7a5f",
-  colorScheme: "light",
+  // Light paper only: the status bar / title bar blends into the app background
+  // and OS dark mode never swaps it for a dark colour.
+  themeColor: "#f3efe6",
+  colorScheme: "only light",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -60,7 +67,7 @@ export default function RootLayout({
       className={`${display.variable} ${body.variable}`}
       style={{ colorScheme: "light" }}
     >
-      <body className="min-h-dvh antialiased">
+      <body className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] antialiased">
         <AuthProvider>
           <BookProvider>
             <ToastProvider>

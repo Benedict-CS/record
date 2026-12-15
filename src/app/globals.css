@@ -15,6 +15,16 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --bottom-nav-height: 3.25rem;
+  /* Desktop (lg+) left rail; the bottom tab bar is hidden there. */
+  --side-nav-width: 14rem;
+  color-scheme: only light;
+}
+
+/* lg+: navigation moves to the side rail, so nothing sits at the bottom edge. */
+@media (min-width: 64rem) {
+  :root {
+    --bottom-nav-height: 0px;
+  }
 }
 
 @theme inline {
@@ -48,6 +58,14 @@ body {
   overflow-x: clip;
   /* Stop pull-to-refresh / scroll chaining from bubbling out of the app. */
   overscroll-behavior-y: contain;
+}
+
+/* Form controls never pick up OS dark-mode styling (white-on-black pickers etc). */
+input,
+select,
+textarea,
+button {
+  color-scheme: light;
 }
 
 /* Visible keyboard focus everywhere, without a ring on mouse/touch taps. */
@@ -112,9 +130,53 @@ h3 {
   transform: translateX(-50%) scale(0.95);
 }
 
+/* Tablet: park the FAB at the right edge of the centred content column
+   (md:max-w-3xl = 48rem) instead of over the middle of the content. */
+@media (min-width: 48rem) {
+  .quick-add-fab {
+    left: auto;
+    right: max(
+      calc(1rem + var(--safe-right)),
+      calc((100vw - 48rem) / 2 + 1.5rem)
+    );
+    transform: none;
+  }
+
+  .quick-add-fab:active {
+    transform: scale(0.95);
+  }
+}
+
+/* Desktop: no bottom bar; keep the FAB inside the content column beside the rail. */
+@media (min-width: 64rem) {
+  .quick-add-fab {
+    right: max(
+      2rem,
+      calc((100vw - var(--side-nav-width) - 48rem) / 2 + 1.5rem)
+    );
+    bottom: calc(2rem + var(--safe-bottom));
+  }
+}
+
+@media (min-width: 80rem) {
+  .quick-add-fab {
+    right: max(
+      2rem,
+      calc((100vw - var(--side-nav-width) - 64rem) / 2 + 1.5rem)
+    );
+  }
+}
+
 /* Toasts sit under the status bar so they don't cover the last row's actions. */
 .toast-viewport {
   top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+/* Centre toasts over the content column, not over the side rail. */
+@media (min-width: 64rem) {
+  .toast-viewport {
+    left: var(--side-nav-width);
+  }
 }
 
 @keyframes toast-in {

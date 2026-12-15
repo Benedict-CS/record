@@ -14,7 +14,7 @@ import { SplitField } from "@/components/SplitField";
 import { useToast } from "@/components/ToastProvider";
 import { TreatTagField } from "@/components/TreatTagField";
 import { BorrowedField } from "@/components/BorrowedField";
-import { createTransaction, listRecentNotes, updateTransaction } from "@/lib/db/crud";
+import { createTransaction, updateTransaction } from "@/lib/db/crud";
 import {
   normalizeDiscountAmount,
   normalizeDiscountSource,
@@ -43,6 +43,8 @@ import {
 } from "@/lib/last-category";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { useHoldings, useRecurringRules } from "@/lib/hooks/useLedgerData";
+import { useNoteIndex } from "@/lib/hooks/useNoteIndex";
+import { dominantCategoryForNote } from "@/lib/note-suggest";
 import { nextUpcomingCharge } from "@/lib/recurring";
 import { runSync } from "@/lib/sync/engine";
 import type { Account, Category, SplitShare, Transaction, TransactionType } from "@/lib/types";
@@ -111,7 +113,6 @@ export function TransactionForm({
   );
   const [holdingId, setHoldingId] = useState(initial?.holding_id ?? "");
   const [holdingTouched, setHoldingTouched] = useState(Boolean(initial));
-  const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
   const [treat, setTreat] = useState(initial?.tag === TREAT_TAG);
   const [borrowedEnabled, setBorrowedEnabled] = useState(
@@ -280,19 +281,7 @@ export function TransactionForm({
     };
   }, [initial?.id, initial?.receipt_path, clearReceipt, receiptFile]);
 
-  useEffect(() => {
-    if (!bookId || isEdit) return;
-    let cancelled = false;
-    void listRecentNotes(bookId, {
-      type,
-      categoryId: type === "hold" ? null : effectiveCategoryId || null,
-    }).then((notes) => {
-      if (!cancelled) setNoteSuggestions(notes);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, isEdit, type, effectiveCategoryId]);
+  const noteIndex = useNoteIndex(bookId);
 
   const totalAmount = totalWithFee(
     amount,
@@ -669,7 +658,18 @@ export function TransactionForm({
           label={type === "hold" ? "扣住項目" : "備註"}
           value={note}
           onChange={setNote}
-          suggestions={isEdit ? [] : noteSuggestions}
+          index={noteIndex}
+          type={type}
+          categoryId={type === "hold" ? null : effectiveCategoryId || null}
+          onPick={(entry) => {
+            // Prefill the category only when the user has not picked one and
+            // this note nearly always goes with a single category.
+            if (type === "hold" || categoryId) return;
+            const hinted = dominantCategoryForNote(entry, type);
+            if (hinted && filteredCategories.some((c) => c.id === hinted)) {
+              setCategoryId(hinted);
+            }
+          }}
           placeholder={
             type === "hold" ? "例：宿舍押金、電費預繳" : "例：便當、家樂福"
           }

@@ -81,7 +81,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-labelledby={titleId}
             aria-describedby={request.message ? messageId : undefined}
             tabIndex={-1}
-            className="sheet-enter relative z-10 w-full max-w-lg rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none sm:max-w-sm sm:rounded-3xl sm:pb-5"
+            className="sheet-enter relative z-10 w-full max-w-lg rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none sm:max-w-sm sm:rounded-2xl sm:pb-5"
           >
             <h2
               id={titleId}

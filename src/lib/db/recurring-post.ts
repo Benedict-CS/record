@@ -16,6 +16,7 @@ import {
   recurringRowExists,
   recurringTransactionId,
 } from "@/lib/recurring";
+import { withTabLock } from "@/lib/sync/tab-lock";
 import type { RecurringRule } from "@/lib/types";
 
 function todayIso() {
@@ -291,7 +292,12 @@ async function runPostDueRecurring(
         rule.last_posted = prevPosted;
         rule.last_error = prevError;
         const message = error instanceof Error ? error.message : "固定扣款失敗";
-        await markRule(rule, { last_error: message });
+        // Same failure as last time: leave the row alone. Rewriting it bumps
+        // updated_at, marks it for upload on every sync, and wakes every live
+        // query watching rules (UpcomingRecurring re-posts on that, a loop).
+        if (message !== prevError) {
+          await markRule(rule, { last_error: message });
+        }
         break;
       }
     }
@@ -299,7 +305,11 @@ async function runPostDueRecurring(
   return posted;
 }
 
-/** Post every due month for this book's rules. Serialized per bookId; stops a rule on the first failure. */
+/**
+ * Post every due month for this book's rules. Serialized per bookId within the
+ * tab and, through a Web Lock, across tabs; stops a rule on the first failure.
+ * Row ids are deterministic, so a race that slips through still collapses.
+ */
 export function postDueRecurring(
   bookId: string,
   today = todayIso(),
@@ -308,13 +318,20 @@ export function postDueRecurring(
   const prev = bookPostingChains.get(bookId) ?? Promise.resolve();
   const run = prev
     .catch(() => undefined)
-    .then(() => runPostDueRecurring(bookId, today, ruleId));
+    .then(() =>
+      withTabLock(`record-recurring-post:${bookId}`, () =>
+        runPostDueRecurring(bookId, today, ruleId),
+      ),
+    );
   bookPostingChains.set(bookId, run);
-  run.finally(() => {
-    if (bookPostingChains.get(bookId) === run) {
-      bookPostingChains.delete(bookId);
-    }
-  });
+  // The caller handles rejection of `run`; this branch must not report it again.
+  run
+    .finally(() => {
+      if (bookPostingChains.get(bookId) === run) {
+        bookPostingChains.delete(bookId);
+      }
+    })
+    .catch(() => undefined);
   return run;
 }
 

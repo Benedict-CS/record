@@ -8,14 +8,12 @@ import Link from "next/link";
 
 export default function OfflinePage() {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
+    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] md:max-w-md">
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm">
         <span
-          className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent)] text-2xl leading-none text-[var(--surface)]"
+          className="block h-11 w-11 rounded-full border-[7px] border-[var(--accent)] bg-[var(--surface)]"
           aria-hidden
-        >
-          $
-        </span>
+        />
 
         <h1 className="mt-4 text-xl font-semibold tracking-tight text-[var(--ink)]">
           目前離線
@@ -34,13 +32,13 @@ export default function OfflinePage() {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="touch-target inline-flex items-center justify-center rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--surface)] transition active:scale-[0.99]"
+            className="touch-target inline-flex items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
           >
             重新載入
           </button>
           <Link
             href="/"
-            className="touch-target inline-flex items-center justify-center rounded-xl border border-[var(--line)] px-4 text-sm text-[var(--ink)]"
+            className="touch-target inline-flex items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 text-sm text-[var(--ink)] hover:bg-[var(--paper)]"
           >
             回到首頁
           </Link>

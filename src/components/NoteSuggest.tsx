@@ -1,53 +1,109 @@
 "use client";
 
+import { useId, useMemo, useRef, useState } from "react";
+import {
+  suggestNotes,
+  type NoteIndex,
+  type NoteIndexEntry,
+} from "@/lib/note-suggest";
+
 type NoteSuggestProps = {
   value: string;
   onChange: (value: string) => void;
-  suggestions: string[];
+  /** Full-history note index for this book (see useNoteIndex). Null = no chips. */
+  index: NoteIndex | null;
+  /** Current transaction type and category, used to rank suggestions. */
+  type?: string;
+  categoryId?: string | null;
+  /** Called after a chip is picked (e.g. to prefill the category). */
+  onPick?: (entry: NoteIndexEntry) => void;
   placeholder: string;
   label: string;
 };
 
+const TYPING_LIMIT = 5;
+const EMPTY_LIMIT = 5;
+
 export function NoteSuggest({
   value,
   onChange,
-  suggestions,
+  index,
+  type,
+  categoryId,
+  onPick,
   placeholder,
   label,
 }: NoteSuggestProps) {
-  const query = value.trim().toLowerCase();
-  const chips = suggestions
-    .filter((note) => {
-      if (note === value.trim()) return false;
-      if (!query) return true;
-      return note.toLowerCase().includes(query);
-    })
-    .slice(0, 6);
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  /** The note just picked; chips stay hidden while the field still holds it. */
+  const [pickedNote, setPickedNote] = useState<string | null>(null);
+  const query = value.trim();
+  const justPicked = pickedNote !== null && pickedNote === value;
+
+  const chips = useMemo(() => {
+    if (!index || justPicked) return [];
+    if (!query) {
+      return suggestNotes(index, { type, categoryId, limit: EMPTY_LIMIT });
+    }
+    if (!focused) return [];
+    return suggestNotes(index, { query, type, categoryId, limit: TYPING_LIMIT });
+  }, [index, justPicked, query, focused, type, categoryId]);
+
+  function pick(entry: NoteIndexEntry) {
+    onChange(entry.note);
+    setPickedNote(entry.note);
+    inputRef.current?.blur();
+    onPick?.(entry);
+  }
 
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs text-[var(--muted)]">{label}</span>
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1 block text-xs text-[var(--muted)]">
+        {label}
+      </label>
       <input
+        id={inputId}
+        ref={inputRef}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(event) => {
+          // Enter closes the keyboard instead of submitting the form
+          // (and never fires mid-IME composition, e.g. 注音/拼音).
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (!event.nativeEvent.isComposing) inputRef.current?.blur();
+        }}
         placeholder={placeholder}
         autoComplete="off"
+        enterKeyHint="done"
         className="min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-3 text-base outline-none focus:border-[var(--accent)]"
       />
       {chips.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {chips.map((note) => (
+        <div
+          className="mt-2 flex flex-wrap gap-1.5"
+          role="listbox"
+          aria-label={query ? "符合的備註" : "常用備註"}
+        >
+          {chips.map((entry) => (
             <button
-              key={note}
+              key={entry.key}
               type="button"
-              onClick={() => onChange(note)}
-              className="max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
+              role="option"
+              aria-selected={false}
+              // Keep the input focused so the tap is not lost to blur.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(entry)}
+              className="max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] transition active:scale-95 active:bg-[var(--paper)]"
             >
-              {note}
+              {entry.note}
             </button>
           ))}
         </div>
       ) : null}
-    </label>
+    </div>
   );
 }

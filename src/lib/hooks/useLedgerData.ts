@@ -15,6 +15,7 @@ import {
   listYearBudgets,
   listAllBudgetsForYear,
   listCategories,
+  listCreditCardTransactions,
   listTemplates,
   listTransactionsForDate,
   listTransactionsForMonth,
@@ -31,9 +32,10 @@ import {
 import { listRecurringRules } from "@/lib/db/recurring-post";
 import { listStockTrades } from "@/lib/db/stock-trades";
 import {
-  creditCardDebtSummaryFromBalances,
+  creditCardDebtSummary,
   type CreditCardDebtSummary,
 } from "@/lib/credit-card";
+import { todayLocal } from "@/lib/format";
 import { ledgerEndYear } from "@/lib/period-jump";
 import type {
   Account,
@@ -313,25 +315,29 @@ export function useCreditCardSummary(): CreditCardDebtSummary {
   return useCreditCardSummaryQuery().summary;
 }
 
+/**
+ * Statement-aware card debt (see creditCardDebtSummary):
+ * - totalUnpaidDebt: 待繳 — closed statement not yet paid
+ * - nextCycleAccrued: 下期累積 — spending after the last closing date
+ * - reservedForCards: what 可用 cash should hold back (= totalDebt)
+ */
 export function useCreditCardSummaryQuery() {
+  const { bookId } = useBook();
   const accountsQuery = useAccountsQuery();
-  const balancesQuery = useAccountBalancesQuery();
-  const summary = useMemo(() => {
-    const balanceMap = new Map(
-      balancesQuery.items.map((item) => [item.account.id, item.balance]),
-    );
-    const creditBalances = accountsQuery.items
-      .filter((account) => !account.deleted_at && account.type === "credit")
-      .map((account) => ({
-        account,
-        balance: balanceMap.get(account.id) ?? account.opening_balance ?? 0,
-      }));
-    return creditCardDebtSummaryFromBalances(creditBalances);
-  }, [accountsQuery.items, balancesQuery.items]);
+  const creditTxQuery = useLiveQueryList<Transaction>(
+    () => (bookId ? listCreditCardTransactions(bookId) : Promise.resolve([])),
+    [bookId],
+    bookId,
+  );
+  const today = todayLocal();
+  const summary = useMemo(
+    () => creditCardDebtSummary(accountsQuery.items, creditTxQuery.items, today),
+    [accountsQuery.items, creditTxQuery.items, today],
+  );
   return {
     accounts: accountsQuery.items,
     summary,
-    loading: accountsQuery.loading || balancesQuery.loading,
+    loading: accountsQuery.loading || creditTxQuery.loading,
   };
 }
 

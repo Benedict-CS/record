@@ -23,13 +23,12 @@ import {
   softDeleteHolding,
   updateHolding,
 } from "@/lib/db/crud";
-import { MINUS, formatMoney, formatRate, isIsoDate, todayLocal } from "@/lib/format";
+import { MINUS, formatMoney, formatRate, isIsoDate, todayLocal, formatMonthDay } from "@/lib/format";
 import {
   getMaturingHoldings,
   getMaturityBadge,
 } from "@/lib/holding-maturity";
 import {
-  COMPOUNDING_OPTIONS,
   HOLDING_KINDS,
   compoundingLabel,
   holdingKindLabel,
@@ -649,7 +648,7 @@ export function HoldingsPage() {
   );
   const pendingStockNet = roundMoney(stockSummary.pendingBuyTotal - stockSummary.pendingSellTotal);
   const liquidTotal = roundMoney(
-    liquidBalance - pendingStockNet - creditSummary.totalUnpaidDebt,
+    liquidBalance - pendingStockNet - creditSummary.reservedForCards,
   );
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
@@ -660,9 +659,8 @@ export function HoldingsPage() {
       .sort((a, b) => a.sort_order - b.sort_order),
     [holdings],
   );
-  const fundingBank = cathaySavings ?? savingsHoldings[0];
   const cathayAvailable = cathaySavings
-    ? roundMoney(cathaySavings.amount - creditSummary.totalUnpaidDebt - pendingStockNet)
+    ? roundMoney(cathaySavings.amount - creditSummary.reservedForCards - pendingStockNet)
     : null;
   const today = todayLocal();
   const maturingHoldings = useMemo(
@@ -828,14 +826,13 @@ export function HoldingsPage() {
               <p className={["mt-1 text-xl font-semibold tabular-nums sm:text-2xl", liquidTotal < 0 ? "text-rose-700" : "text-[var(--ink)]"].join(" ")}>
                 {formatMoney(liquidTotal, currency)}
               </p>
-              <p className="mt-1 text-[10px] leading-snug text-[var(--muted)]">活存＋定存－股票交割－信用卡</p>
             </section>
             <section className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3.5 sm:px-4">
               <p className="text-xs leading-snug text-[var(--muted)]">長期投資</p>
               <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)] sm:text-2xl">
                 {formatMoney(stockSummary.totalCostBasis, currency)}
               </p>
-              <p className="mt-1 text-[10px] leading-snug text-[var(--muted)]">股票投入成本 · {stockSummary.positions.length} 檔 · 不計入流動資金</p>
+              <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">股票成本 · {stockSummary.positions.length} 檔</p>
             </section>
           </div>
 
@@ -848,17 +845,22 @@ export function HoldingsPage() {
               </div>
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">待交割股票淨額（先從可用資金保留）</span>
+                  <span className="text-[var(--muted)]">待交割股票淨額</span>
                   <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#16A34A]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
                 </div>
               ) : null}
               {creditSummary.totalUnpaidDebt > 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">待繳卡費（尚未扣款）</span>
+                  <span className="text-[var(--muted)]">待繳卡費{creditSummary.dueDate ? `（${formatMonthDay(creditSummary.dueDate)} 截止）` : ""}</span>
                   <span className="font-semibold tabular-nums text-[#B45309]">{MINUS}{formatMoney(creditSummary.totalUnpaidDebt, currency)}</span>
                 </div>
               ) : null}
-              {pendingStockNet !== 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票待交割買賣先按淨額保留，交割日自動更新{fundingBank?.name ?? "存款"}。</p> : null}
+              {creditSummary.nextCycleAccrued > 0 ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">信用卡下期累積{creditSummary.nextStatementDate ? `（${formatMonthDay(creditSummary.nextStatementDate)} 結帳）` : ""}</span>
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">{MINUS}{formatMoney(creditSummary.nextCycleAccrued, currency)}</span>
+                </div>
+              ) : null}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">更新待繳卡費</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>
@@ -876,14 +878,14 @@ export function HoldingsPage() {
                 <span className="text-[11px] text-[var(--muted)]">共 {holdings.length} 項</span>
               </div>
               {kindGroups.length > 0 ? (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {kindGroups.map((group) => (
                     <li key={group.id}>
                       <button
                         type="button"
                         aria-expanded={kindFilter === group.id}
                         onClick={() => setKindFilter((current) => current === group.id ? "all" : group.id)}
-                        className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
+                        className={`flex min-h-16 w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
                       >
                         <span className="flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]" aria-hidden>
                           <svg className="h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -934,7 +936,7 @@ export function HoldingsPage() {
             />
           ) : visible.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)]/60 px-3 py-8 text-center text-sm text-[var(--muted)]">
-              這個種類還沒有存款。可自己新增，例如定存、ShopeePay、Touch n Go。
+              這個種類還沒有存款。
             </p>
           ) : (
             <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -999,7 +1001,7 @@ export function HoldingsPage() {
                               {formatMoney(availableAmount, currency)}
                             </span>
                             <span className="block text-[11px] text-[var(--muted)]">
-                              已扣待繳卡費與待交割
+                              已扣卡費（含下期累積）與待交割
                             </span>
                             <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
                               帳戶餘額 {formatMoney(holding.amount, currency)}
@@ -1017,11 +1019,11 @@ export function HoldingsPage() {
                         ) : null}
                       </span>
                     </button>
-                    <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--line)] pt-2.5">
                       {holding.kind !== "stock" ? <button
                         type="button"
                         onClick={() => setPreview(holding)}
-                        className="min-h-11 rounded-xl px-2 text-xs text-[var(--accent)]"
+                        className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
                       >
                         利息明細
                       </button> : null}
@@ -1032,7 +1034,7 @@ export function HoldingsPage() {
                             onClick={() =>
                               void handleRecordInterest(holding, "month")
                             }
-                            className="min-h-11 rounded-xl px-2 text-xs text-[var(--accent)]"
+                            className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
                           >
                             記入月息
                           </button>
@@ -1041,7 +1043,7 @@ export function HoldingsPage() {
                             onClick={() =>
                               void handleRecordInterest(holding, "year")
                             }
-                            className="min-h-11 rounded-xl px-2 text-xs text-[var(--accent)]"
+                            className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
                           >
                             記入年息
                           </button>
@@ -1050,7 +1052,7 @@ export function HoldingsPage() {
                       <button
                         type="button"
                         onClick={() => void handleDelete(holding)}
-                        className="min-h-11 rounded-xl px-2 text-xs text-[var(--muted)] hover:text-rose-600"
+                        className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#64748B] transition hover:text-[#E11D48] active:scale-95"
                       >
                         刪除
                       </button>
@@ -1061,10 +1063,11 @@ export function HoldingsPage() {
             </ul>
           )}
 
-          <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-            約月息／約年息依你填的年利率估算（本金 × 年利率）。實際入帳可能一年一次或不同規則，僅供參考。計息方式：
-            {COMPOUNDING_OPTIONS.map((item) => item.label).join("、")}。
-          </p>
+          {summary.monthly > 0 ? (
+            <p className="px-1 text-[11px] leading-relaxed text-[var(--muted)]">
+              利息依年利率估算，僅供參考。
+            </p>
+          ) : null}
         </div>
       )}
 

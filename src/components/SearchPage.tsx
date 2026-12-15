@@ -723,7 +723,7 @@ export function SearchPage() {
       ) : null}
 
       {selecting && visibleSelectedIds.size > 0 ? (
-        <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-height)+var(--safe-bottom)+0.5rem)] z-[55] mx-auto max-w-lg px-4 md:max-w-2xl lg:max-w-3xl">
+        <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-height)+var(--safe-bottom)+0.5rem)] z-[55] mx-auto max-w-lg px-4 md:max-w-3xl lg:left-[var(--side-nav-width)] xl:max-w-5xl">
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/95 p-2.5 shadow-xl backdrop-blur-md">
             <span className="pl-1.5 text-xs font-medium text-[var(--ink)]">
               已選{" "}

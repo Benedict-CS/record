@@ -15,6 +15,8 @@ const FOCUSABLE = [
   "input:not([disabled])",
   "select:not([disabled])",
   "textarea:not([disabled])",
+  "summary",
+  '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
@@ -156,7 +158,7 @@ export function BottomSheet({
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className="sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl"
+        className="sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] shadow-xl outline-none md:max-h-[85dvh] md:max-w-lg md:rounded-2xl"
       >
         {title ? (
           <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">

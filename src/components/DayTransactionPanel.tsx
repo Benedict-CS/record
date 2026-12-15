@@ -1,11 +1,15 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
 import { useToast } from "@/components/ToastProvider";
+import {
+  formatCalendarDayTitle,
+  moneySummaryParts,
+} from "@/lib/calendar-markers";
 import { formatDayHeading, formatMoney } from "@/lib/format";
 import {
   expenseDisplayAmount,
@@ -22,6 +26,7 @@ export function DayTransactionPanel({
   accounts,
   categories,
   onEdit,
+  children,
 }: {
   date: string | null;
   transactions: Transaction[];
@@ -29,6 +34,8 @@ export function DayTransactionPanel({
   accounts: Account[];
   categories: Category[];
   onEdit?: (transaction: Transaction) => void;
+  /** Day-specific cards (reminders, reserve) shown between the header and the list. */
+  children?: ReactNode;
 }) {
   const headingId = useId();
   const { book } = useBook();
@@ -51,6 +58,11 @@ export function DayTransactionPanel({
     return { expense, income, held };
   }, [transactions]);
 
+  const summary = moneySummaryParts(totals, (value) =>
+    formatMoney(value, currency),
+  );
+  const rowCount = transactions.length + movementEntries.length;
+
   if (!date) {
     return (
       <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-6 text-center text-sm text-[var(--muted)]">
@@ -66,37 +78,28 @@ export function DayTransactionPanel({
       aria-labelledby={headingId}
       aria-live="polite"
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={headingId} className="text-sm font-semibold text-[var(--ink)]">
-            {formatDayHeading(date)} 明細
+          <h2
+            id={headingId}
+            className="text-base font-semibold text-[var(--ink)]"
+          >
+            {formatCalendarDayTitle(date)}
           </h2>
-          {transactions.length + movementEntries.length > 0 ? (
-            <p className="mt-0.5 text-xs text-[var(--muted)] tabular-nums">
+          {rowCount > 0 ? (
+            <p className="mt-0.5 text-xs tabular-nums text-[var(--muted)]">
               {[
-                totals.expense > 0 ? (
-                  <span key="expense" className="text-rose-700">
-                    支出 {formatMoney(totals.expense, currency)}
+                ...summary.map((part) => (
+                  <span key={part.key} className={SUMMARY_TONE[part.key]}>
+                    {part.text}
                   </span>
-                ) : null,
-                totals.held > 0 ? (
-                  <span key="held" className="font-medium text-blue-600">
-                    扣住 {formatMoney(totals.held, currency)}
-                  </span>
-                ) : null,
-                totals.income > 0 ? (
-                  <span key="income" className="text-emerald-700">
-                    收入 {formatMoney(totals.income, currency)}
-                  </span>
-                ) : null,
-              ]
-                .filter((part) => part !== null)
-                .flatMap((part, index) =>
-                  index === 0 ? [part] : [<span key={`sep-${index}`}> · </span>, part],
-                )}
-              <span className="ml-1 text-[var(--muted)]">
-                （{transactions.length + movementEntries.length} 筆）
-              </span>
+                )),
+                <span key="count">{rowCount} 筆</span>,
+              ].flatMap((part, index) =>
+                index === 0
+                  ? [part]
+                  : [<span key={`sep-${index}`}> · </span>, part],
+              )}
             </p>
           ) : null}
         </div>
@@ -112,8 +115,10 @@ export function DayTransactionPanel({
         </button>
       </div>
 
-      {transactions.length === 0 && movementEntries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-8 text-center">
+      {children}
+
+      {rowCount === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
           <p className="text-sm text-[var(--muted)]">這天還沒有紀錄</p>
           <button
             type="button"
@@ -155,3 +160,9 @@ export function DayTransactionPanel({
     </section>
   );
 }
+
+const SUMMARY_TONE = {
+  expense: "text-rose-700",
+  held: "font-medium text-blue-600",
+  income: "text-emerald-700",
+} as const;

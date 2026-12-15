@@ -1,4 +1,4 @@
-import { expenseDisplayAmount } from "./reimbursement";
+import { expenseDisplayAmount, findReimbursementHolding } from "./reimbursement";
 import { categoryBreakdown, monthSummary } from "./db/crud";
 import type { Category, Transaction } from "./types";
 
@@ -143,5 +143,28 @@ const floatRows = [
 ];
 assert(monthSummary(floatRows).selfPay === 0.3, "monthSummary rounds money to cents");
 assert(categoryBreakdown(floatRows, categories, "expense")[0].amount === 0.3, "categoryBreakdown rounds money to cents");
+
+
+// findReimbursementHolding: only a live 國泰 savings holding receives reimbursements
+{
+  const base = { deleted_at: null, sort_order: 0, book_id: "b1" };
+  const holdings = [
+    { ...base, id: "esun", kind: "savings" as const, name: "玉山活存", institution: "玉山" },
+    { ...base, id: "cathay-deposit", kind: "deposit" as const, name: "國泰定存", institution: "國泰世華" },
+    { ...base, id: "cathay-old", kind: "savings" as const, name: "國泰活存", institution: "", deleted_at: "2026-01-01T00:00:00.000Z" },
+    { ...base, id: "cathay", kind: "savings" as const, name: "薪轉戶", institution: "國泰世華", sort_order: 2 },
+    { ...base, id: "cathay-2", kind: "savings" as const, name: "國泰數位", institution: "", sort_order: 5 },
+  ];
+  const found = findReimbursementHolding(holdings, "b1");
+  if (found?.id !== "cathay") {
+    throw new Error(`expected live Cathay savings (institution match, lowest sort), got ${found?.id}`);
+  }
+  if (findReimbursementHolding(holdings, "other-book") !== null) {
+    throw new Error("holdings from another book must not match");
+  }
+  if (findReimbursementHolding(holdings.filter((h) => h.id === "esun" || h.id === "cathay-deposit")) !== null) {
+    throw new Error("non-Cathay savings and Cathay deposits must not receive reimbursements");
+  }
+}
 
 console.log("reimbursement tests passed");

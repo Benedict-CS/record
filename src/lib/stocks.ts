@@ -475,3 +475,131 @@ export function summarizeStockStatement(
     taxes: roundMoney(taxes),
   };
 }
+
+export interface StockPeriodTicker {
+  holding: Holding;
+  /** Ticker (or holding name when no ticker is set). */
+  symbol: string;
+  /** Holding name without the leading ticker, e.g. "元大台灣50". */
+  label: string;
+  market: StockMarket;
+  /** Current position, independent of the report period. */
+  currentShares: number;
+  /** Average cost per share in the quote currency (USD for US stocks). */
+  avgCost: number;
+  /** Current cost basis in TWD. */
+  costBasis: number;
+  /** Share of total current cost basis, 0–1. */
+  weight: number;
+  boughtShares: number;
+  soldShares: number;
+  dividendAmount: number;
+}
+
+export interface StockPeriodSummary {
+  tickers: StockPeriodTicker[];
+  buyAmount: number;
+  sellAmount: number;
+  dividendAmount: number;
+  /** Fees plus transaction tax on buys/sells in the period (TWD). */
+  feesAndTaxes: number;
+  buyCount: number;
+  sellCount: number;
+  dividendCount: number;
+  /** Money put in minus money taken back out: buys − sales − dividends. */
+  netInvested: number;
+  totalCostBasis: number;
+  tradeCount: number;
+}
+
+/**
+ * Report-period stock activity (by trade date, TWD) plus each ticker's current
+ * position. `start` is inclusive, `endExclusive` exclusive, and `through`
+ * (inclusive) drops trades dated after it, e.g. today. Omitted bounds are open.
+ */
+export function summarizeStockPeriod(
+  holdings: readonly Holding[],
+  trades: readonly StockTrade[],
+  period: { start?: string; endExclusive?: string; through?: string } = {},
+  usdTwdRate = 0,
+): StockPeriodSummary {
+  const portfolio = summarizeStockPortfolio(holdings, trades, usdTwdRate);
+  const inPeriod = trades.filter(
+    (trade) =>
+      !trade.deleted_at &&
+      (!period.start || trade.trade_date >= period.start) &&
+      (!period.endExclusive || trade.trade_date < period.endExclusive) &&
+      (!period.through || trade.trade_date <= period.through),
+  );
+  const byHolding = new Map<string, { bought: number; sold: number; dividends: number }>();
+  let buyAmount = 0;
+  let sellAmount = 0;
+  let dividendAmount = 0;
+  let feesAndTaxes = 0;
+  let buyCount = 0;
+  let sellCount = 0;
+  let dividendCount = 0;
+  const stockIds = new Set(portfolio.positions.map((p) => p.holding.id));
+  for (const trade of inPeriod) {
+    if (!stockIds.has(trade.holding_id)) continue;
+    const row = byHolding.get(trade.holding_id) ?? { bought: 0, sold: 0, dividends: 0 };
+    if (trade.action === "dividend") {
+      dividendAmount += trade.total_amount;
+      dividendCount += 1;
+      row.dividends += trade.total_amount;
+    } else {
+      const fee = trade.fee_twd ?? trade.fee;
+      const tax = trade.tax_twd ?? trade.tax;
+      feesAndTaxes += (Number.isFinite(fee) ? Math.max(0, fee) : 0) + (Number.isFinite(tax) ? Math.max(0, tax) : 0);
+      if (trade.action === "buy") {
+        buyAmount += trade.total_amount;
+        buyCount += 1;
+        row.bought += trade.shares;
+      } else {
+        sellAmount += trade.total_amount;
+        sellCount += 1;
+        row.sold += trade.shares;
+      }
+    }
+    byHolding.set(trade.holding_id, row);
+  }
+
+  const totalCostBasis = portfolio.totalCostBasis;
+  const tickers = portfolio.positions
+    .filter((p) => p.shares > 0 || byHolding.has(p.holding.id))
+    .map((p): StockPeriodTicker => {
+      const symbol = (p.holding.ticker || p.holding.name).trim();
+      const stripped = p.holding.ticker
+        ? p.holding.name.replace(p.holding.ticker, "").trim()
+        : "";
+      const activity = byHolding.get(p.holding.id);
+      return {
+        holding: p.holding,
+        symbol,
+        label: stripped,
+        market: p.holding.market === "US" ? "US" : "TW",
+        currentShares: p.shares,
+        avgCost: p.avgCost,
+        costBasis: p.costBasis,
+        weight: totalCostBasis > 0 ? p.costBasis / totalCostBasis : 0,
+        boughtShares: roundShares(activity?.bought ?? 0),
+        soldShares: roundShares(activity?.sold ?? 0),
+        dividendAmount: roundMoney(activity?.dividends ?? 0),
+      };
+    })
+    .sort((a, b) => b.costBasis - a.costBasis || a.symbol.localeCompare(b.symbol));
+
+  return {
+    tickers,
+    buyAmount: roundMoney(buyAmount),
+    sellAmount: roundMoney(sellAmount),
+    dividendAmount: roundMoney(dividendAmount),
+    feesAndTaxes: roundMoney(feesAndTaxes),
+    buyCount,
+    sellCount,
+    dividendCount,
+    netInvested: roundMoney(buyAmount - sellAmount - dividendAmount),
+    totalCostBasis,
+    tradeCount: buyCount + sellCount + dividendCount,
+  };
+}

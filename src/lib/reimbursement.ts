@@ -1,5 +1,5 @@
 import { roundMoney } from "./calculator";
-import type { SplitShare, Transaction } from "@/lib/types";
+import type { Holding, SplitShare, Transaction } from "@/lib/types";
 
 /**
  * Amount shown on expense rows and in "花" day totals.
@@ -88,4 +88,31 @@ export function isReimbursementReceived(
     tx.reimbursable_amount > 0 &&
     tx.reimbursement_status === "received"
   );
+}
+
+/** Reimbursements are only ever paid into the 國泰 (Cathay) savings account. */
+export const REIMBURSEMENT_BANK_PATTERN = /國泰/;
+
+export const REIMBURSEMENT_HOLDING_MISSING =
+  "找不到國泰活存，請先在「存款」新增國泰活存";
+
+/**
+ * The savings holding that receives reimbursements: live, kind "savings",
+ * name or institution contains 國泰. Lowest sort_order wins when several
+ * match. Returns null when none exists (callers should surface
+ * REIMBURSEMENT_HOLDING_MISSING instead of skipping silently).
+ */
+export function findReimbursementHolding<
+  T extends Pick<Holding, "kind" | "name" | "institution" | "deleted_at"> &
+    Partial<Pick<Holding, "sort_order" | "book_id">>,
+>(holdings: readonly T[], bookId?: string): T | null {
+  const matches = holdings.filter(
+    (holding) =>
+      !holding.deleted_at &&
+      holding.kind === "savings" &&
+      (bookId === undefined || holding.book_id === undefined || holding.book_id === bookId) &&
+      REIMBURSEMENT_BANK_PATTERN.test(`${holding.name ?? ""}${holding.institution ?? ""}`),
+  );
+  if (matches.length === 0) return null;
+  return [...matches].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[0];
 }
