@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -53,6 +54,24 @@ function NextDueLine({ rule }: { rule: RecurringRule }) {
       下次 {next.date.slice(5).replace("-", "/")} · {upcomingChargeLabel(next.daysUntil)}
     </p>
   );
+}
+
+/** "2026-12" → "2026年12月"; anything else passes through unchanged. */
+function formatMonth(value: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  return match ? `${match[1]}年${Number(match[2])}月` : value;
+}
+
+/** Due now and not yet posted for the current period. */
+function isCatchUpDue(rule: RecurringRule): boolean {
+  const next = nextUpcomingCharge({
+    startMonth: rule.start_month,
+    endMonth: rule.end_month,
+    dayOfMonth: rule.day_of_month,
+    lastPosted: rule.last_posted,
+    today: todayLocal(),
+  });
+  return next != null && next.daysUntil <= 0;
 }
 
 function useRules(bookId: string | null) {
@@ -114,12 +133,14 @@ export function RecurringPage({
   const [targetId, setTargetId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [postingRuleId, setPostingRuleId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [prevBookId, setPrevBookId] = useState(bookId);
 
   if (prevBookId !== bookId) {
     setPrevBookId(bookId);
+    setSheetOpen(false);
     setEditingId(null);
     setName("");
     setAmount("");
@@ -270,16 +291,16 @@ export function RecurringPage({
     let reimbursable: number | null = null;
     if (kind === "expense" && reimbursableOn) {
       if (spent <= 0) {
-        setError("整筆都扣住時，不能再填可核銷");
+        setError("整筆都扣住時，不能再填可報銷");
         return;
       }
       reimbursable = Number(reimbursableAmount || amount);
       if (!Number.isFinite(reimbursable) || reimbursable <= 0) {
-        setError("可核銷金額需大於 0");
+        setError("可報銷金額需大於 0");
         return;
       }
       if (reimbursable > spent) {
-        setError("可核銷金額不能大於扣掉扣住之後的支出");
+        setError("可報銷金額不能大於扣掉扣住之後的支出");
         return;
       }
     }
@@ -349,6 +370,7 @@ export function RecurringPage({
         });
       }
       clearForm();
+      setSheetOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "無法建立");
     } finally {
@@ -407,7 +429,21 @@ export function RecurringPage({
     setHoldingTouched(true);
     setTargetId(rule.target_holding_id ?? "");
     setError(null);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (embedded) {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      setSheetOpen(true);
+    }
+  }
+
+  function openCreate() {
+    clearForm();
+    setSheetOpen(true);
+  }
+
+  function closeSheet() {
+    setSheetOpen(false);
+    clearForm();
   }
 
   async function onDelete(rule: RecurringRule) {
@@ -423,26 +459,23 @@ export function RecurringPage({
     show("已停止", { variant: "info" });
   }
 
-  const body = (
-      <div className="space-y-4">
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          {embedded
-            ? "薪水、房租、訂閱都從這裡設。到了每月扣款日會自動入帳；填了結束月份會在該月後停止。支出可以標可核銷，或把其中一段扣住。"
-            : "薪水、房貸、房租、訂閱，或 0050 這類定期定額。到了每月那天會自動入帳；沒填結束月份時最多補記 12 個月，填了結束月份則在該月後停止（最多補記 24 個月）。"}
-        </p>
-
+  const form = (
         <form
           ref={formRef}
           onSubmit={onSubmit}
-          className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
+          className={
+            embedded
+              ? "space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
+              : "space-y-3"
+          }
         >
-          {editingId ? (
+          {embedded && editingId ? (
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-medium text-[var(--ink)]">修改這筆每月固定</p>
               <button
                 type="button"
                 onClick={clearForm}
-                className="text-xs text-[var(--muted)]"
+                className="inline-flex min-h-9 items-center px-2 text-xs text-[var(--muted)]"
               >
                 取消
               </button>
@@ -471,7 +504,7 @@ export function RecurringPage({
                       : value === "income"
                         ? "border-2 border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#16A34A] shadow-2xs"
                         : "border-2 border-[#93C5FD] bg-[#F0F7FF] font-semibold text-[#2563EB] shadow-2xs"
-                    : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
+                    : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {label}
@@ -535,7 +568,7 @@ export function RecurringPage({
             </label>
           </div>
           <p className="text-xs leading-relaxed text-[var(--muted)]">
-            結束月份可留空（持續每月自動入帳）。有填的話，到該月為止不再自動入帳，已到期的月份會補記。
+            結束月份可留空，會一直每月記帳。
           </p>
 
           {kind === "expense" || kind === "income" ? (
@@ -579,7 +612,7 @@ export function RecurringPage({
                     setHoldOn(on);
                     if (on && !holdAmount) setHoldAmount(amount);
                   }}
-                  className="h-4 w-4"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 扣住
               </label>
@@ -596,7 +629,7 @@ export function RecurringPage({
                     className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
                   />
                   <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-                    這一段不算支出，帳戶還是會扣，之後可以退回。房租整筆先扣住，就填跟金額一樣。
+                    這段不算支出、之後可退回；整筆扣住就填跟金額一樣。
                   </p>
                 </label>
               ) : null}
@@ -622,14 +655,14 @@ export function RecurringPage({
                     setReimbursableOn(on);
                     if (on && !reimbursableAmount) setReimbursableAmount(amount);
                   }}
-                  className="h-4 w-4"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
-                可核銷
+                可報銷
               </label>
               {reimbursableOn ? (
                 <label className="block">
                   <span className="mb-1 block text-xs text-[var(--muted)]">
-                    每期可核銷金額
+                    每期可報銷金額
                   </span>
                   <input
                     inputMode="decimal"
@@ -639,7 +672,7 @@ export function RecurringPage({
                     className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
                   />
                   <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-                    每一期都會標成待核銷。補助入帳後，在那一筆按銷帳。
+                    每期都會標成待報銷，補助入帳後在那一筆按銷帳。
                   </p>
                 </label>
               ) : null}
@@ -709,7 +742,7 @@ export function RecurringPage({
             </label>
           ) : null}
 
-          {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
+          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           <button
             type="submit"
             disabled={saving}
@@ -718,7 +751,9 @@ export function RecurringPage({
             {saving ? "儲存中…" : editingId ? "儲存修改" : "設定每月固定"}
           </button>
         </form>
+  );
 
+  const list = (
         <section className="space-y-2">
           {rules.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-6 text-center text-sm text-[var(--muted)]">
@@ -749,28 +784,30 @@ export function RecurringPage({
                           : ` · 扣住${rule.held_name ? ` ${rule.held_name}` : ""} ${formatMoney(rule.held_amount, currency)}`
                         : ""}
                       {rule.reimbursable_amount
-                        ? ` · 可核銷 ${formatMoney(rule.reimbursable_amount, currency)}`
+                        ? ` · 可報銷 ${formatMoney(rule.reimbursable_amount, currency)}`
                         : ""}
                     </p>
                     <p className="mt-1 text-xs text-[var(--muted)]">
-                      {rule.start_month} 開始
-                      {rule.end_month ? `，${rule.end_month} 結束` : "，沒有結束"}
-                      {rule.last_posted ? ` · 已入帳至 ${rule.last_posted}` : " · 尚未入帳"}
+                      {formatMonth(rule.start_month)} 開始
+                      {rule.end_month ? `，${formatMonth(rule.end_month)} 結束` : "，沒有結束"}
+                      {rule.last_posted ? ` · 已入帳至 ${formatMonth(rule.last_posted)}` : " · 尚未入帳"}
                     </p>
                     <NextDueLine rule={rule} />
                     {rule.last_error ? (
-                      <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">⚠️ {rule.last_error}</p>
+                      <p className="mt-1 text-xs text-rose-700">⚠️ {rule.last_error}</p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--line)]/60 pt-2 sm:border-t-0 sm:pt-0">
-                    <button
-                      type="button"
-                      onClick={() => void handlePostSingle(rule)}
-                      disabled={postingRuleId === rule.id}
-                      className="min-h-10 rounded-lg bg-[var(--accent)]/10 px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/20 active:scale-95 disabled:opacity-60"
-                    >
-                      {postingRuleId === rule.id ? "入帳中…" : rule.last_error ? "重試" : "立即入帳"}
-                    </button>
+                    {rule.last_error || isCatchUpDue(rule) ? (
+                      <button
+                        type="button"
+                        onClick={() => void handlePostSingle(rule)}
+                        disabled={postingRuleId === rule.id}
+                        className="min-h-10 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
+                      >
+                        {postingRuleId === rule.id ? "入帳中…" : "補記這期"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => beginEdit(rule)}
@@ -781,7 +818,7 @@ export function RecurringPage({
                     <button
                       type="button"
                       onClick={() => void onDelete(rule)}
-                      className="min-h-10 px-2 text-xs text-rose-700 dark:text-rose-400 active:scale-95"
+                      className="min-h-10 px-2 text-xs text-rose-700 active:scale-95"
                     >
                       停止
                     </button>
@@ -791,7 +828,38 @@ export function RecurringPage({
             ))
           )}
         </section>
-      </div>
+  );
+
+  const body = (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed text-[var(--muted)]">
+        到了每月那天會自動記帳。
+      </p>
+      {embedded ? (
+        <>
+          {form}
+          {list}
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
+          >
+            ＋ 新增每月固定
+          </button>
+          {list}
+          <BottomSheet
+            open={sheetOpen}
+            onClose={closeSheet}
+            title={editingId ? "修改每月固定" : "新增每月固定"}
+          >
+            {form}
+          </BottomSheet>
+        </>
+      )}
+    </div>
   );
 
   if (embedded) return body;

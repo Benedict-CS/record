@@ -354,9 +354,13 @@ export function summarizeStockPortfolio(
       ),
     );
 
+  // Only bank-funded trades reserve cash. DCA fill-ins (source_tx_id) already
+  // moved their cash through the invest transaction, so counting them would
+  // reserve the same money twice.
+  const reservesBankCash = (t: StockTrade) => Boolean(t.bank_holding_id) && !t.source_tx_id;
   const pendingBuyTotal = roundMoney(
     pendingTrades
-      .filter((t) => t.action === "buy")
+      .filter((t) => t.action === "buy" && reservesBankCash(t))
       .reduce((sum, t) => sum + t.total_amount, 0),
   );
   const pendingBuyUnreservedTotal = roundMoney(
@@ -366,7 +370,7 @@ export function summarizeStockPortfolio(
   );
   const pendingSellTotal = roundMoney(
     pendingTrades
-      .filter((t) => t.action === "sell")
+      .filter((t) => t.action === "sell" && reservesBankCash(t))
       .reduce((sum, t) => sum + t.total_amount, 0),
   );
 

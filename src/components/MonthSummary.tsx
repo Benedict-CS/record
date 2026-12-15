@@ -57,6 +57,22 @@ export function MonthSummary({
   const showDelta =
     summary.selfPay > 0 || monthSummary(previousCounted).selfPay > 0;
 
+  const footnotes: string[] = [];
+  if (showDelta) {
+    footnotes.push(
+      Math.abs(spendDelta) < 0.005
+        ? isCurrentMonth
+          ? "自付支出和上月同一天一樣"
+          : "自付支出和上月一樣"
+        : `${isCurrentMonth ? "比上月同期" : "比上月"}${
+            spendDelta > 0 ? "多花" : "少花"
+          } ${formatMoney(Math.abs(spendDelta), currency)}`,
+    );
+  }
+  if (discountSummary.total > 0) {
+    footnotes.push(`折抵省 ${formatMoney(discountSummary.total, currency)}`);
+  }
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
@@ -115,9 +131,9 @@ export function MonthSummary({
             <button
               type="button"
               onClick={onGoCurrent}
-              className="text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
+              className="min-h-9 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
             >
-              回到本月
+              回到今天
             </button>
           ) : null}
         </div>
@@ -136,21 +152,9 @@ export function MonthSummary({
       </div>
 
       <SimpleSummary summary={summary} currency={currency} />
-      {showDelta ? (
+      {footnotes.length > 0 ? (
         <p className="mt-2 text-[11px] tabular-nums text-[var(--muted)]">
-          {Math.abs(spendDelta) < 0.005
-            ? isCurrentMonth
-              ? "自付支出和上月同一天一樣"
-              : "自付支出和上月一樣"
-            : `${isCurrentMonth ? "自付支出比上月同期" : "自付支出比上月"}${
-                spendDelta > 0 ? "多" : "少"
-              } ${formatMoney(Math.abs(spendDelta), currency)}`}
-        </p>
-      ) : null}
-      {discountSummary.total > 0 ? (
-        <p className="mt-1 text-[11px] font-medium tabular-nums text-[#15803D]">
-          點數／優惠折抵省下 {formatMoney(discountSummary.total, currency)}（共{" "}
-          {discountSummary.count} 筆）
+          {footnotes.join(" · ")}
         </p>
       ) : null}
     </section>

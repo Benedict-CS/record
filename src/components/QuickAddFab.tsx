@@ -26,6 +26,8 @@ export function QuickAddFab() {
     "/offline",
     "/delete-account",
     "/auth",
+    // Calendar has its own per-day add button; this FAB always uses today.
+    "/calendar",
   ];
   if (
     pathname === "/" ||

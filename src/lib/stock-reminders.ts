@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import type { Holding, StockTrade } from "@/lib/types";
 import {
   INVESTMENT_START_DATE,
@@ -73,7 +74,7 @@ export function dueStockBuyReminders(input: {
       kind: "tw-stock",
       date: today,
       title: "今天是 0050 買進日",
-      detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 NT$${TW_0050_SCHEDULE.maxAmountTwd.toLocaleString("zh-TW")}`,
+      detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 ${formatMoney(TW_0050_SCHEDULE.maxAmountTwd, "TWD")}`,
       holdingId: holding0050.id,
     });
   }
@@ -91,7 +92,7 @@ export function dueStockBuyReminders(input: {
       kind: "us-stock",
       date: vooDate,
       title: today === vooDate ? "今天是 VOO 定期定額日" : "本月 VOO 還沒記錄",
-      detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 NT$${US_VOO_SCHEDULE.reserveTwd.toLocaleString("zh-TW")}`,
+      detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, "TWD")}`,
       holdingId: vooHoldings[0].id,
     });
   }

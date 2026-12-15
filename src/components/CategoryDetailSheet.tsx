@@ -76,7 +76,7 @@ export function CategoryDetailSheet({
   const restCount = countedRows.length - treatRows.length;
   const restAverage = restCount > 0 ? (total - treatTotal) / restCount : 0;
   const isIncome = kind === "income";
-  const amountColor = isIncome ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400";
+  const amountColor = isIncome ? "text-emerald-700" : "text-rose-700";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
@@ -153,7 +153,7 @@ export function CategoryDetailSheet({
           </div>
         </div>
         {treatTotal > 0 ? (
-          <p className="border-b border-[var(--line)] px-4 py-2 text-xs text-rose-700 dark:text-rose-300">
+          <p className="border-b border-[var(--line)] px-4 py-2 text-xs text-rose-700">
             請客 {formatMoney(treatTotal, currency)} · {treatRows.length} 筆
             {restCount > 0
               ? `，其餘平均 ${formatMoney(restAverage, currency)}`
@@ -180,7 +180,7 @@ export function CategoryDetailSheet({
                       <p className="flex items-center gap-1.5 text-sm font-medium tabular-nums text-[var(--ink)]">
                         <span>{tx.date}</span>
                         {tx.tag === TREAT_TAG ? (
-                          <span className="rounded-md border border-rose-200/60 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-300">
+                          <span className="rounded-md border border-rose-200/60 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
                             請客
                           </span>
                         ) : null}
@@ -205,8 +205,8 @@ export function CategoryDetailSheet({
                     <p
                       className={`shrink-0 text-sm font-semibold tabular-nums ${
                         tx.type === "income"
-                          ? "text-emerald-700 dark:text-emerald-400"
-                          : "text-rose-700 dark:text-rose-400"
+                          ? "text-emerald-700"
+                          : "text-rose-700"
                       }`}
                     >
                       {tx.type === "income" ? "+" : "-"}

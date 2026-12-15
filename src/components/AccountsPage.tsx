@@ -113,7 +113,7 @@ export function AccountsPage() {
   }
 
   return (
-    <AppShell title="帳戶" backHref="/more">
+    <AppShell title="帳戶" backHref="/">
       {!ready ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
@@ -138,7 +138,7 @@ export function AccountsPage() {
               type="button"
               onClick={openCreate}
               aria-label="新增帳戶"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-[var(--ink)] text-lg leading-none text-[var(--paper)]"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] text-lg leading-none transition"
             >
               <span aria-hidden>+</span>
             </button>
@@ -155,7 +155,7 @@ export function AccountsPage() {
               <button
                 type="button"
                 onClick={openCreate}
-                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--ink)] px-5 text-sm font-medium text-[var(--paper)]"
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-5 text-sm transition"
               >
                 新增第一個帳戶
               </button>
@@ -241,7 +241,7 @@ export function AccountsPage() {
             <button
               type="button"
               onClick={() => void handleDelete(menuAccount)}
-              className="flex min-h-12 w-full items-center rounded-xl bg-[var(--paper)] px-4 text-sm font-medium text-rose-700 dark:text-rose-400"
+              className="flex min-h-12 w-full items-center rounded-xl bg-[var(--paper)] px-4 text-sm font-medium text-rose-700"
             >
               刪除
             </button>

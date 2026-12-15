@@ -68,12 +68,12 @@ export function MorePage() {
         {
           href: "/budgets",
           title: "預算",
-          description: "年預算與月預算規劃與進度上限",
+          description: "年度與每月支出上限",
         },
         {
           href: "/recurring",
           title: "每月固定",
-          description: "薪水、房貸、固定支出與定期定額",
+          description: "薪水、房租、訂閱等自動記帳",
         },
       ],
     },
@@ -99,22 +99,36 @@ export function MorePage() {
         {maturingHoldings.length > 0 ? (
           <Link
             href="/holdings"
-            className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/80 dark:border-sky-900/40 dark:bg-sky-950/20 px-4 py-3 text-left transition active:bg-sky-100 dark:active:bg-sky-950/40"
+            className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/80 px-4 py-3 text-left transition active:bg-sky-100"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-base shrink-0" aria-hidden>
-                ⏳
+              <span
+                className="inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white shadow-2xs"
+                aria-hidden
+              >
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-sky-950 dark:text-sky-100">
+                <p className="text-xs font-semibold text-sky-950">
                   定存／合約到期提醒（{maturingHoldings.length} 筆）
                 </p>
-                <p className="truncate text-[11px] text-sky-800/90 dark:text-sky-300">
+                <p className="truncate text-[11px] text-sky-800/90">
                   {maturingHoldings[0].holding.name} {maturingHoldings[0].label}
                 </p>
               </div>
             </div>
-            <span className="shrink-0 text-xs font-medium text-sky-900 dark:text-sky-200">
+            <span className="shrink-0 text-xs font-medium text-sky-900">
               前往存款 ›
             </span>
           </Link>

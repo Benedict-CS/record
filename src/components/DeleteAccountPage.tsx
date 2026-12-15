@@ -109,7 +109,7 @@ export function DeleteAccountPage() {
             <Link
               href="/login"
               onClick={() => rememberAfterLogin("/delete-account")}
-              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)]"
+              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 text-sm transition"
             >
               登入後刪除
             </Link>
@@ -135,7 +135,7 @@ export function DeleteAccountPage() {
               spellCheck={false}
               autoComplete="off"
               onChange={(event) => setTyped(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+              className="mt-1 min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
             />
             {error ? (
               <p className="mt-2 text-sm text-rose-600" role="alert">
@@ -146,7 +146,7 @@ export function DeleteAccountPage() {
               type="button"
               onClick={() => void onDelete()}
               disabled={!matches || deleting}
-              className="mt-3 min-h-11 w-full rounded-md border border-rose-200 bg-rose-50 px-4 text-sm font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 disabled:opacity-50"
+              className="mt-3 min-h-11 w-full rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-medium text-rose-800 disabled:opacity-50"
             >
               {deleting ? "刪除中…" : "刪除帳號"}
             </button>

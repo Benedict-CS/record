@@ -82,8 +82,8 @@ export function PeriodJump({
                 className={[
                   "min-h-10 rounded-xl px-3 text-sm font-medium tabular-nums",
                   selected
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "border border-[var(--line)] text-[var(--ink)]",
+                    ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
+                    : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {option}
@@ -104,8 +104,8 @@ export function PeriodJump({
                   className={[
                     "min-h-11 rounded-xl text-sm font-medium",
                     selected
-                      ? "bg-[var(--accent)] text-white font-semibold"
-                      : "border border-[var(--line)] text-[var(--ink)]",
+                      ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
+                      : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B]",
                   ].join(" ")}
                 >
                   {option} 月

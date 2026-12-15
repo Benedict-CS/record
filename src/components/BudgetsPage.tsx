@@ -297,6 +297,28 @@ export function BudgetsPage() {
     return fallback !== undefined && fallback > 0 ? String(fallback) : "";
   }
 
+  /** True when the row has an edited value that differs from what is saved. */
+  function isDirty(categoryId: string | null, saved?: number) {
+    const key = draftKey(categoryId);
+    if (!(key in drafts)) return false;
+    const savedText = saved !== undefined && saved > 0 ? String(saved) : "";
+    return drafts[key].trim() !== savedText;
+  }
+
+  function commitOnBlur(categoryId: string | null, saved?: number) {
+    const key = draftKey(categoryId);
+    if (savingKey === key || !(key in drafts)) return;
+    if (isDirty(categoryId, saved)) {
+      void saveBudget(categoryId);
+    } else {
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  }
+
   function setDraft(categoryId: string | null, value: string) {
     setDrafts((prev) => ({ ...prev, [draftKey(categoryId)]: value }));
   }
@@ -331,7 +353,7 @@ export function BudgetsPage() {
       if (!trimmed || overrideValue === "") {
         if (explicit) {
           await softDeleteBudget(explicit.id);
-          show(`已移除${name}個別設定，恢復自動換算`, { variant: "success" });
+          show(`已清除${name}${categoryId ? "預算" : ""}`, { variant: "success" });
           void runSync();
         }
         setDrafts((prev) => {
@@ -410,8 +432,8 @@ export function BudgetsPage() {
                 className={[
                   "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition",
                   scope === option.id
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "text-[var(--muted)]",
+                    ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                    : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {option.label}
@@ -471,7 +493,7 @@ export function BudgetsPage() {
             {summary.held > 0 ? (
               <p className="mt-1 text-xs text-[var(--muted)]">
                 另有暫時扣住{" "}
-                <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                <span className="font-semibold tabular-nums text-blue-600">
                   {formatMoney(summary.held, currency)}
                 </span>
                 ，不計入預算
@@ -491,7 +513,7 @@ export function BudgetsPage() {
                     {isCurrentPeriod ? (
                       <>
                         時間已過{" "}
-                        <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                        <span className="font-semibold text-amber-600 tabular-nums">
                           {overallPacing.timePct}%
                         </span>
                         {" · 預算已用 "}
@@ -512,8 +534,8 @@ export function BudgetsPage() {
                     className={[
                       "font-semibold tabular-nums",
                       overallPacing.isOver
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-emerald-700 dark:text-emerald-500",
+                        ? "text-rose-600"
+                        : "text-emerald-700",
                     ].join(" ")}
                   >
                     {overallPacing.statusText}
@@ -541,8 +563,8 @@ export function BudgetsPage() {
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
                   {scope === "year"
-                    ? "設定整年度整體支出上限；清空並儲存可移除。"
-                    : "設定每月整體支出上限；清空並儲存可移除。"}
+                    ? "整年度支出上限，清空即可移除。"
+                    : "每月支出上限，清空即可移除。"}
                 </p>
                 {effectiveOverallBudget.isFallback && effectiveOverallBudget.noteText ? (
                   <p className="mt-1 text-xs text-[var(--muted)]">
@@ -561,10 +583,10 @@ export function BudgetsPage() {
                   onClick={() => {
                     setDraft(null, String(effectiveOverallBudget.amount));
                     requestAnimationFrame(() => {
-                      document.getElementById("save-budget-overall")?.focus();
+                      document.getElementById("budget-input-overall")?.focus();
                     });
                   }}
-                  className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
+                  className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
                 >
                   帶入 {formatMoney(effectiveOverallBudget.amount, currency)}
                 </button>
@@ -577,10 +599,11 @@ export function BudgetsPage() {
                 aria-label={scope === "year" ? "年度總預算金額" : "總預算金額"}
                 value={currentDraft(null, explicitOverallBudget?.amount)}
                 onChange={(event) => setDraft(null, event.target.value)}
+                onBlur={() => commitOnBlur(null, explicitOverallBudget?.amount)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    void saveBudget(null);
+                    event.currentTarget.blur();
                   }
                 }}
                 placeholder={
@@ -591,16 +614,20 @@ export function BudgetsPage() {
                 }
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 text-sm"
               />
-              <button
-                id="save-budget-overall"
-                type="button"
-                disabled={savingKey === draftKey(null)}
-                onClick={() => void saveBudget(null)}
-                aria-label={scope === "year" ? "儲存年度總預算" : "儲存總預算"}
-                className="touch-target shrink-0 rounded-xl bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)] transition active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none"
-              >
-                {savingKey === draftKey(null) ? "…" : "儲存"}
-              </button>
+              {isDirty(null, explicitOverallBudget?.amount) ||
+              savingKey === draftKey(null) ? (
+                <button
+                  id="save-budget-overall"
+                  type="button"
+                  disabled={savingKey === draftKey(null)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void saveBudget(null)}
+                  aria-label={scope === "year" ? "儲存年度總預算" : "儲存總預算"}
+                  className="inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+                >
+                  {savingKey === draftKey(null) ? "…" : "儲存"}
+                </button>
+              ) : null}
             </div>
           </section>
 
@@ -666,14 +693,14 @@ export function BudgetsPage() {
                               <span
                                 className={
                                   spent > effective.amount
-                                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                                    ? "font-semibold text-rose-600"
                                     : ""
                                 }
                               >
                                 {formatPercentUsed(spent, effective.amount)}
                               </span>
                               {spent > effective.amount ? (
-                                <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
+                                <span className="ml-1 font-semibold text-rose-600">
                                   （超支 {formatMoney(spent - effective.amount, currency)}）
                                 </span>
                               ) : (
@@ -687,7 +714,7 @@ export function BudgetsPage() {
                           )}
                         </p>
                         {treat > 0 ? (
-                          <p className="mt-0.5 text-xs font-medium text-rose-700 dark:text-rose-400">
+                          <p className="mt-0.5 text-xs font-medium text-rose-700">
                             含請客 {formatMoney(treat, currency)}
                           </p>
                         ) : null}
@@ -710,10 +737,10 @@ export function BudgetsPage() {
                           onClick={() => {
                             setDraft(category.id, String(effective.amount));
                             requestAnimationFrame(() => {
-                              document.getElementById(`save-budget-${category.id}`)?.focus();
+                              document.getElementById(`budget-input-${category.id}`)?.focus();
                             });
                           }}
-                          className="shrink-0 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
+                          className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
                         >
                           帶入 {formatMoney(effective.amount, currency)}
                         </button>
@@ -735,10 +762,11 @@ export function BudgetsPage() {
                         onChange={(event) =>
                           setDraft(category.id, event.target.value)
                         }
+                        onBlur={() => commitOnBlur(category.id, explicit?.amount)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
-                            void saveBudget(category.id);
+                            event.currentTarget.blur();
                           }
                         }}
                         placeholder={
@@ -748,16 +776,19 @@ export function BudgetsPage() {
                         }
                         className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 text-sm"
                       />
-                      <button
-                        id={`save-budget-${category.id}`}
-                        type="button"
-                        disabled={savingKey === key}
-                        onClick={() => void saveBudget(category.id)}
-                        aria-label={`儲存 ${category.name} ${scope === "year" ? "年度" : ""}預算`}
-                        className="touch-target shrink-0 rounded-xl bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)] transition active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none"
-                      >
-                        {savingKey === key ? "…" : "儲存"}
-                      </button>
+                      {isDirty(category.id, explicit?.amount) || savingKey === key ? (
+                        <button
+                          id={`save-budget-${category.id}`}
+                          type="button"
+                          disabled={savingKey === key}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void saveBudget(category.id)}
+                          aria-label={`儲存 ${category.name} ${scope === "year" ? "年度" : ""}預算`}
+                          className="inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+                        >
+                          {savingKey === key ? "…" : "儲存"}
+                        </button>
+                      ) : null}
                     </div>
                   </li>
                 );

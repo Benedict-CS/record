@@ -1,4 +1,4 @@
-import { formatMoney, type MoneyCurrency } from "@/lib/format";
+import { formatMoney, signedMoney, type MoneyCurrency } from "@/lib/format";
 import {
   periodBalance,
   periodSpend,
@@ -31,15 +31,15 @@ export function SimpleSummary({
   if (reimbursed > 0) {
     notes.push({
       key: "reimbursed",
-      text: `已銷帳 ${formatMoney(reimbursed, currency)} 已從支出扣掉`,
+      text: `已報銷 ${formatMoney(reimbursed, currency)}（不算支出）`,
       tone: "text-[var(--muted)]",
     });
   }
 
   const isPositive = balance >= 0;
   const balanceLabel = isPositive
-    ? `${periodLabel}存下（結餘）`
-    : `${periodLabel}透支（結餘）`;
+    ? `${periodLabel}存下`
+    : `${periodLabel}透支`;
 
   return (
     <div>
@@ -50,15 +50,15 @@ export function SimpleSummary({
         <p
           className={`mt-0.5 text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${
             balance > 0.005
-              ? "text-emerald-700 dark:text-emerald-400"
+              ? "text-emerald-700"
               : balance < -0.005
-                ? "text-rose-700 dark:text-rose-400"
+                ? "text-rose-700"
                 : "text-[var(--ink)]"
           }`}
         >
-          {balance > 0.005
-            ? `+${formatMoney(balance, currency)}`
-            : formatMoney(balance, currency)}
+          {Math.abs(balance) > 0.005
+            ? signedMoney(balance, currency)
+            : formatMoney(0, currency)}
         </p>
       </div>
 
@@ -70,7 +70,7 @@ export function SimpleSummary({
           />
           <div className="min-w-0">
             <p className="text-[11px] text-[var(--muted)]">{periodLabel}收入</p>
-            <p className="truncate text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+            <p className="truncate text-sm font-semibold tabular-nums text-emerald-700">
               {formatMoney(summary.income, currency)}
             </p>
           </div>
@@ -82,7 +82,7 @@ export function SimpleSummary({
           />
           <div className="min-w-0">
             <p className="text-[11px] text-[var(--muted)]">{periodLabel}支出</p>
-            <p className="truncate text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+            <p className="truncate text-sm font-semibold tabular-nums text-rose-700">
               {formatMoney(spend, currency)}
             </p>
           </div>
@@ -92,21 +92,21 @@ export function SimpleSummary({
       {showSplit ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line)]/60 px-1 pt-2 text-[11px] text-[var(--muted)]">
           <span>
-            已付自付：
+            自己出：
             <strong className="font-semibold tabular-nums text-[var(--ink)]">
               {formatMoney(kept, currency)}
             </strong>
           </span>
           {pending > 0 ? (
-            <span className="text-sky-900/90 dark:text-sky-300">
-              待核銷：
+            <span className="text-sky-900/90">
+              待報銷：
               <strong className="font-semibold tabular-nums">
                 {formatMoney(pending, currency)}
               </strong>
             </span>
           ) : null}
           {summary.borrowedPending > 0 ? (
-            <span className="text-rose-700 dark:text-rose-400">
+            <span className="text-rose-700">
               待還他人：
               <strong className="font-semibold tabular-nums">
                 {formatMoney(summary.borrowedPending, currency)}
@@ -114,9 +114,9 @@ export function SimpleSummary({
             </span>
           ) : null}
           {heldShown > 0 ? (
-            <span className="text-blue-600 dark:text-blue-400">
+            <span className="text-blue-600">
               {heldMode === "outstanding" ? "仍扣住：" : "扣住："}
-              <strong className="font-semibold tabular-nums text-blue-700 dark:text-blue-300">
+              <strong className="font-semibold tabular-nums text-blue-700">
                 {formatMoney(heldShown, currency)}
               </strong>
             </span>

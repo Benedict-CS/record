@@ -10,7 +10,7 @@ export const HOLDING_KINDS: {
   { id: "deposit", label: "定存", hint: "定期存款，可填年利率" },
   { id: "fund", label: "基金", hint: "基金、信託，可填預估年化" },
   { id: "ewallet", label: "電子錢包", hint: "Touch n Go、ShopeePay 等" },
-  { id: "stock", label: "股票", hint: "持股市值" },
+  { id: "stock", label: "股票", hint: "投入成本" },
   { id: "other", label: "其他", hint: "自行命名的資產" },
 ];
 

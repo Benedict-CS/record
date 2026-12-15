@@ -146,9 +146,9 @@ export function CategoryFormSheet({
             type="submit"
             form={formId}
             disabled={!name.trim() || saving || deleting}
-            className="min-h-12 w-full rounded-xl bg-[var(--ink)] px-4 py-3 text-sm font-medium text-[var(--paper)] disabled:opacity-40"
+            className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 py-3 text-sm transition disabled:opacity-40"
           >
-            {saving ? "儲存中…" : isEdit ? "儲存變更" : "新增分類"}
+            {saving ? "儲存中…" : isEdit ? "儲存" : "新增分類"}
           </button>
           {isEdit && onDelete ? (
             <button
@@ -206,8 +206,10 @@ export function CategoryFormSheet({
                 className={[
                   "min-h-11 rounded-xl px-3 py-2.5 text-sm font-medium",
                   kind === value
-                    ? "bg-[var(--accent)] text-white"
-                    : "bg-[var(--paper)] text-[var(--muted)]",
+                    ? value === "expense"
+                      ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] shadow-2xs font-bold"
+                      : "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] shadow-2xs font-bold"
+                    : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {label}

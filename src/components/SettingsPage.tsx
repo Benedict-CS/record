@@ -73,7 +73,7 @@ export function SettingsPage() {
                       {accountLabel(user)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
                     已連線同步
                   </span>
                 </div>
@@ -104,7 +104,7 @@ export function SettingsPage() {
                     </p>
                   ) : null}
                   {passwordMessage ? (
-                    <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">
+                    <p className="text-xs text-emerald-700" role="status">
                       {passwordMessage}
                     </p>
                   ) : null}
@@ -121,14 +121,14 @@ export function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => void onSignOut()}
-                    className="min-h-11 w-full rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 transition active:bg-rose-100"
+                    className="min-h-11 w-full rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-medium text-rose-800 transition active:bg-rose-100"
                   >
                     登出 {accountLabel(user)}
                   </button>
                   <div className="mt-2 text-center">
                     <Link
                       href="/delete-account"
-                      className="inline-flex min-h-11 items-center text-xs text-rose-700/80 dark:text-rose-400/80 underline-offset-2 hover:underline"
+                      className="inline-flex min-h-11 items-center text-xs text-rose-700/80 underline-offset-2 hover:underline"
                     >
                       刪除帳號
                     </Link>

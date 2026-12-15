@@ -73,38 +73,37 @@ export function DayTransactionPanel({
           </h2>
           {transactions.length + movementEntries.length > 0 ? (
             <p className="mt-0.5 text-xs text-[var(--muted)] tabular-nums">
-              {totals.expense > 0 ? (
-                <span className="text-rose-700 dark:text-rose-400">
-                  支出 {formatMoney(totals.expense, currency)}
-                </span>
-              ) : null}
-              {totals.expense > 0 && totals.income > 0 ? <span> · </span> : null}
-              {totals.income > 0 ? (
-                <span className="text-emerald-700 dark:text-emerald-400">
-                  收入 {formatMoney(totals.income, currency)}
-                </span>
-              ) : null}
-              {totals.held > 0 ? (
-                <span>
-                  {" "}
-                  ·{" "}
-                  <span className="font-medium text-blue-600 dark:text-blue-400">
+              {[
+                totals.expense > 0 ? (
+                  <span key="expense" className="text-rose-700">
+                    支出 {formatMoney(totals.expense, currency)}
+                  </span>
+                ) : null,
+                totals.held > 0 ? (
+                  <span key="held" className="font-medium text-blue-600">
                     扣住 {formatMoney(totals.held, currency)}
                   </span>
-                </span>
-              ) : null}
+                ) : null,
+                totals.income > 0 ? (
+                  <span key="income" className="text-emerald-700">
+                    收入 {formatMoney(totals.income, currency)}
+                  </span>
+                ) : null,
+              ]
+                .filter((part) => part !== null)
+                .flatMap((part, index) =>
+                  index === 0 ? [part] : [<span key={`sep-${index}`}> · </span>, part],
+                )}
               <span className="ml-1 text-[var(--muted)]">
                 （{transactions.length + movementEntries.length} 筆）
               </span>
             </p>
-          ) : (
-            <p className="mt-0.5 text-xs text-[var(--muted)]">這天還沒有紀錄</p>
-          )}
+          ) : null}
         </div>
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-[var(--ink)] px-3 text-xs font-medium text-[var(--paper)] transition active:scale-95"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
         >
           <span aria-hidden className="text-sm leading-none">
             +
@@ -121,7 +120,7 @@ export function DayTransactionPanel({
             onClick={() => setAddOpen(true)}
             className="mt-2.5 inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
           >
-            + 立即新增這天的記帳
+            + 記這一天
           </button>
         </div>
       ) : (

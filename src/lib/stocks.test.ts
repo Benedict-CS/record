@@ -154,6 +154,23 @@ const unreservedPortfolio = summarizeStockPortfolio([stock], [
 assert.equal(unreservedPortfolio.pendingBuyUnreservedTotal, 2001);
 assert.equal(portfolio.pendingTrades.length, 1);
 
+// DCA fill-ins (source_tx_id) already moved cash via the invest transaction:
+// they must not be reserved again in pendingBuyTotal / pendingSellTotal.
+const dcaPortfolio = summarizeStockPortfolio([stock], [
+  trades[0],
+  { ...trades[0], id: "dca-fill", bank_holding_id: null, source_tx_id: "tx-dca" },
+  { ...trades[0], id: "dca-fill-bank", bank_holding_id: "bank1", source_tx_id: "tx-dca-2" },
+]);
+assert.equal(dcaPortfolio.pendingBuyTotal, 2001);
+assert.equal(dcaPortfolio.pendingBuyUnreservedTotal, 0);
+const sellOnly = summarizeStockPortfolio([stock], [
+  { ...trades[0], settlement_status: "settled" },
+  { ...trades[0], id: "sell-bank", action: "sell", shares: 5, total_amount: 1000 },
+  { ...trades[0], id: "sell-dca", action: "sell", shares: 1, total_amount: 200, bank_holding_id: null, source_tx_id: "tx-x" },
+]);
+assert.equal(sellOnly.pendingSellTotal, 1000);
+assert.equal(sellOnly.pendingBuyTotal, 0);
+
 const settlementBank: Holding = { ...stock, id: "bank1", name: "國泰", kind: "savings", ticker: null };
 const sameDayBuy: StockTrade = {
   ...trades[0], id: "same-day-buy", trade_date: "2026-12-11", settlement_date: "2026-12-15",

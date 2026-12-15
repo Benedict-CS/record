@@ -29,7 +29,7 @@ export function TodayPage() {
   const summary = useMemo(() => monthSummary(transactions), [transactions]);
 
   return (
-    <AppShell title="今天" backHref="/more">
+    <AppShell title="今天" backHref="/">
       {!ready ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
@@ -41,13 +41,13 @@ export function TodayPage() {
             <div className="mt-2 grid grid-cols-3 gap-1.5">
               <div className="min-w-0 rounded-xl bg-[var(--paper)] px-2 py-2">
                 <p className="text-[11px] text-[var(--muted)]">支出</p>
-                <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700">
                   {formatMoney(periodSpend(summary), currency)}
                 </p>
               </div>
               <div className="min-w-0 rounded-xl bg-[var(--paper)] px-2 py-2">
                 <p className="text-[11px] text-[var(--muted)]">收入</p>
-                <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700">
                   {formatMoney(summary.income, currency)}
                 </p>
               </div>
@@ -59,9 +59,9 @@ export function TodayPage() {
               </div>
             </div>
             {summary.held > 0 ? (
-              <p className="mt-2 border-t border-[var(--line)]/60 pt-2 text-xs tabular-nums text-blue-600 dark:text-blue-400">
+              <p className="mt-2 border-t border-[var(--line)]/60 pt-2 text-xs tabular-nums text-blue-600">
                 扣住：
-                <strong className="font-semibold text-blue-700 dark:text-blue-300">
+                <strong className="font-semibold text-blue-700">
                   {formatMoney(summary.held, currency)}
                 </strong>
                 <span className="ml-1 text-[11px] text-[var(--muted)]">
@@ -74,7 +74,7 @@ export function TodayPage() {
           <div className="grid grid-cols-2 gap-2">
             <Link
               href="/#quick-add"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-sm font-semibold text-white shadow-xs transition active:scale-[0.98]"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-3 text-sm transition"
             >
               記一筆
             </Link>
@@ -96,7 +96,7 @@ export function TodayPage() {
           />
 
           <p className="text-xs text-[var(--muted)]">
-            把這頁加到主畫面就有一個今天小工具。iPhone 沒有真的桌面 widget。
+            可將此頁加入主畫面，快速查看今天
           </p>
         </div>
       )}

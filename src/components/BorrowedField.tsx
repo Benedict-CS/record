@@ -64,22 +64,22 @@ export function BorrowedField({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-medium text-[var(--ink)]">
-              他人先墊（待還款）
+              別人先幫我付
             </span>
             {isEdit && enabled ? (
               borrowedSettled ? (
                 <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#16A34A]">
-                  已還款
+                  已還他
                 </span>
               ) : (
                 <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
-                  待還款
+                  我欠別人
                 </span>
               )
             ) : null}
           </div>
           <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted)]">
-            由朋友或同事代付，出現在首頁「待處理事項」提醒你歸還。
+            朋友或同事代付，首頁待處理會提醒你還。
           </span>
         </div>
       </label>
@@ -144,7 +144,7 @@ export function BorrowedField({
 
           {isEdit && onBorrowedSettledChange ? (
             <div className="flex items-center justify-between pt-1">
-              <span className="text-xs text-[var(--muted)]">還款狀態</span>
+              <span className="text-xs text-[var(--muted)]">還了沒</span>
               <button
                 type="button"
                 onClick={() => onBorrowedSettledChange(!borrowedSettled)}
@@ -154,7 +154,7 @@ export function BorrowedField({
                     : "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7]"
                 }`}
               >
-                {borrowedSettled ? "改回待還款" : "✓ 標記為已還款"}
+                {borrowedSettled ? "改回我欠別人" : "✓ 已還他"}
               </button>
             </div>
           ) : null}

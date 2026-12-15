@@ -137,7 +137,7 @@ export function BooksPage() {
   }
 
   return (
-    <AppShell title="帳本" backHref="/more">
+    <AppShell title="帳本" backHref="/">
       {!ready ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
@@ -157,7 +157,7 @@ export function BooksPage() {
               type="button"
               onClick={openCreate}
               aria-label="新增帳本"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-[var(--ink)] text-lg leading-none text-[var(--paper)]"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] text-lg leading-none transition"
             >
               <span aria-hidden>+</span>
             </button>
@@ -262,7 +262,7 @@ export function BooksPage() {
               <button
                 type="button"
                 onClick={() => void handleDelete(menuBook)}
-                className="flex min-h-12 w-full items-center rounded-xl bg-[var(--paper)] px-4 text-sm font-medium text-rose-700 dark:text-rose-400"
+                className="flex min-h-12 w-full items-center rounded-xl bg-[var(--paper)] px-4 text-sm font-medium text-rose-700"
               >
                 刪除
               </button>

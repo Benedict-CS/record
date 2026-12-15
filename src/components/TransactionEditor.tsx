@@ -133,6 +133,9 @@ export function TransactionEditor({
   } | null>(null);
   const [noteSuggestions, setNoteSuggestions] = useState<string[]>([]);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
+  /** null = auto (open when the record uses any advanced field). */
+  const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
+  const [reimbExpanded, setReimbExpanded] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const investDialogRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
@@ -197,6 +200,8 @@ export function TransactionEditor({
     setReceiptPreview(null);
     setReceiptFile(null);
     setClearReceipt(false);
+    setMoreChoice(null);
+    setReimbExpanded(false);
     setError(null);
   }
 
@@ -580,7 +585,7 @@ export function TransactionEditor({
       selectedAccount?.type === "credit" &&
       accounts.some((a) => a.type !== "credit")
     ) {
-      setError("他人先墊（待還款）尚未付款，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
+      setError("別人先幫我付的還沒還，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
       return;
     }
 
@@ -710,10 +715,30 @@ export function TransactionEditor({
     amount === null
       ? "點擊輸入金額"
       : formatMoney(amount, book?.currency);
-  const reimbursableLabel =
-    reimbursable === null
-      ? "選填"
-      : formatMoney(reimbursable, book?.currency);
+
+  const hasReimbursable = reimbursable != null && reimbursable > 0;
+  const reimbOpen = reimbExpanded || hasReimbursable;
+  const hasAdvancedValue =
+    (!isTransfer &&
+      type === "expense" &&
+      (normalizeDiscountAmount(discountAmount) != null ||
+        hasReimbursable ||
+        treat ||
+        borrowedEnabled ||
+        Boolean(splits && splits.length > 0))) ||
+    (!isTransfer &&
+      (type === "expense" || type === "hold") &&
+      feeAmount != null &&
+      feeAmount > 0) ||
+    Boolean(receiptFile) ||
+    (!clearReceipt && Boolean(receiptPreview || transaction.receipt_path));
+  const moreOpen = moreChoice ?? hasAdvancedValue;
+  const moreLabel =
+    !isTransfer && type === "expense"
+      ? "更多選項（折抵、手續費、報銷、請客、代墊、分帳、收據）"
+      : !isTransfer && type === "hold"
+        ? "更多選項（手續費、收據）"
+        : "更多選項（收據）";
 
   if (transaction.type === "invest") {
     return (
@@ -743,14 +768,14 @@ export function TransactionEditor({
               type="button"
               disabled={deleting}
               onClick={() => void onDelete()}
-              className="min-h-11 flex-1 rounded-xl border border-rose-200 bg-rose-50 text-sm font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 transition active:bg-rose-100 disabled:opacity-50"
+              className="min-h-11 flex-1 rounded-xl border border-rose-200 bg-rose-50 text-sm font-medium text-rose-800 transition active:bg-rose-100 disabled:opacity-50"
             >
               {deleting ? "刪除中…" : "刪除這筆紀錄"}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-11 flex-1 rounded-xl bg-[var(--ink)] text-sm font-medium text-[var(--paper)]"
+              className="min-h-11 flex-1 rounded-xl border border-[var(--line)] bg-white/80 text-sm font-medium text-[#475569] transition hover:text-[#1E293B] active:scale-[0.99]"
             >
               關閉
             </button>
@@ -774,13 +799,13 @@ export function TransactionEditor({
           ref={formRef}
           role="dialog"
           aria-modal="true"
-          aria-label="編輯交易"
+          aria-label="編輯這筆"
           tabIndex={-1}
           onSubmit={onSubmit}
           className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-xl md:rounded-3xl md:pb-4"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[var(--ink)]">編輯交易</h2>
+            <h2 className="text-base font-semibold text-[var(--ink)]">編輯這筆</h2>
             <button
               type="button"
               onClick={onClose}
@@ -792,12 +817,12 @@ export function TransactionEditor({
 
           <div className="space-y-3">
             {isReleasedHold ? (
-              <p className="rounded-xl border border-blue-200/60 bg-blue-50/80 px-3 py-2 text-xs leading-relaxed text-blue-950 dark:border-blue-800/40 dark:bg-blue-950/40 dark:text-blue-200">
+              <p className="rounded-xl border border-blue-200/60 bg-blue-50/80 px-3 py-2 text-xs leading-relaxed text-blue-950">
                 這筆扣住已退回。金額與類型已鎖定；帳戶餘額已透過退回紀錄還原。
               </p>
             ) : null}
             {isLinkedHoldRefund ? (
-              <p className="rounded-xl border border-emerald-200/70 bg-emerald-50/80 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <p className="rounded-xl border border-emerald-200/70 bg-emerald-50/80 px-3 py-2 text-xs leading-relaxed text-emerald-950">
                 這筆是扣住款項的退回紀錄。類型固定為收入，備註需保留「{HOLD_REFUND_NOTE_PREFIX}」開頭。
               </p>
             ) : null}
@@ -829,19 +854,20 @@ export function TransactionEditor({
                       setCategoryId("");
                       if (value !== "expense") {
                         setReimbursable(null);
+                        setReimbExpanded(false);
                         setDiscountAmount(null);
                         setDiscountSource("");
                       }
                     }}
                     className={[
-                      "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
+                      "min-h-11 rounded-xl px-2 py-2 text-sm transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
                       type === value
                         ? value === "expense"
-                          ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-semibold shadow-2xs"
+                          ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-bold shadow-2xs"
                           : value === "income"
-                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-semibold shadow-2xs"
-                            : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-semibold shadow-2xs"
-                        : "bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]",
+                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-bold shadow-2xs"
+                            : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-bold shadow-2xs"
+                        : "bg-white/80 text-[#64748B] border border-[#E2E8F0] font-medium hover:text-[#1E293B]",
                     ].join(" ")}
                   >
                     {label}
@@ -851,15 +877,13 @@ export function TransactionEditor({
             )}
 
             {!isTransfer && type === "hold" && !isReleasedHold ? (
-              <p className="text-xs leading-relaxed text-[var(--muted)]">
-                錢被扣住、之後會退或結算（押金、電費預繳）。不計入支出。
+              <p className="text-[11px] leading-relaxed text-[var(--muted)]">
+                押金、預繳等之後會退回的錢，不計入支出。
               </p>
             ) : null}
 
             <div className="block">
-              <span className="mb-1 block text-xs text-[var(--muted)]">
-                {!isTransfer && type === "expense" ? "實付金額" : "金額"}
-              </span>
+              <span className="mb-1 block text-xs text-[var(--muted)]">金額</span>
               <button
                 type="button"
                 disabled={isReleasedHold}
@@ -876,60 +900,46 @@ export function TransactionEditor({
               </button>
             </div>
 
-            {!isTransfer && type === "expense" ? (
-              <DiscountField
-                key={`discount-${transaction.id}`}
-                paidAmount={totalAmount}
-                discountAmount={discountAmount}
-                onDiscountAmountChange={setDiscountAmount}
-                discountSource={discountSource}
-                onDiscountSourceChange={setDiscountSource}
-                onOpenKeypad={() => setKeypadTarget("discount")}
-                currency={book?.currency}
-              />
-            ) : null}
-
-            {!isTransfer && (type === "expense" || type === "hold") ? (
-              <FeeField
-                key={`fee-${transaction.id}`}
-                amount={amount}
-                feeAmount={feeAmount}
-                onFeeAmountChange={setFeeAmount}
-                onOpenKeypad={() => setKeypadTarget("fee")}
-                currency={book?.currency}
-              />
-            ) : null}
-
-            {!isTransfer && type === "expense" ? (
+            {!isTransfer && type !== "hold" ? (
               <div className="block">
-                <span className="mb-1 block text-xs text-[var(--muted)]">
-                  待報銷（公司補助／退稅，選填）
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setKeypadTarget("reimbursable")}
-                  className={[
-                    "flex min-h-12 w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-left outline-none focus:border-[var(--accent)]",
-                    reimbursable === null
-                      ? "text-[var(--muted)]"
-                      : "text-[var(--ink)]",
-                  ].join(" ")}
-                >
-                  <span className="text-lg font-semibold tabular-nums">
-                    {reimbursableLabel}
-                  </span>
-                  <span className="text-xs text-[var(--muted)]">計算機</span>
-                </button>
-                {estimatedSelfPay != null ? (
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--muted)]">
-                    實付 {formatMoney(amount!, book?.currency)}｜待報銷{" "}
-                    {formatMoney(reimbursable!, book?.currency)}｜預估自付{" "}
-                    {formatMoney(estimatedSelfPay, book?.currency)}
-                    {isReimbursed ? " · 已銷帳" : ""}
-                  </p>
+                <span className="mb-1.5 block text-xs text-[var(--muted)]">分類</span>
+                {isPreservedDeletedCategory ? (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[rgba(15,122,95,0.08)] px-3 py-2 text-xs text-[var(--ink)]">
+                    <span>
+                      原分類：{deletedCategory?.name ?? "原分類"}（已刪除，儲存時會保留）
+                    </span>
+                    <span className="shrink-0 font-medium text-[var(--accent)]">
+                      保留中
+                    </span>
+                  </div>
                 ) : null}
+                {filteredCategories.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-4 text-center text-xs text-[var(--muted)]">
+                    還沒有分類。
+                  </p>
+                ) : (
+                  <CategoryPickerGrid
+                    categories={filteredCategories}
+                    value={String(effectiveCategoryId)}
+                    onChange={setCategoryId}
+                  />
+                )}
               </div>
             ) : null}
+
+            <NoteSuggest
+              label={!isTransfer && type === "hold" ? "扣住項目" : "備註"}
+              value={note}
+              onChange={setNote}
+              suggestions={isTransfer ? [] : noteSuggestions}
+              placeholder={
+                isTransfer
+                  ? "例：繳信用卡費"
+                  : type === "hold"
+                    ? "例：宿舍押金、電費預繳"
+                    : "例：便當、家樂福"
+              }
+            />
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block min-w-0">
@@ -979,100 +989,170 @@ export function TransactionEditor({
 
             {borrowedPending ? (
               <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] leading-relaxed text-[#92400E]">
-                他人先墊（待還款）期間不會從你的銀行存款扣款，也不會計入信用卡待繳。
+                別人先付的，還他之前不會扣你的存款或卡費。
               </p>
             ) : null}
 
             {cashMove && !borrowedPending ? (
               <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-                現金不會自動改動存款，請自己到存款頁調整現金。
+                現金餘額請自行到存款頁調整。
               </p>
             ) : null}
 
-            <ReceiptField
-              transactionId={transaction.id}
-              previewUrl={clearReceipt ? null : receiptPreview}
-              disabled={isReleasedHold}
-              onPick={(file) => {
-                setReceiptFile(file);
-                setClearReceipt(false);
-              }}
-              onClear={() => {
-                setReceiptFile(null);
-                setReceiptPreview(null);
-                setClearReceipt(true);
-              }}
-            />
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)]">
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreChoice(!moreOpen)}
+                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-[var(--ink)]"
+              >
+                <span className="min-w-0 flex-1 truncate">{moreLabel}</span>
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={[
+                    "h-4 w-4 shrink-0 text-[var(--muted)] transition-transform",
+                    moreOpen ? "rotate-180" : "",
+                  ].join(" ")}
+                  aria-hidden
+                >
+                  <path d="M5 8l5 5 5-5" />
+                </svg>
+              </button>
 
-            <NoteSuggest
-              label={!isTransfer && type === "hold" ? "扣住項目" : "備註"}
-              value={note}
-              onChange={setNote}
-              suggestions={isTransfer ? [] : noteSuggestions}
-              placeholder={
-                isTransfer
-                  ? "例：繳信用卡費"
-                  : type === "hold"
-                    ? "例：宿舍押金、電費預繳"
-                    : "例：便當、家樂福"
-              }
-            />
+              {moreOpen ? (
+                <div className="space-y-2 border-t border-[var(--line)] p-2.5">
+                  {!isTransfer && type === "expense" ? (
+                    <DiscountField
+                      key={`discount-${transaction.id}`}
+                      paidAmount={totalAmount}
+                      discountAmount={discountAmount}
+                      onDiscountAmountChange={setDiscountAmount}
+                      discountSource={discountSource}
+                      onDiscountSourceChange={setDiscountSource}
+                      onOpenKeypad={() => setKeypadTarget("discount")}
+                      currency={book?.currency}
+                    />
+                  ) : null}
 
-            {!isTransfer && type !== "hold" ? (
-              <div className="block">
-                <span className="mb-1.5 block text-xs text-[var(--muted)]">分類</span>
-                {isPreservedDeletedCategory ? (
-                  <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[rgba(15,122,95,0.08)] px-3 py-2 text-xs text-[var(--ink)]">
-                    <span>
-                      原分類：{deletedCategory?.name ?? "原分類"}（已刪除，儲存時會保留）
-                    </span>
-                    <span className="shrink-0 font-medium text-[var(--accent)]">
-                      保留中
-                    </span>
-                  </div>
-                ) : null}
-                {filteredCategories.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-4 text-center text-xs text-[var(--muted)]">
-                    還沒有分類。
-                  </p>
-                ) : (
-                  <CategoryPickerGrid
-                    categories={filteredCategories}
-                    value={String(effectiveCategoryId)}
-                    onChange={setCategoryId}
+                  {!isTransfer && (type === "expense" || type === "hold") ? (
+                    <FeeField
+                      key={`fee-${transaction.id}`}
+                      amount={amount}
+                      feeAmount={feeAmount}
+                      onFeeAmountChange={setFeeAmount}
+                      onOpenKeypad={() => setKeypadTarget("fee")}
+                      currency={book?.currency}
+                    />
+                  ) : null}
+
+                  {!isTransfer && type === "expense" ? (
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3">
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={reimbOpen}
+                          onChange={(event) => {
+                            const next = event.target.checked;
+                            setReimbExpanded(next);
+                            if (!next) setReimbursable(null);
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium text-[var(--ink)]">
+                            待報銷
+                          </span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted)]">
+                            公司補助或退稅，入帳後按「銷帳」。
+                          </span>
+                        </span>
+                      </label>
+                      {reimbOpen ? (
+                        <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setKeypadTarget("reimbursable")}
+                            className="flex min-h-11 w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left"
+                          >
+                            <span
+                              className={[
+                                "text-sm font-semibold tabular-nums",
+                                hasReimbursable
+                                  ? "text-[var(--ink)]"
+                                  : "text-[var(--muted)]",
+                              ].join(" ")}
+                            >
+                              {hasReimbursable
+                                ? formatMoney(reimbursable, book?.currency)
+                                : "輸入待報銷金額"}
+                            </span>
+                            <span className="text-xs text-[var(--muted)]">計算機</span>
+                          </button>
+                          {estimatedSelfPay != null && totalAmount != null ? (
+                            <p className="text-[11px] leading-relaxed tabular-nums text-[var(--muted)]">
+                              實付 {formatMoney(totalAmount, book?.currency)}｜待報銷{" "}
+                              {formatMoney(reimbursable ?? 0, book?.currency)}｜預估自付{" "}
+                              {formatMoney(estimatedSelfPay, book?.currency)}
+                              {isReimbursed ? " · 已銷帳" : ""}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {!isTransfer && type === "expense" ? (
+                    <>
+                      <TreatTagField checked={treat} onChange={setTreat} />
+                      <BorrowedField
+                        key={`borrowed-${transaction.id}`}
+                        amount={totalAmount}
+                        currency={book?.currency}
+                        enabled={borrowedEnabled}
+                        onEnabledChange={setBorrowedEnabled}
+                        borrowedFrom={borrowedFrom}
+                        onBorrowedFromChange={setBorrowedFrom}
+                        borrowedAmount={borrowedAmount}
+                        onBorrowedAmountChange={setBorrowedAmount}
+                        borrowedSettled={borrowedSettled}
+                        onBorrowedSettledChange={setBorrowedSettled}
+                        isEdit
+                      />
+                      <SplitField
+                        key={`split-${transaction.id}`}
+                        amount={totalAmount}
+                        currency={book?.currency}
+                        value={splits}
+                        onChange={setSplits}
+                      />
+                    </>
+                  ) : null}
+
+                  <ReceiptField
+                    transactionId={transaction.id}
+                    previewUrl={clearReceipt ? null : receiptPreview}
+                    disabled={isReleasedHold}
+                    onPick={(file) => {
+                      setReceiptFile(file);
+                      setClearReceipt(false);
+                    }}
+                    onClear={() => {
+                      setReceiptFile(null);
+                      setReceiptPreview(null);
+                      setClearReceipt(true);
+                    }}
                   />
-                )}
-                {type === "expense" ? (
-                  <div className="mt-2.5 space-y-2">
-                    <TreatTagField checked={treat} onChange={setTreat} />
-                    <BorrowedField
-                      key={`borrowed-${transaction.id}`}
-                      amount={totalAmount}
-                      currency={book?.currency}
-                      enabled={borrowedEnabled}
-                      onEnabledChange={setBorrowedEnabled}
-                      borrowedFrom={borrowedFrom}
-                      onBorrowedFromChange={setBorrowedFrom}
-                      borrowedAmount={borrowedAmount}
-                      onBorrowedAmountChange={setBorrowedAmount}
-                      borrowedSettled={borrowedSettled}
-                      onBorrowedSettledChange={setBorrowedSettled}
-                      isEdit
-                    />
-                    <SplitField
-                      key={`split-${transaction.id}`}
-                      amount={totalAmount}
-                      currency={book?.currency}
-                      value={splits}
-                      onChange={setSplits}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+                </div>
+              ) : null}
+            </div>
 
             {error ? (
-              <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+              <p className="text-sm text-rose-600">{error}</p>
             ) : null}
 
             {canRelease ? (
@@ -1135,9 +1215,9 @@ export function TransactionEditor({
             <button
               type="submit"
               disabled={saving || isReleasedHold || deleting || duplicating}
-              className="min-h-12 w-full rounded-xl bg-[var(--ink)] px-4 py-2.5 text-sm font-medium text-[var(--paper)] transition active:scale-[0.99] disabled:opacity-60"
+              className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
             >
-              {saving ? "儲存中…" : isReleasedHold ? "僅供查看" : "儲存變更"}
+              {saving ? "儲存中…" : isReleasedHold ? "僅供查看" : "儲存"}
             </button>
 
             <div className="flex items-center gap-2 pt-1">
@@ -1171,12 +1251,12 @@ export function TransactionEditor({
                 disabled={deleting || saving || duplicating}
                 onClick={() => void onDelete()}
                 className={[
-                  "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 transition active:bg-rose-100 disabled:opacity-50",
+                  "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 transition active:bg-rose-100 disabled:opacity-50",
                   !isReleasedHold && !isTransfer ? "flex-1" : "w-full",
                 ].join(" ")}
               >
                 <svg
-                  className="h-4 w-4 text-rose-700 dark:text-rose-400"
+                  className="h-4 w-4 text-rose-700"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"

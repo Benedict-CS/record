@@ -301,7 +301,7 @@ export function CategoriesPage() {
               type="button"
               onClick={openCreate}
               disabled={sortMode}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--ink)] px-4 py-3 text-sm font-medium text-[var(--paper)] disabled:opacity-40"
+              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 py-3 text-sm transition disabled:opacity-40"
             >
               <span aria-hidden className="text-lg leading-none">
                 +
@@ -313,10 +313,10 @@ export function CategoriesPage() {
               onClick={toggleSortMode}
               aria-pressed={sortMode}
               className={[
-                "min-h-12 shrink-0 rounded-2xl border px-4 text-sm font-medium",
+                "min-h-12 shrink-0 rounded-xl px-4 text-sm font-medium",
                 sortMode
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]",
+                  ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                  : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
               ].join(" ")}
             >
               {sortMode ? "完成" : "排序"}

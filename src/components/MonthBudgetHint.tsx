@@ -83,9 +83,9 @@ export function MonthBudgetHint({
             <span
               className={
                 item.over
-                  ? "font-medium text-rose-700 dark:text-rose-400"
+                  ? "font-medium text-rose-700"
                   : item.tight
-                    ? "font-medium text-orange-600 dark:text-orange-400"
+                    ? "font-medium text-orange-600"
                     : "text-[var(--ink)]"
               }
             >

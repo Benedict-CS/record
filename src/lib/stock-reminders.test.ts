@@ -15,6 +15,8 @@ const buy = (holding_id: string, trade_date: string) =>
 let rows = dueStockBuyReminders({ holdings: [tw, voo], trades: [], today: "2026-12-16" });
 assert.deepEqual(rows.map((row) => row.kind), ["tw-stock", "us-stock"]);
 assert.equal(rows[1].title, "本月 VOO 還沒記錄");
+// Amounts use the shared formatMoney style ("$5,000"), never a hard-coded "NT$".
+for (const row of rows) assert.ok(!row.detail.includes("NT$") && /\$[\d,]+/.test(row.detail), row.detail);
 
 // Recorded buys clear both reminders.
 rows = dueStockBuyReminders({

@@ -77,8 +77,8 @@ export function RangePickerSheet({
               className={[
                 "min-h-10 rounded-lg text-xs sm:text-sm font-medium transition",
                 draft.mode === tab.id
-                  ? "bg-[var(--ink)] text-[var(--paper)]"
-                  : "text-[var(--muted)]",
+                  ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                  : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
               ].join(" ")}
             >
               {tab.label}
@@ -474,7 +474,7 @@ export function RangePickerSheet({
           <button
             type="button"
             onClick={handleApply}
-            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[var(--accent)] text-sm font-semibold text-white shadow-sm transition active:opacity-90"
+            className="flex min-h-12 w-full items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] text-sm transition"
           >
             確定套用
           </button>

@@ -308,6 +308,29 @@ export async function settleStockTrade(
   });
 }
 
+/**
+ * Attach a funding bank to a pending trade without moving money yet; the
+ * auto-settlement on the settlement date then debits/credits that bank.
+ */
+export async function assignStockTradeBank(
+  tradeId: string,
+  bankHoldingId: string,
+): Promise<void> {
+  await db.transaction("rw", db.stock_trades, db.holdings, async () => {
+    const trade = await db.stock_trades.get(tradeId);
+    if (!trade || trade.deleted_at) throw new Error("找不到這筆交易");
+    if (trade.settlement_status === "settled") return;
+    const bank = await db.holdings.get(bankHoldingId);
+    if (!bank || bank.deleted_at || bank.book_id !== trade.book_id || bank.kind !== "savings") {
+      throw new Error("請選擇活存帳戶作為交割存款");
+    }
+    await db.stock_trades.update(tradeId, {
+      bank_holding_id: bankHoldingId,
+      ...touchMeta(),
+    });
+  });
+}
+
 /** Settle every pending trade whose settlement date is today or earlier. */
 export async function settleDueStockTrades(
   bookId: string,

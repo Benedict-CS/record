@@ -27,11 +27,14 @@ export function HoldingFormSheet({
   holding,
   onClose,
   onSubmit,
+  onDelete,
 }: {
   open: boolean;
   holding: Holding | null;
   onClose: () => void;
   onSubmit: (values: HoldingFormValues) => Promise<void>;
+  /** Shown as a quiet button when editing, so stock holdings can be removed too. */
+  onDelete?: (holding: Holding) => Promise<void> | void;
 }) {
   const { book } = useBook();
   const currency = book?.currency ?? "TWD";
@@ -129,7 +132,7 @@ export function HoldingFormSheet({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="例如：玉山定存、ShopeePay"
-            className="min-h-12 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-3 text-base outline-none focus:border-[var(--accent)]"
+            className="min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-3 text-base outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -138,7 +141,7 @@ export function HoldingFormSheet({
             <legend className="text-xs text-[var(--muted)]">市場</legend>
             <div className="grid grid-cols-2 gap-2">
               {([ ["TW", "台股 · TWD"], ["US", "美股 · USD"] ] as const).map(([value, label]) => (
-                <button key={value} type="button" disabled={Boolean(holding)} onClick={() => setMarket(value)} className={`min-h-10 rounded-xl border px-3 text-xs font-medium disabled:opacity-70 ${market === value ? "border-[#A7DCC7] bg-[#E9F5F0] text-[#08785C]" : "border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]"}`}>
+                <button key={value} type="button" disabled={Boolean(holding)} onClick={() => setMarket(value)} className={`min-h-10 rounded-xl px-3 text-xs transition disabled:opacity-70 ${market === value ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs" : "border border-[#E2E8F0] bg-white/80 font-medium text-[#64748B] hover:text-[#1E293B]"}`}>
                   {label}
                 </button>
               ))}
@@ -154,7 +157,7 @@ export function HoldingFormSheet({
               onChange={(event) => setTicker(event.target.value)}
               placeholder={market === "US" ? "例如：VOO" : "例如：0050、0056"}
               autoCapitalize="characters"
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
         ) : null}
@@ -188,7 +191,7 @@ export function HoldingFormSheet({
             value={institution}
             onChange={(event) => setInstitution(event.target.value)}
             placeholder="例如：中華郵政、Touch n Go"
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -200,7 +203,7 @@ export function HoldingFormSheet({
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
               placeholder="0"
-              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
             />
           </label>
           <label className="block min-w-0">
@@ -212,7 +215,7 @@ export function HoldingFormSheet({
               onChange={(event) => setRate(event.target.value)}
               inputMode="decimal"
               placeholder="0"
-              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div> : null}
@@ -245,7 +248,7 @@ export function HoldingFormSheet({
               type="date"
               value={startDate}
               onChange={(event) => setStartDate(event.target.value)}
-              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
           <label className="block min-w-0">
@@ -256,7 +259,7 @@ export function HoldingFormSheet({
               type="date"
               value={maturity}
               onChange={(event) => setMaturity(event.target.value)}
-              className="min-h-11 w-full min-w-0 max-w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div> : null}
@@ -281,7 +284,7 @@ export function HoldingFormSheet({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="可選"
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -294,6 +297,18 @@ export function HoldingFormSheet({
         >
           {saving ? "儲存中…" : holding ? "更新" : "新增"}
         </button>
+        {holding && onDelete ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void onDelete(holding)}
+              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-medium text-[#64748B] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-60"
+            >
+              刪除這項資產
+            </button>
+          </div>
+        ) : null}
       </form>
     </BottomSheet>
   );

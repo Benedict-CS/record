@@ -21,7 +21,8 @@ import {
   useSeedReady,
   useStockTrades,
 } from "@/lib/hooks/useLedgerData";
-import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
+import { formatMoney, MINUS, shiftYearMonth, signedMoney, todayLocal } from "@/lib/format";
+import { formatShares, formatStockPrice } from "@/lib/stocks";
 import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
 import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
 import { listStockSettlementMovements } from "@/lib/stock-settlement-movements";
@@ -47,7 +48,7 @@ function toDateKey(year: number, month: number, day: number) {
 }
 
 function compactMoney(value: number, currency?: string) {
-  return formatMoney(value, currency).replace(/^[^\d-]+/, "").trim();
+  return formatMoney(Math.abs(value), currency).replace(/^[^\d]+/, "").trim();
 }
 
 type CalendarReminder = {
@@ -153,7 +154,7 @@ export function CalendarPage() {
         date: trade.trade_date,
         kind: "tw-stock",
         title: "0050 已買",
-        detail: `${trade.shares.toLocaleString("zh-TW")} 股 × ${formatMoney(trade.price, currency)} · 含費 ${formatMoney(trade.total_amount, currency)}`,
+        detail: `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, "TWD")} · 含費 ${formatMoney(trade.total_amount, currency)}`,
         completed: true,
       });
     }
@@ -278,7 +279,8 @@ export function CalendarPage() {
   const stockMovementsByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const movement of listStockSettlementMovements(stockTrades, holdings)) {
-      map.set(movement.date, (map.get(movement.date) ?? 0) + movement.amount);
+      const signed = movement.direction === "out" ? -movement.amount : movement.amount;
+      map.set(movement.date, (map.get(movement.date) ?? 0) + signed);
     }
     return map;
   }, [stockTrades, holdings]);
@@ -339,9 +341,9 @@ export function CalendarPage() {
                   <button
                     type="button"
                     onClick={() => jumpTo(Number(today.slice(0, 4)), Number(today.slice(5, 7)))}
-                    className="text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
+                    className="min-h-9 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
                   >
-                    今天
+                    回到今天
                   </button>
                 ) : null}
               </div>
@@ -386,7 +388,7 @@ export function CalendarPage() {
                 const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
-                const isReserveReminderDay = day === 15;
+                const isReserveReminderDay = day === 15 && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
                 for (const reminder of dayReminders) labelParts.push(`${reminder.title}，${reminder.detail}`);
@@ -406,7 +408,35 @@ export function CalendarPage() {
                     `收入 ${formatMoney(bucket.income, currency)}`,
                   );
                 }
-                if (hasStockMovement) labelParts.push(`股票交割 ${formatMoney(stockMovementAmount, currency)}`);
+                if (hasStockMovement) labelParts.push(`股票交割 ${signedMoney(stockMovementAmount, currency)}`);
+                const amountLines: Array<{ key: string; text: string; className: string }> = [];
+                if (bucket && bucket.expense > 0) {
+                  amountLines.push({ key: "expense", text: `${MINUS}${compactMoney(bucket.expense, currency)}`, className: "text-rose-700" });
+                }
+                if (bucket && bucket.held > 0) {
+                  amountLines.push({ key: "held", text: `扣${compactMoney(bucket.held, currency)}`, className: "font-medium text-blue-600" });
+                }
+                if (bucket && bucket.income > 0) {
+                  amountLines.push({ key: "income", text: `+${compactMoney(bucket.income, currency)}`, className: "text-emerald-700" });
+                }
+                if (hasStockMovement) {
+                  amountLines.push({
+                    key: "stock",
+                    text: `交割${stockMovementAmount > 0 ? "+" : stockMovementAmount < 0 ? MINUS : ""}${compactMoney(stockMovementAmount, currency)}`,
+                    className: stockMovementAmount > 0 ? "text-emerald-700" : "text-[var(--ink)]",
+                  });
+                }
+                const dotColors = new Set<string>();
+                for (const reminder of dayReminders) {
+                  dotColors.add(
+                    reminder.completed
+                      ? "#16A34A"
+                      : reminder.kind === "card-close" || reminder.kind === "card-due"
+                        ? "#D97706"
+                        : "#2563EB",
+                  );
+                }
+                if (isReserveReminderDay) dotColors.add("#16A34A");
 
                 return (
                   <button
@@ -449,43 +479,25 @@ export function CalendarPage() {
                       className={[
                         "inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
                         isToday
-                          ? "bg-[var(--ink)] text-[var(--paper)]"
+                          ? "border border-[var(--accent)] font-bold text-[var(--accent)]"
                           : "text-[var(--ink)]",
                       ].join(" ")}
                     >
                       {day}
                     </span>
                     <span className="mt-auto space-y-0.5 px-0.5 pb-0.5">
-                      {bucket && bucket.expense > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight text-rose-700 dark:text-rose-400 md:text-xs">
-                          -{compactMoney(bucket.expense, currency)}
-                        </span>
-                      ) : null}
-                      {bucket && bucket.held > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight font-medium text-blue-600 dark:text-blue-400 md:text-xs">
-                          扣{compactMoney(bucket.held, currency)}
-                        </span>
-                      ) : null}
-                      {bucket && bucket.income > 0 ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight text-emerald-700 dark:text-emerald-400 md:text-xs">
-                          +{compactMoney(bucket.income, currency)}
-                        </span>
-                      ) : null}
-                      {hasStockMovement ? (
-                        <span className="block truncate text-[10px] tabular-nums leading-tight text-sky-700 md:text-xs">
-                          交割 {compactMoney(stockMovementAmount, currency)}
-                        </span>
-                      ) : null}
-                      {isReserveReminderDay ? (
-                        <span className="block truncate rounded bg-[#E9F5F0] px-1 text-[9px] font-medium leading-4 text-[#08785C] md:text-[10px]">
-                          備款
-                        </span>
-                      ) : null}
-                      {dayReminders.slice(0, 2).map((reminder) => (
-                        <span key={reminder.id} className={`block truncate rounded px-1 text-[9px] font-medium leading-4 md:text-[10px] ${reminder.completed ? "bg-[#E9F5F0] text-[#08785C]" : reminder.kind === "card-due" ? "bg-[#FFFBEB] text-[#92400E]" : "bg-[#F0F7FF] text-[#2563EB]"}`}>
-                          {reminder.kind === "card-close" ? "結帳" : reminder.kind === "card-due" ? reminder.completed ? "卡費已繳" : "繳卡費" : reminder.kind === "tw-stock" ? reminder.completed ? "0050 已買" : "0050 買進" : reminder.completed ? "VOO 已買" : "VOO 定期"}
+                      {amountLines.slice(0, 2).map((line) => (
+                        <span key={line.key} className={`block truncate text-[10px] tabular-nums leading-tight md:text-xs ${line.className}`}>
+                          {line.text}
                         </span>
                       ))}
+                      {dotColors.size > 0 ? (
+                        <span className="flex items-center gap-0.5 pt-0.5" aria-hidden>
+                          {[...dotColors].map((color) => (
+                            <span key={color} className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
+                          ))}
+                        </span>
+                      ) : null}
                     </span>
                   </button>
                 );
@@ -510,8 +522,8 @@ export function CalendarPage() {
                 } else {
                   event.currentTarget.value = String(rentReserveTwd);
                 }
-              }} aria-label="每月房租預留金額" type="number" min="0" max="1000000" step="100" className="w-24 rounded-lg border border-[#CFE1D7] bg-white px-2 py-1 text-right text-xs tabular-nums text-[var(--ink)]" /> <span>元</span></span></label>
-              <p className="flex justify-between gap-2"><span>VOO 定期定額 US$600</span><span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span></p>
+              }} aria-label="每月房租預留金額" type="number" inputMode="numeric" min="0" max="1000000" step="100" className="w-24 rounded-lg border border-[#CFE1D7] bg-white px-2 py-1 text-right text-base tabular-nums text-[var(--ink)]" /> <span>元</span></span></label>
+              <p className="flex justify-between gap-2"><span>VOO 定期定額 US${US_VOO_SCHEDULE.usd}</span><span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span></p>
               <p className="mt-2 leading-relaxed">美金實際扣款會依匯率與手續費變動；VOO 預留金額可先作為緩衝。</p>
               </div>
             </section>

@@ -104,10 +104,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 data-autofocus={destructive ? undefined : true}
                 onClick={() => settle(true)}
                 className={[
-                  "touch-target inline-flex flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold text-white",
+                  "touch-target inline-flex flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold shadow-2xs transition active:scale-[0.99]",
                   destructive
-                    ? "bg-rose-600 active:bg-rose-700"
-                    : "bg-[var(--accent)] active:bg-[var(--ink)]",
+                    ? "border border-[#FCA5A5] bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2]"
+                    : "border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] hover:bg-[#D1FAE5]",
                 ].join(" ")}
               >
                 {request.confirmLabel ?? "確定"}

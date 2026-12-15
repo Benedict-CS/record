@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import type { Holding, SettlementStatus, StockTrade } from "@/lib/types";
 import { INVESTMENT_START_DATE } from "@/lib/taiwan-business-day";
 
@@ -81,8 +82,8 @@ export function groupStockSettlementTrades(
             ? `${group.stockName} 買進交割`
             : `${group.stockName} 賣出入帳`;
       const parts = [
-        group.buyAmount > 0 ? `買進 ${group.buyAmount.toLocaleString("zh-Hant")} 元` : "",
-        group.sellAmount > 0 ? `賣出 ${group.sellAmount.toLocaleString("zh-Hant")} 元` : "",
+        group.buyAmount > 0 ? `買進 ${formatMoney(group.buyAmount, "TWD")}` : "",
+        group.sellAmount > 0 ? `賣出 ${formatMoney(group.sellAmount, "TWD")}` : "",
       ].filter(Boolean);
       const detail = isDividend
         ? `入 ${group.bankName}`

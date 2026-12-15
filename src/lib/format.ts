@@ -12,6 +12,24 @@ export function formatMoney(
   }).format(value);
 }
 
+/** Typographic minus used for every outgoing amount (never an ASCII hyphen). */
+export const MINUS = "−";
+
+/**
+ * Money with an explicit sign: "+$1,200" / "−$1,200" / "$0".
+ * Pass a signed value, or an absolute value with a forced direction.
+ */
+export function signedMoney(
+  value: number,
+  currency: MoneyCurrency = "TWD",
+  direction?: "in" | "out",
+) {
+  const sign = direction ?? (value > 0 ? "in" : value < 0 ? "out" : undefined);
+  const body = formatMoney(Math.abs(value), currency);
+  if (!sign || value === 0) return body;
+  return `${sign === "in" ? "+" : MINUS}${body}`;
+}
+
 export function currencyLabel(currency: MoneyCurrency) {
   if (currency === "TWD") return "新台幣";
   if (currency === "MYR") return "馬幣";

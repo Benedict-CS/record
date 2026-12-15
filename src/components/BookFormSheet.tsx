@@ -72,7 +72,7 @@ export function BookFormSheet({
             onChange={(event) => setName(event.target.value)}
             placeholder="例如：旅遊帳本"
             data-autofocus
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -95,8 +95,8 @@ export function BookFormSheet({
                     className={[
                       "min-h-11 rounded-full px-3 text-xs",
                       currency === item.value
-                        ? "bg-[var(--accent)] text-white"
-                        : "bg-[var(--paper)] text-[var(--muted)]",
+                        ? "border border-[var(--accent)] bg-[#ECFDF5] text-[#0F7A5F] font-semibold"
+                        : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                     ].join(" ")}
                   >
                     {item.label}
@@ -115,7 +115,7 @@ export function BookFormSheet({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-12 w-full rounded-md bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+          className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 text-sm transition disabled:opacity-60"
         >
           {saving ? "儲存中…" : isEdit ? "儲存" : "建立帳本"}
         </button>

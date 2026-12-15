@@ -104,10 +104,10 @@ export function LoginPage() {
                   setMessage(null);
                 }}
                 className={[
-                  "min-h-10 flex-1 rounded-md px-3 text-sm font-medium",
+                  "min-h-10 flex-1 rounded-xl px-3 text-sm font-medium",
                   mode === "signin"
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "border border-[var(--line)] text-[var(--ink)]",
+                    ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                    : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 登入
@@ -120,10 +120,10 @@ export function LoginPage() {
                   setMessage(null);
                 }}
                 className={[
-                  "min-h-10 flex-1 rounded-md px-3 text-sm font-medium",
+                  "min-h-10 flex-1 rounded-xl px-3 text-sm font-medium",
                   mode === "signup"
-                    ? "bg-[var(--ink)] text-[var(--paper)]"
-                    : "border border-[var(--line)] text-[var(--ink)]",
+                    ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                    : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 註冊
@@ -152,7 +152,7 @@ export function LoginPage() {
                 enterKeyHint="next"
                 value={account}
                 onChange={(event) => setAccount(event.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
                 placeholder="account"
               />
             </div>
@@ -175,7 +175,7 @@ export function LoginPage() {
                 enterKeyHint="done"
                 value={password}
                 onChange={(event) => setPasswordField(event.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+                className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
               />
             </div>
 
@@ -185,7 +185,7 @@ export function LoginPage() {
               </p>
             ) : null}
             {message ? (
-              <p className="text-sm text-emerald-700 dark:text-emerald-400" role="status">
+              <p className="text-sm text-emerald-700" role="status">
                 {message}
               </p>
             ) : null}
@@ -193,7 +193,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-12 w-full rounded-md bg-[var(--ink)] px-4 text-sm font-medium text-[var(--paper)] disabled:opacity-60"
+              className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 text-sm transition disabled:opacity-60"
             >
               {submitting
                 ? mode === "signin"

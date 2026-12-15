@@ -200,7 +200,7 @@ export function AmountKeypad({
           <button
             type="button"
             onClick={onClose}
-            className="touch-manipulation min-h-11 min-w-11 rounded-md px-3 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+            className="touch-manipulation min-h-11 min-w-11 rounded-xl px-3 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
           >
             關閉
           </button>
@@ -229,7 +229,7 @@ export function AmountKeypad({
                   "touch-manipulation select-none min-h-12 rounded-xl border border-[var(--line)] text-xl font-medium text-[var(--ink)] active:scale-[0.98]",
                   wide ? "col-span-3" : "",
                   key === "clear"
-                    ? "bg-[var(--paper)] text-rose-700 dark:text-rose-400"
+                    ? "bg-[var(--paper)] text-rose-700"
                     : OP_KEYS.has(key)
                       ? "bg-[var(--paper)] text-[var(--accent)]"
                       : "bg-[var(--paper)]",
@@ -246,7 +246,7 @@ export function AmountKeypad({
             type="button"
             disabled={!canConfirm}
             onClick={() => handleConfirm()}
-            className="touch-manipulation min-h-12 w-full rounded-xl bg-[var(--accent)] text-base font-medium text-white disabled:opacity-50"
+            className="touch-manipulation min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] text-base transition disabled:opacity-50"
           >
             完成
           </button>

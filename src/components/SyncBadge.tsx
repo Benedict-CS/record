@@ -127,11 +127,11 @@ export function SyncBadge() {
       className={[
         "inline-flex h-9 shrink-0 select-none items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap active:bg-[var(--paper)]",
         status === "error"
-          ? "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
+          ? "border-rose-300 bg-rose-50 text-rose-800"
           : status === "offline"
             ? "border-zinc-300 bg-zinc-100 text-zinc-800"
             : status === "syncing" || busy
-              ? "border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200"
+              ? "border-sky-200 bg-sky-50 text-sky-900"
               : "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]",
       ].join(" ")}
       title={
@@ -203,7 +203,7 @@ export function SyncBootBanner() {
       <p
         role="status"
         aria-live="polite"
-        className="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-xs leading-relaxed text-sky-950 dark:text-sky-200"
+        className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-950"
       >
         正在載入雲端資料… 請稍候，同步完成後明細會自動出現。
       </p>
@@ -218,7 +218,7 @@ export function SyncBootBanner() {
       >
         <div className="min-w-0 flex-1">
           <p className="font-medium">同步失敗</p>
-          <p className="mt-0.5 text-rose-800/90 dark:text-rose-300/90">
+          <p className="mt-0.5 text-rose-800/90">
             {message ?? "請檢查網路後再試。本機資料不會丟。"}
           </p>
         </div>
@@ -226,7 +226,7 @@ export function SyncBootBanner() {
           type="button"
           onClick={() => void retry()}
           disabled={retrying}
-          className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
+          className="shrink-0 inline-flex min-h-9 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] shadow-2xs transition hover:bg-[#FEE2E2] active:scale-[0.99] disabled:opacity-60"
         >
           {retrying ? "重試中…" : "重試"}
         </button>

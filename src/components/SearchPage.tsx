@@ -412,7 +412,7 @@ export function SearchPage() {
               <span className="flex items-center gap-2">
                 篩選
                 {activeFilterCount > 0 ? (
-                  <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-medium text-white">
+                  <span className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#0F7A5F]">
                     {activeFilterCount}
                   </span>
                 ) : null}
@@ -448,8 +448,14 @@ export function SearchPage() {
                       className={[
                         "min-h-11 rounded-xl px-2 text-xs font-medium whitespace-nowrap transition",
                         type === option.id
-                          ? "bg-[var(--accent)] text-white"
-                          : "bg-[var(--paper)] text-[var(--muted)]",
+                          ? option.id === "expense"
+                            ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] shadow-2xs font-bold"
+                            : option.id === "income"
+                              ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] shadow-2xs font-bold"
+                              : option.id === "hold"
+                                ? "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] shadow-2xs font-bold"
+                                : "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                          : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                       ].join(" ")}
                     >
                       {option.label}
@@ -622,7 +628,7 @@ export function SearchPage() {
                       <button
                         type="button"
                         onClick={handleSelectAll}
-                        className="rounded-lg px-2 py-1 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
+                        className="inline-flex min-h-9 items-center rounded-xl px-2 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
                       >
                         {visibleSelectedIds.size === results.length
                           ? "取消全選"
@@ -634,7 +640,7 @@ export function SearchPage() {
                           setSelecting(false);
                           setSelectedIds(new Set());
                         }}
-                        className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)]"
+                        className="inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)]"
                       >
                         取消
                       </button>
@@ -643,7 +649,7 @@ export function SearchPage() {
                     <button
                       type="button"
                       onClick={() => setSelecting(true)}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      className="inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                     >
                       選取
                     </button>
@@ -655,21 +661,21 @@ export function SearchPage() {
             {searching && results.length > 0 ? (
               <div className="grid grid-cols-3 gap-2">
                 <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
-                  <p className="text-[11px] text-[var(--muted)]">實際花掉</p>
-                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                  <p className="text-[11px] text-[var(--muted)]">支出</p>
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-rose-700">
                     {formatMoney(totals.expense, currency)}
                   </p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
-                  <p className="text-[11px] text-[var(--muted)]">被扣住</p>
-                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
-                    {formatMoney(totals.held, currency)}
+                  <p className="text-[11px] text-[var(--muted)]">收入</p>
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700">
+                    {formatMoney(totals.income, currency)}
                   </p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
-                  <p className="text-[11px] text-[var(--muted)]">收入合計</p>
-                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {formatMoney(totals.income, currency)}
+                  <p className="text-[11px] text-[var(--muted)]">扣住（不計入支出）</p>
+                  <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-blue-600">
+                    {formatMoney(totals.held, currency)}
                   </p>
                 </div>
               </div>
@@ -731,7 +737,7 @@ export function SearchPage() {
                 <button
                   type="button"
                   onClick={() => setCategorySheetOpen(true)}
-                  className="inline-flex min-h-9 items-center rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-white shadow-sm transition active:scale-95"
+                  className="inline-flex min-h-9 items-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95"
                 >
                   批次改分類
                 </button>
@@ -739,7 +745,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => void handleBatchDelete()}
-                className="inline-flex min-h-9 items-center rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-3 text-xs font-medium text-rose-700 dark:text-rose-300 transition hover:bg-rose-100 dark:hover:bg-rose-900/60 active:scale-95"
+                className="inline-flex min-h-9 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2] active:scale-95"
               >
                 批次刪除
               </button>

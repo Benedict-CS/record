@@ -9,7 +9,8 @@ export function BookSwitcher() {
   const { books, book } = useBook();
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  if (books.length === 0) return null;
+  // One book: nothing to switch, so keep the header uncluttered.
+  if (books.length <= 1) return null;
 
   const label = book
     ? `${book.name} · ${currencyLabel(book.currency)}`

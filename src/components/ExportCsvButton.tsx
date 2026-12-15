@@ -70,8 +70,8 @@ export function ExportCsvButton({
             className={[
               "min-h-11 rounded-xl px-2 py-2 text-sm transition active:scale-95",
               scope === value
-                ? "bg-[var(--accent)] text-white font-medium"
-                : "bg-[var(--paper)] text-[var(--muted)]",
+                ? "border-[var(--accent)] bg-[#ECFDF5] text-[#0F7A5F] font-semibold border"
+                : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
             ].join(" ")}
           >
             {text}
@@ -82,7 +82,7 @@ export function ExportCsvButton({
         type="button"
         onClick={onExport}
         disabled={transactions.length === 0}
-        className="min-h-11 w-full rounded-xl bg-[var(--ink)] px-4 py-2.5 text-sm font-medium text-[var(--paper)] transition active:scale-[0.98] disabled:opacity-50"
+        className="min-h-11 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 py-2.5 text-sm transition disabled:opacity-50"
       >
         {transactions.length === 0 ? "沒有可匯出的紀錄" : label}
       </button>

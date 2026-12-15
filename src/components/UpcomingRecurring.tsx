@@ -106,29 +106,10 @@ export function UpcomingRecurring() {
 
   if (upcoming.length === 0) return null;
 
-  const allTomorrow = upcoming.every(({ next }) => next.daysUntil === 1);
-  const hasTomorrow = upcoming.some(({ next }) => next.daysUntil === 1);
-  const headerTitle = allTomorrow
-    ? "明日固定項目提醒"
-    : hasTomorrow
-      ? "固定項目提醒（含明日）"
-      : "今日固定項目";
-
   return (
     <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`inline-block h-2 w-2 rounded-full ${
-              allTomorrow
-                ? "bg-amber-500 animate-pulse"
-                : "bg-[var(--accent)] animate-pulse"
-            }`}
-          />
-          <p className="text-xs font-semibold text-[var(--ink)]">
-            {headerTitle}
-          </p>
-        </div>
+        <p className="text-xs font-semibold text-[var(--ink)]">固定收支</p>
         <Link
           href="/recurring"
           className="min-h-9 inline-flex items-center text-[11px] font-medium text-[var(--accent)] hover:underline active:scale-95"
@@ -136,12 +117,6 @@ export function UpcomingRecurring() {
           每月固定 ›
         </Link>
       </div>
-
-      {allTomorrow ? (
-        <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-          明日預計自動入帳／扣款，可先確認帳戶餘額：
-        </p>
-      ) : null}
 
       <ul className="mt-2 space-y-2">
         {upcoming.map(({ rule, next }) => {
@@ -154,12 +129,10 @@ export function UpcomingRecurring() {
           const [, m, d] = next.date.split("-");
           const shortDate = `${Number(m)}/${Number(d)}`;
           const isTomorrow = next.daysUntil === 1;
-          const isToday = next.daysUntil === 0;
-          const statusLabel = isTomorrow
-            ? `明天 (${shortDate}) 預計${kindLabel}`
-            : isToday
-              ? `今天 (${shortDate}) 預計${kindLabel}`
-              : `${upcomingChargeLabel(next.daysUntil)} (${shortDate})`;
+          const statusLabel =
+            next.daysUntil >= 0
+              ? `${upcomingChargeLabel(next.daysUntil)} ${shortDate} ${kindLabel}`
+              : `${shortDate} ${kindLabel} · ${upcomingChargeLabel(next.daysUntil)}`;
           const accountName = accountMap.get(rule.account_id);
 
           return (
@@ -175,20 +148,9 @@ export function UpcomingRecurring() {
                   <span className="shrink-0 tabular-nums font-semibold text-[var(--ink)]">
                     {formatMoney(rule.amount, currency)}
                   </span>
-                  <span
-                    className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border ${
-                      isTomorrow
-                        ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-300"
-                        : isToday
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-300"
-                    }`}
-                  >
-                    {isTomorrow ? "明日提醒" : isToday ? "今日扣款" : "待入帳"}
-                  </span>
                 </div>
                 {rule.last_error ? (
-                  <p className="mt-0.5 text-[11px] text-rose-600 dark:text-rose-400 truncate">
+                  <p className="mt-0.5 truncate text-[11px] text-rose-600">
                     ⚠️ {rule.last_error}
                   </p>
                 ) : (
@@ -204,8 +166,8 @@ export function UpcomingRecurring() {
                 onClick={(e) => void handlePostNow(e, { rule, next })}
                 className={`shrink-0 min-h-9 min-w-[76px] rounded-xl px-3 py-1.5 text-center text-xs font-medium shadow-2xs transition active:scale-95 disabled:opacity-60 ${
                   isTomorrow
-                    ? "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                    : "bg-[var(--accent)] text-white hover:opacity-90"
+                    ? "border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]"
+                    : "border border-[#BBF7D0] bg-[#F0FDF4] font-semibold text-[#16A34A] hover:bg-[#DCFCE7]"
                 }`}
               >
                 {postingId === rule.id

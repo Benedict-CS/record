@@ -184,6 +184,11 @@ export function HomePage() {
   }, [stockTrades, holdings, year, month]);
 
   const isCurrentMonth = year === currentYear && month === currentMonth;
+  const visibleMovements = typeFilter === "all" ? settledStockMovements : [];
+  const visibleCount = visibleTransactions.length + visibleMovements.length;
+  const todayHasRows =
+    visibleTransactions.some((tx) => tx.date === today) ||
+    visibleMovements.some((movement) => movement.date === today);
 
   function jumpTo(nextYear: number, nextMonth: number) {
     const next = clampLedgerPeriod(nextYear, nextMonth, endYear);
@@ -268,10 +273,10 @@ export function HomePage() {
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-[var(--ink)]">
-                {isCurrentMonth ? "本月明細" : `${month} 月明細`}
+                明細
               </h2>
               <div className="flex items-center gap-2">
-                {isCurrentMonth ? (
+                {isCurrentMonth && todayHasRows ? (
                   <button
                     type="button"
                     onClick={() => jumpToDate(today)}
@@ -281,7 +286,7 @@ export function HomePage() {
                   </button>
                 ) : null}
                 <span className="text-xs tabular-nums text-[var(--muted)]">
-                  {visibleTransactions.length} 筆
+                  {visibleCount} 筆
                 </span>
               </div>
             </div>
@@ -303,13 +308,13 @@ export function HomePage() {
                     "min-h-11 rounded-xl text-xs font-semibold transition active:scale-95",
                     typeFilter === id
                       ? id === "hold"
-                        ? "bg-blue-50 text-blue-700 border-2 border-blue-400 shadow-2xs"
+                        ? "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] shadow-2xs font-bold"
                         : id === "expense"
-                          ? "bg-rose-50 text-rose-700 border-2 border-rose-400 shadow-2xs"
+                          ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] shadow-2xs font-bold"
                           : id === "income"
-                            ? "bg-emerald-50 text-emerald-700 border-2 border-emerald-400 shadow-2xs"
-                            : "bg-white text-[var(--ink)] border-2 border-[var(--ink)] shadow-2xs"
-                      : "bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)] hover:text-[var(--ink)]",
+                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] shadow-2xs font-bold"
+                            : "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
+                      : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
                   ].join(" ")}
                 >
                   {label}
@@ -324,7 +329,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setTypeFilter("all")}
-                  className="mt-3 min-h-10 rounded-xl bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)]"
+                  className="mt-3 min-h-10 rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#1E293B] shadow-2xs transition hover:bg-[#F8FAFC] active:scale-95"
                 >
                   看全部
                 </button>
@@ -336,7 +341,7 @@ export function HomePage() {
                 categories={categories}
                 onEdit={setEditing}
                 onAddForDate={openAdd}
-                movementEntries={typeFilter === "all" ? settledStockMovements.map((movement) => movement satisfies LedgerMovementEntry) : []}
+                movementEntries={visibleMovements.map((movement) => movement satisfies LedgerMovementEntry)}
                 groupByDay
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"
               />
@@ -358,7 +363,7 @@ export function HomePage() {
         description={
           addMode === "monthly"
             ? "薪水、房貸、房租、訂閱，或 0050 這類定期定額"
-            : "支出／收入／扣住（押金）。請客金額可填 0"
+            : "記一筆支出、收入或押金"
         }
       >
         <div className="mb-3 grid grid-cols-2 gap-2">
@@ -374,10 +379,10 @@ export function HomePage() {
               aria-pressed={addMode === id}
               onClick={() => setAddMode(id)}
               className={[
-                "min-h-11 rounded-xl text-sm font-medium",
+                "min-h-11 rounded-xl text-sm transition active:scale-95",
                 addMode === id
-                  ? "bg-[var(--ink)] text-[var(--paper)]"
-                  : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
+                  ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
+                  : "border border-[#E2E8F0] bg-white/80 font-medium text-[#64748B] hover:text-[#1E293B]",
               ].join(" ")}
             >
               {label}

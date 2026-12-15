@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useBook } from "@/components/BookProvider";
 import { applyTemplate } from "@/lib/db/crud";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, MINUS } from "@/lib/format";
 import { useTemplates } from "@/lib/hooks/useLedgerData";
 import { runSync } from "@/lib/sync/engine";
 import type { Template } from "@/lib/types";
 
 const TYPE_SIGN: Record<Template["type"], string> = {
   income: "+",
-  expense: "-",
+  expense: MINUS,
   transfer: "",
-  hold: "-",
+  hold: MINUS,
   invest: "",
 };
 
@@ -68,7 +68,7 @@ export function QuickTemplateBar() {
                   className={[
                     "flex min-h-11 flex-col justify-center rounded-full border px-3.5 py-1.5 text-left whitespace-nowrap transition active:scale-95 disabled:opacity-60",
                     done
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs"
+                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A] shadow-2xs"
                       : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]",
                   ].join(" ")}
                 >
@@ -78,7 +78,7 @@ export function QuickTemplateBar() {
                   <span
                     className={[
                       "text-xs tabular-nums",
-                      done ? "text-white/90" : "text-[var(--muted)]",
+                      done ? "text-[#16A34A]" : "text-[var(--muted)]",
                     ].join(" ")}
                   >
                     {TYPE_SIGN[template.type]}

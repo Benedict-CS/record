@@ -115,10 +115,10 @@ function OpenItemList() {
     const ok = await confirm({
       title:
         rows.length > 1
-          ? `標記「${person}」這 ${rows.length} 筆已還款？`
-          : `標記「${person}」已還款？`,
-      message: `確認已收到 ${person} 的 ${formatMoney(total, currency)}。這筆金額將從原支出中扣除，不再列入待還款。`,
-      confirmLabel: "已還錢",
+          ? `收到「${person}」這 ${rows.length} 筆了？`
+          : `收到「${person}」的錢了？`,
+      message: `確認已收到 ${person} 的 ${formatMoney(total, currency)}。這筆金額將從原支出中扣除，不再列入待處理。`,
+      confirmLabel: "收到了",
     });
     if (!ok) return;
 
@@ -128,8 +128,8 @@ function OpenItemList() {
     void runSync();
     show(
       rows.length > 1
-        ? `已標記「${person}」${rows.length} 筆已還款`
-        : `已標記「${person}」已還款`,
+        ? `已收到「${person}」${rows.length} 筆`
+        : `已收到「${person}」的錢`,
       { variant: "success" },
     );
   }
@@ -148,10 +148,10 @@ function OpenItemList() {
     const ok = await confirm({
       title:
         rows.length > 1
-          ? `標記還給「${person}」這 ${rows.length} 筆已還款？`
-          : `標記已還款給「${person}」？`,
+          ? `這 ${rows.length} 筆已還給「${person}」？`
+          : `已還給「${person}」？`,
       message: `確認已將 ${formatMoney(total, currency)} 還給 ${person}。只標記狀態，銷除待處理事項。`,
-      confirmLabel: "已還款",
+      confirmLabel: "已還他",
     });
     if (!ok) return;
 
@@ -161,8 +161,8 @@ function OpenItemList() {
     void runSync();
     show(
       rows.length > 1
-        ? `已標記還給「${person}」${rows.length} 筆已還款`
-        : `已標記還款給「${person}」`,
+        ? `已還給「${person}」${rows.length} 筆`
+        : `已還給「${person}」`,
       { variant: "success" },
     );
   }
@@ -170,7 +170,7 @@ function OpenItemList() {
   if (groups.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
-        目前沒有待銷帳、退回或待還款。
+        目前沒有待報銷、扣住或欠款要處理。
       </p>
     );
   }
@@ -181,7 +181,7 @@ function OpenItemList() {
         {groups.length} 件
         {items.length === groups.length ? "" : ` · ${items.length} 筆`}
         {" "}
-        待處理（待銷帳、退回或待還款）
+        待處理（待報銷、扣住、別人欠我、我欠別人）
       </p>
       <ul className="space-y-2">
         {groups.map((group) => (
@@ -252,9 +252,9 @@ function GroupCard({
     group.kind === "hold"
       ? "退回"
       : group.kind === "split"
-        ? "已還錢"
+        ? "收到了"
         : group.kind === "borrowed"
-          ? "已還款"
+          ? "已還他"
           : "銷帳";
   const actionColor =
     group.kind === "hold"
@@ -272,10 +272,10 @@ function GroupCard({
     group.kind === "hold"
       ? "暫時扣住"
       : group.kind === "split"
-        ? "待還款"
+        ? "別人欠我"
         : group.kind === "borrowed"
-          ? "他人代墊"
-          : "待核銷";
+          ? "我欠別人"
+          : "待報銷";
   const badgeColor =
     group.kind === "hold"
       ? "bg-blue-50 text-blue-700 border-blue-200"
@@ -318,7 +318,7 @@ function GroupCard({
       <div className="flex items-center gap-3 px-3.5 py-3">
         <span
           className={[
-            "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-2xs",
+            "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full text-white shadow-2xs",
             group.kind === "hold"
               ? "bg-blue-600"
               : group.kind === "split"
@@ -331,7 +331,7 @@ function GroupCard({
         >
           {group.kind === "hold" ? (
             <svg
-              className="h-4 w-4 stroke-current stroke-2"
+              className="h-3.5 w-3.5 stroke-current stroke-2"
               fill="none"
               viewBox="0 0 24 24"
             >
@@ -344,7 +344,7 @@ function GroupCard({
             </svg>
           ) : group.kind === "split" ? (
             <svg
-              className="h-4 w-4 stroke-current stroke-2"
+              className="h-3.5 w-3.5 stroke-current stroke-2"
               fill="none"
               viewBox="0 0 24 24"
             >
@@ -356,7 +356,7 @@ function GroupCard({
             </svg>
           ) : group.kind === "borrowed" ? (
             <svg
-              className="h-4 w-4 stroke-current stroke-2"
+              className="h-3.5 w-3.5 stroke-current stroke-2"
               fill="none"
               viewBox="0 0 24 24"
             >
@@ -365,7 +365,7 @@ function GroupCard({
             </svg>
           ) : (
             <svg
-              className="h-4 w-4 stroke-current stroke-2"
+              className="h-3.5 w-3.5 stroke-current stroke-2"
               fill="none"
               viewBox="0 0 24 24"
             >

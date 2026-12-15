@@ -32,7 +32,7 @@ export function BookPickerSheet({
           <Link
             href="/books"
             onClick={onClose}
-            className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-[var(--line)] px-3 text-sm text-[var(--accent)]"
+            className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[var(--line)] px-3 text-sm text-[var(--accent)]"
           >
             管理帳本
           </Link>
@@ -43,7 +43,7 @@ export function BookPickerSheet({
                 onClose();
                 onAddBook();
               }}
-              className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-[var(--ink)] px-3 text-sm font-medium text-[var(--paper)]"
+              className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-3 text-sm transition"
             >
               新增帳本
             </button>

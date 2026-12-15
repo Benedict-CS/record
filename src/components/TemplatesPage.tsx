@@ -43,11 +43,11 @@ const TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
 ];
 
 const TYPE_BADGE: Record<TransactionType, string> = {
-  expense: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
-  income: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+  expense: "bg-rose-50 text-rose-700",
+  income: "bg-emerald-50 text-emerald-700",
   transfer: "bg-[var(--paper)] text-[var(--muted)]",
-  hold: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
-  invest: "bg-sky-50 text-sky-900 dark:bg-sky-950/40 dark:text-sky-300",
+  hold: "bg-blue-50 text-blue-700",
+  invest: "bg-sky-50 text-sky-900",
 };
 
 type TemplateDraft = {
@@ -176,7 +176,7 @@ function TemplateForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="例如：房租"
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -190,7 +190,7 @@ function TemplateForm({
                 setCategoryId("");
               }}
               className={[
-                "min-h-11 rounded-md px-2 py-2 text-sm font-medium transition active:scale-95",
+                "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition active:scale-95",
                 type === option.value
                   ? option.value === "expense"
                     ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-semibold text-[#DC2626] shadow-2xs"
@@ -211,7 +211,7 @@ function TemplateForm({
             type="button"
             onClick={() => setKeypadOpen(true)}
             className={[
-              "flex min-h-14 w-full items-center justify-between rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-left outline-none focus:border-[var(--accent)]",
+              "flex min-h-14 w-full items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-left outline-none focus:border-[var(--accent)]",
               amount === null ? "text-[var(--muted)]" : "text-[var(--ink)]",
             ].join(" ")}
           >
@@ -231,7 +231,7 @@ function TemplateForm({
           <select
             value={effectiveAccountId}
             onChange={(event) => setAccountId(event.target.value)}
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
           >
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
@@ -259,7 +259,7 @@ function TemplateForm({
             <select
               value={transferAccountId}
               onChange={(event) => setTransferAccountId(event.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             >
               <option value="">選擇帳戶</option>
               {accounts
@@ -281,7 +281,7 @@ function TemplateForm({
             <select
               value={effectiveCategoryId}
               onChange={(event) => setCategoryId(event.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             >
               {filteredCategories.map((category) => (
                 <option key={category.id} value={category.id}>
@@ -298,7 +298,7 @@ function TemplateForm({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="可選，例：3 房 2 廳"
-            className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base outline-none focus:border-[var(--accent)]"
+            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base outline-none focus:border-[var(--accent)]"
           />
         </label>
 
@@ -308,14 +308,14 @@ function TemplateForm({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-11 rounded-md border border-[var(--line)] px-3 text-sm text-[var(--muted)]"
+            className="min-h-11 rounded-xl border border-[var(--line)] px-3 text-sm text-[var(--muted)]"
           >
             取消
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="min-h-11 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
+            className="min-h-11 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
           >
             {saving ? "儲存中…" : submitLabel}
           </button>
@@ -400,14 +400,16 @@ export function TemplatesPage() {
   const hasAccounts = accounts.length > 0;
 
   return (
-    <AppShell title="範本" backHref="/more">
+    <AppShell title="範本" backHref="/">
       {!ready ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
-            把固定支出存成範本，之後在首頁一鍵記一筆，不必重複輸入。
-          </p>
+          {templates.length > 0 ? (
+            <p className="text-xs leading-relaxed text-[var(--muted)]">
+              把常記的一筆（例如早餐、加油）存成範本，首頁一鍵記帳。每月自動扣款請用『每月固定』。
+            </p>
+          ) : null}
 
           {!hasAccounts ? (
             <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
@@ -417,7 +419,7 @@ export function TemplatesPage() {
               </p>
               <Link
                 href="/accounts"
-                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5]"
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5]"
               >
                 前往帳戶
               </Link>
@@ -452,7 +454,7 @@ export function TemplatesPage() {
                 setCreating(true);
                 setEditingId(null);
               }}
-              className="min-h-12 w-full rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
+              className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
             >
               新增範本
             </button>
@@ -464,11 +466,7 @@ export function TemplatesPage() {
                 還沒有範本
               </p>
               <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-                範本最適合每月都一樣的固定支出，例如
-                <span className="text-[var(--ink)]">房租</span>、
-                <span className="text-[var(--ink)]">電話費</span>、
-                <span className="text-[var(--ink)]">月租</span>
-                。存好之後只要點一下就記完帳。
+                把常記的一筆（例如早餐、加油）存成範本，首頁一鍵記帳。每月自動扣款請用『每月固定』。
               </p>
             </div>
           ) : (
@@ -544,7 +542,7 @@ export function TemplatesPage() {
                         </div>
 
                         {confirmDeleteId === template.id ? (
-                          <div className="flex items-center justify-between gap-2 rounded-md bg-[var(--paper)] px-2 py-1.5">
+                          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--paper)] px-2 py-1.5">
                             <p className="text-xs text-[var(--muted)]">
                               刪除這個範本？
                             </p>
@@ -571,7 +569,7 @@ export function TemplatesPage() {
                               type="button"
                               disabled={applyingId === template.id}
                               onClick={() => void onApply(template)}
-                              className="min-h-11 flex-1 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
+                              className="min-h-11 flex-1 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95 disabled:opacity-60"
                             >
                               {feedback?.id === template.id
                                 ? feedback.text
@@ -585,14 +583,14 @@ export function TemplatesPage() {
                                 setEditingId(template.id);
                                 setCreating(false);
                               }}
-                              className="touch-target inline-flex items-center justify-center rounded-md border border-[var(--line)] px-3 text-xs text-[var(--accent)]"
+                              className="touch-target inline-flex items-center justify-center rounded-xl border border-[var(--line)] px-3 text-xs text-[var(--accent)]"
                             >
                               編輯
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(template.id)}
-                              className="touch-target inline-flex items-center justify-center rounded-md border border-[var(--line)] px-3 text-xs text-[var(--muted)] active:text-rose-600"
+                              className="touch-target inline-flex items-center justify-center rounded-xl border border-[var(--line)] px-3 text-xs text-[var(--muted)] active:text-rose-600"
                             >
                               刪除
                             </button>
