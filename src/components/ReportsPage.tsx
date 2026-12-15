@@ -1032,13 +1032,15 @@ function DeltaCard({
       : good
         ? "text-emerald-700"
         : "text-rose-700";
-  const arrow = noPrevious || noCurrent || flat ? "－" : up ? "▲" : "▼";
+  // With no previous period the delta is just this period's total, so a
+  // leading "－" reads like a negative amount. Show no marker then.
+  const arrow = noPrevious || noCurrent ? null : flat ? "－" : up ? "▲" : "▼";
 
   return (
     <div className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
       <p className="text-[11px] text-[var(--muted)]">{label}</p>
       <p className={`mt-1 flex items-baseline gap-1 text-sm font-semibold ${tone}`}>
-        <span aria-hidden>{arrow}</span>
+        {arrow ? <span aria-hidden>{arrow}</span> : null}
         <span className="truncate tabular-nums">
           {formatMoney(Math.abs(delta), currency)}
         </span>

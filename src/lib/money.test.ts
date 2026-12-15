@@ -1,6 +1,7 @@
 import { applyKey, evaluateExpression, toAmountValue } from "./calculator";
 import {
   accruedInterest,
+  holdingInterest,
   monthlyInterest,
   monthlyProjection,
   yearlyInterest,
@@ -46,6 +47,11 @@ function sampleHolding(patch: Partial<Holding> = {}): Holding {
 closeTo(monthlyInterest(120_000, 1.2), 120, "monthly coupon");
 closeTo(monthlyInterest(100, 0), 0, "zero rate");
 closeTo(monthlyInterest(0, 5), 0, "zero principal");
+{
+  const none = holdingInterest({ amount: 128_000, annual_rate: 1.2, compounding: "none" } as Parameters<typeof holdingInterest>[0]);
+  closeTo(none.monthly, 0, "no-interest holding has no monthly interest");
+  closeTo(none.yearly, 0, "no-interest holding has no yearly interest");
+}
 closeTo(yearlyInterest(1_000, 12, "simple"), 120, "yearly simple");
 closeTo(yearlyInterest(1_000, 12, "yearly"), 120, "yearly compounding coupon");
 closeTo(yearlyInterest(1_000, 12, "none"), 0, "no interest");

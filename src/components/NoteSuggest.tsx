@@ -85,15 +85,13 @@ export function NoteSuggest({
       {chips.length > 0 ? (
         <div
           className="mt-2 flex flex-wrap gap-1.5"
-          role="listbox"
+          role="group"
           aria-label={query ? "符合的備註" : "常用備註"}
         >
           {chips.map((entry) => (
             <button
               key={entry.key}
               type="button"
-              role="option"
-              aria-selected={false}
               // Keep the input focused so the tap is not lost to blur.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(entry)}

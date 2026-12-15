@@ -10,6 +10,7 @@ import {
   type HoldingFormValues,
 } from "@/components/HoldingFormSheet";
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
+import { CardStatementDetail } from "@/components/insights/CardStatementDetail";
 import { StockPortfolioPanel } from "@/components/StockPortfolioPanel";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
@@ -50,7 +51,7 @@ import {
   useSeedReady,
   useStockTradesQuery,
 } from "@/lib/hooks/useLedgerData";
-import { summarizeStockPortfolio } from "@/lib/stocks";
+import { pendingStockCashNet, summarizeStockPortfolio } from "@/lib/stocks";
 import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
@@ -646,7 +647,8 @@ export function HoldingsPage() {
     liquidAssets
       .reduce((sum, holding) => sum + holding.amount, 0),
   );
-  const pendingStockNet = roundMoney(stockSummary.pendingBuyTotal - stockSummary.pendingSellTotal);
+  // Includes pending buys with no funding bank; DCA fill-ins stay excluded.
+  const pendingStockNet = pendingStockCashNet(stockSummary);
   const liquidTotal = roundMoney(
     liquidBalance - pendingStockNet - creditSummary.reservedForCards,
   );
@@ -861,6 +863,7 @@ export function HoldingsPage() {
                   <span className="font-semibold tabular-nums text-[var(--ink)]">{MINUS}{formatMoney(creditSummary.nextCycleAccrued, currency)}</span>
                 </div>
               ) : null}
+              <CardStatementDetail summary={creditSummary} currency={currency} />
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">更新待繳卡費</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>
@@ -878,7 +881,7 @@ export function HoldingsPage() {
                 <span className="text-[11px] text-[var(--muted)]">共 {holdings.length} 項</span>
               </div>
               {kindGroups.length > 0 ? (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <ul className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${kindGroups.length >= 3 ? "lg:grid-cols-3" : ""}`}>
                   {kindGroups.map((group) => (
                     <li key={group.id}>
                       <button
@@ -907,17 +910,6 @@ export function HoldingsPage() {
               ) : <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-6 text-center text-sm text-[var(--muted)]">還沒有存款或股票。</p>}
             </div>
           </section>
-
-          <button
-            type="button"
-            onClick={openCreate}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 py-3 text-sm font-semibold text-[#08785C]"
-          >
-            <span aria-hidden className="text-lg leading-none">
-              +
-            </span>
-            新增存款／股票
-          </button>
 
           {kindFilter !== "all" && kindFilter !== "stock" ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
@@ -1062,6 +1054,17 @@ export function HoldingsPage() {
               })}
             </ul>
           )}
+
+          <button
+            type="button"
+            onClick={openCreate}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 py-3 text-sm font-semibold text-[#08785C]"
+          >
+            <span aria-hidden className="text-lg leading-none">
+              +
+            </span>
+            新增存款／股票
+          </button>
 
           {summary.monthly > 0 ? (
             <p className="px-1 text-[11px] leading-relaxed text-[var(--muted)]">

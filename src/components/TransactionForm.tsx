@@ -42,6 +42,7 @@ import {
   useRememberedCategory,
 } from "@/lib/last-category";
 import { TREAT_TAG } from "@/lib/transaction-tag";
+import { recordHasAdvancedValue } from "@/lib/advanced-fields";
 import { useHoldings, useRecurringRules } from "@/lib/hooks/useLedgerData";
 import { useNoteIndex } from "@/lib/hooks/useNoteIndex";
 import { dominantCategoryForNote } from "@/lib/note-suggest";
@@ -150,8 +151,10 @@ export function TransactionForm({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [clearReceipt, setClearReceipt] = useState(false);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
-  /** null = auto (open when any advanced field has a value). */
-  const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
+  /** Frozen at load: open when the seeded record already used an advanced field. */
+  const [moreChoice, setMoreChoice] = useState<boolean>(() =>
+    recordHasAdvancedValue(initial),
+  );
   const [reimbExpanded, setReimbExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +164,7 @@ export function TransactionForm({
   if (seededFrom !== initial) {
     setSeededFrom(initial);
     setFormResetKey((k) => k + 1);
-    setMoreChoice(null);
+    setMoreChoice(recordHasAdvancedValue(initial));
     setReimbExpanded(false);
     if (initial) {
       setTypeChoice(toFormType(initial.type));
@@ -349,6 +352,7 @@ export function TransactionForm({
       reimbursable > 0 &&
       reimbursable > (totalAmount ?? 0)
     ) {
+      setMoreChoice(true);
       setError("待報銷金額不可大於實付");
       return;
     }
@@ -359,6 +363,7 @@ export function TransactionForm({
       amount != null &&
       borrowedAmount > (totalAmount ?? 0)
     ) {
+      setMoreChoice(true);
       setError("代墊金額不可大於實付金額");
       return;
     }
@@ -368,6 +373,7 @@ export function TransactionForm({
       amount != null &&
       splitsOverAmount(totalAmount ?? 0, splits)
     ) {
+      setMoreChoice(true);
       setError("別人的份額加起來超過這筆金額");
       return;
     }
@@ -376,6 +382,7 @@ export function TransactionForm({
       amount != null &&
       deductionsOverAmount(totalAmount ?? 0, reimbursable, splits)
     ) {
+      setMoreChoice(true);
       setError("待報銷加上分帳金額不可大於實付金額");
       return;
     }
@@ -384,6 +391,7 @@ export function TransactionForm({
       selectedAccount?.type === "credit" &&
       nonCreditAccounts.length > 0
     ) {
+      setMoreChoice(true);
       setError("別人先幫我付的還沒還，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
       return;
     }
@@ -478,7 +486,7 @@ export function TransactionForm({
         setDiscountSource("");
         setFeeAmount(null);
         setFormResetKey((k) => k + 1);
-        setMoreChoice(null);
+        setMoreChoice(false);
         setReimbExpanded(false);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -523,25 +531,15 @@ export function TransactionForm({
 
   const hasReimbursable = reimbursable != null && reimbursable > 0;
   const reimbOpen = reimbExpanded || hasReimbursable;
-  const hasAdvancedValue =
-    (type === "expense" &&
-      (normalizeDiscountAmount(discountAmount) != null ||
-        hasReimbursable ||
-        treat ||
-        borrowedEnabled ||
-        Boolean(splits && splits.length > 0))) ||
-    ((type === "expense" || type === "hold") &&
-      feeAmount != null &&
-      feeAmount > 0) ||
-    Boolean(receiptFile) ||
-    (!clearReceipt && Boolean(receiptPreview || initial?.receipt_path));
-  const moreOpen = moreChoice ?? hasAdvancedValue;
-  const moreLabel =
+  // Panel state is frozen at load (see recordHasAdvancedValue); clearing a
+  // field inside the panel must never snap it shut.
+  const moreOpen = moreChoice;
+  const moreItems =
     type === "expense"
-      ? "更多選項（折抵、手續費、報銷、請客、代墊、分帳、收據）"
+      ? "折抵、手續費、待報銷、請客、別人先幫我付、分帳、收據"
       : type === "hold"
-        ? "更多選項（手續費、收據）"
-        : "更多選項（收據）";
+        ? "手續費、收據"
+        : "收據";
 
   return (
     <>
@@ -753,7 +751,12 @@ export function TransactionForm({
             onClick={() => setMoreChoice(!moreOpen)}
             className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-[var(--ink)]"
           >
-            <span className="min-w-0 flex-1 truncate">{moreLabel}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block">更多選項</span>
+              <span className="block text-[11px] leading-snug text-[var(--muted)]">
+                {moreItems}
+              </span>
+            </span>
             <svg
               viewBox="0 0 20 20"
               fill="none"
@@ -815,7 +818,7 @@ export function TransactionForm({
                         待報銷
                       </span>
                       <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted)]">
-                        公司補助或退稅，入帳後按「銷帳」。
+                        公司補助或退稅，入帳後按「已收到」。
                       </span>
                     </span>
                   </label>

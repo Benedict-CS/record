@@ -167,6 +167,14 @@ h3 {
   }
 }
 
+/* Wide desktop: the gutter right of the content column is wide enough for the
+   FAB, so park it there instead of over each row's + / ⋯ buttons. */
+@media (min-width: 85rem) {
+  .quick-add-fab {
+    right: calc((100vw - var(--side-nav-width) - 64rem) / 2 - 2.5rem);
+  }
+}
+
 /* Toasts sit under the status bar so they don't cover the last row's actions. */
 .toast-viewport {
   top: calc(env(safe-area-inset-top, 0px) + 0.75rem);

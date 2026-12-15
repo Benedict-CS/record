@@ -31,6 +31,10 @@ type Busy = "export" | "read" | "restore" | "undo" | null;
 const SECONDARY_BUTTON =
   "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2.5 text-sm font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-[0.99]";
 
+function planKeyOf(mode: RestoreMode, deleteExtras: boolean): string {
+  return `${mode}|${deleteExtras}`;
+}
+
 function formatShort(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,7 +52,10 @@ export function BackupPanel() {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [piggy, setPiggy] = useState(false);
   const [summary, setSummary] = useState<BackupSummary | null>(null);
-  const [plan, setPlan] = useState<RestorePlan | null>(null);
+  // The dry run is tagged with the strategy it was computed for; a plan for a
+  // different strategy is treated as missing, so 確認還原 stays disabled
+  // (「正在比對…」) until the matching plan arrives.
+  const [planState, setPlanState] = useState<{ key: string; plan: RestorePlan } | null>(null);
   const [mode, setMode] = useState<RestoreMode>("merge");
   const [deleteExtras, setDeleteExtras] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
@@ -56,6 +63,7 @@ export function BackupPanel() {
   const [error, setError] = useState<string | null>(null);
   const [snapshotAt, setSnapshotAt] = useState<string | null>(null);
 
+  const plan = planState?.key === planKeyOf(mode, deleteExtras) ? planState.plan : null;
   const signedIn = Boolean(configured && user);
   const lastLabel = describeLastBackup(backupState?.lastAt ?? null);
 
@@ -75,7 +83,7 @@ export function BackupPanel() {
     let alive = true;
     void previewRestore(picked.text, mode, deleteExtras)
       .then((result) => {
-        if (alive) setPlan(result.plan);
+        if (alive) setPlanState({ key: planKeyOf(mode, deleteExtras), plan: result.plan });
       })
       .catch((cause: unknown) => {
         if (alive) setError(cause instanceof Error ? cause.message : "無法讀取備份檔");
@@ -89,7 +97,7 @@ export function BackupPanel() {
     setPicked(null);
     setPiggy(false);
     setSummary(null);
-    setPlan(null);
+    setPlanState(null);
     setMode("merge");
     setDeleteExtras(false);
     if (fileRef.current) fileRef.current.value = "";
@@ -129,7 +137,7 @@ export function BackupPanel() {
       if (signedIn) await runSync().catch(() => undefined);
       const result = await previewRestore(text, "merge");
       setSummary(result.summary);
-      setPlan(result.plan);
+      setPlanState({ key: planKeyOf("merge", false), plan: result.plan });
     } catch (cause) {
       setPicked(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -141,9 +149,17 @@ export function BackupPanel() {
 
   async function onConfirmRestore() {
     if (!picked) return;
-    if (mode === "restore" && deleteExtras && plan?.totals.deleted) {
+    if (mode === "restore" && deleteExtras) {
+      // Always confirm a destructive restore; recount against the newest
+      // local data so the number shown is never stale.
+      let deleted = plan?.totals.deleted ?? null;
+      try {
+        deleted = (await previewRestore(picked.text, mode, deleteExtras)).plan.totals.deleted;
+      } catch {
+        // Fall back to the last preview's count.
+      }
       const ok = await confirm({
-        title: `刪除 ${plan.totals.deleted} 筆資料？`,
+        title: deleted ? `刪除 ${deleted} 筆資料？` : "刪除備份裡沒有的資料？",
         message: "備份裡沒有的資料會被刪除，並同步到雲端。還原前會自動備份，之後仍可復原。",
         confirmLabel: "刪除並還原",
         destructive: true,
@@ -313,12 +329,12 @@ export function BackupPanel() {
             busy={busy === "restore"}
             onModeChange={(next) => {
               setMode(next);
-              setPlan(null);
+              setPlanState(null);
               if (next === "merge") setDeleteExtras(false);
             }}
             onDeleteExtrasChange={(next) => {
               setDeleteExtras(next);
-              setPlan(null);
+              setPlanState(null);
             }}
             onCancel={resetPick}
             onConfirm={() => void onConfirmRestore()}

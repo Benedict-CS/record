@@ -23,12 +23,15 @@ function getSnapshot(): PwaUpdateState {
   return state;
 }
 
+/** Must be a stable reference: React warns (and may loop) if this changes per call. */
+const SERVER_SNAPSHOT: PwaUpdateState = {
+  updateReady: false,
+  waitingWorker: null,
+  dismissed: false,
+};
+
 function getServerSnapshot(): PwaUpdateState {
-  return {
-    updateReady: false,
-    waitingWorker: null,
-    dismissed: false,
-  };
+  return SERVER_SNAPSHOT;
 }
 
 function emitChange(next: Partial<PwaUpdateState>) {

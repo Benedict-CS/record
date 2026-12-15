@@ -73,7 +73,8 @@ export function accruedInterest(holding: Holding, asOf = new Date()) {
 export function holdingInterest(holding: Holding): HoldingInterest {
   return {
     holding,
-    monthly: monthlyInterest(holding.amount, holding.annual_rate),
+    // "none" means the holding earns no interest; keep monthly consistent with yearly.
+    monthly: holding.compounding === "none" ? 0 : monthlyInterest(holding.amount, holding.annual_rate),
     yearly: yearlyInterest(
       holding.amount,
       holding.annual_rate,

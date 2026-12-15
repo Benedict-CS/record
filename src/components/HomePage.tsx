@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { PendingHomeLink } from "@/components/PendingList";
 import { UpcomingRecurring } from "@/components/UpcomingRecurring";
 import { StockBuyReminderCard } from "@/components/StockBuyReminderCard";
+import { InvestmentProgressCard } from "@/components/insights/InvestmentProgressCard";
 import { BackupNudge } from "@/components/BackupNudge";
 import { useBook } from "@/components/BookProvider";
 import { MonthSummary } from "@/components/MonthSummary";
@@ -268,6 +269,7 @@ export function HomePage() {
             ) : null}
           </div>
           <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
+          <InvestmentProgressCard holdings={holdings} trades={stockTrades} />
           <BackupNudge />
           <UpcomingRecurring />
           <QuickTemplateBar />

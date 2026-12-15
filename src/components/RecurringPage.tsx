@@ -666,7 +666,7 @@ export function RecurringPage({
                     className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm outline-none focus:border-[var(--accent)]"
                   />
                   <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-                    每期都會標成待報銷，補助入帳後在那一筆按銷帳。
+                    每期都會標成待報銷，入帳後在那一筆按「已收到」。
                   </p>
                 </label>
               ) : null}

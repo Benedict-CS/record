@@ -37,7 +37,11 @@ import { isSpendableBankHolding } from "@/lib/holding-spend";
 import { rememberAccount, rememberHolding, rememberTxType } from "@/lib/last-account";
 import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
 import { compressReceiptFile } from "@/lib/receipt";
-import { HOLD_REFUND_NOTE_PREFIX } from "@/lib/reimbursement";
+import { recordHasAdvancedValue } from "@/lib/advanced-fields";
+import {
+  findReimbursementHolding,
+  HOLD_REFUND_NOTE_PREFIX,
+} from "@/lib/reimbursement";
 import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { useHoldings } from "@/lib/hooks/useLedgerData";
@@ -132,8 +136,10 @@ export function TransactionEditor({
     category: Category | null;
   } | null>(null);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
-  /** null = auto (open when the record uses any advanced field). */
-  const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
+  /** Frozen at load: open when the record already used an advanced field. */
+  const [moreChoice, setMoreChoice] = useState<boolean>(() =>
+    recordHasAdvancedValue(transaction),
+  );
   const [reimbExpanded, setReimbExpanded] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const investDialogRef = useRef<HTMLDivElement>(null);
@@ -199,7 +205,7 @@ export function TransactionEditor({
     setReceiptPreview(null);
     setReceiptFile(null);
     setClearReceipt(false);
-    setMoreChoice(null);
+    setMoreChoice(recordHasAdvancedValue(transaction));
     setReimbExpanded(false);
     setError(null);
   }
@@ -346,6 +352,19 @@ export function TransactionEditor({
   }, [transaction.id, transaction.receipt_path, clearReceipt, receiptFile]);
 
   const noteIndex = useNoteIndex(book?.id);
+  /** The exact savings holding that receives reimbursements (null = none yet). */
+  const reimbHolding = useMemo(
+    () => findReimbursementHolding(holdings, transaction.book_id),
+    [holdings, transaction.book_id],
+  );
+  const reimbDestName = reimbHolding?.name ?? "";
+  /** Where an already-received reimbursement was deposited (undo deducts from it). */
+  const linkedReimbName =
+    (transaction.reimbursement_holding_id
+      ? holdings.find((h) => h.id === transaction.reimbursement_holding_id)?.name
+      : null) ||
+    reimbDestName ||
+    "入帳存款";
 
   const totalAmount = totalWithFee(
     amount,
@@ -386,15 +405,30 @@ export function TransactionEditor({
   }
 
   async function onMarkReimbursed() {
+    if (!reimbHolding) return;
+    const reimbAmount = formatMoney(transaction.reimbursable_amount ?? 0, book?.currency);
+    const ok = await confirm({
+      title: isReimbursed ? "補入已收報銷款？" : "報銷款已收到？",
+      message: isReimbursed
+        ? `這筆以前只標記已報銷，還沒連動存款。確認把 ${reimbAmount} 補入${reimbDestName}？`
+        : `收到後會把 ${reimbAmount} 加入${reimbDestName}，不另記收入；取消報銷時會從同一存款扣回。`,
+      confirmLabel: isReimbursed ? "補入存款" : "已收到",
+    });
+    if (!ok) return;
     setError(null);
     setMarking(true);
     try {
       await markReimbursementReceived(transaction.id);
       void runSync();
-      show(isReimbursed ? "已補入國泰活存" : "已銷帳，報銷款已加入國泰活存", { variant: "success" });
+      show(
+        isReimbursed
+          ? `已補入${reimbDestName}`
+          : `已報銷，報銷款已加入${reimbDestName}`,
+        { variant: "success" },
+      );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "銷帳失敗");
+      setError(err instanceof Error ? err.message : "報銷失敗");
     } finally {
       setMarking(false);
     }
@@ -553,6 +587,7 @@ export function TransactionEditor({
       reimbursable > 0 &&
       reimbursable > (totalAmount ?? 0)
     ) {
+      setMoreChoice(true);
       setError("待報銷金額不可大於實付");
       return;
     }
@@ -564,6 +599,7 @@ export function TransactionEditor({
       amount != null &&
       borrowedAmount > (totalAmount ?? 0)
     ) {
+      setMoreChoice(true);
       setError("代墊金額不可大於實付金額");
       return;
     }
@@ -572,11 +608,13 @@ export function TransactionEditor({
       selectedAccount?.type === "credit" &&
       accounts.some((a) => a.type !== "credit")
     ) {
+      setMoreChoice(true);
       setError("別人先幫我付的還沒還，請改選現金或銀行帳戶（勿選信用卡，以免計入待繳卡費）");
       return;
     }
 
     if (!isTransfer && type === "expense" && splits && splitsOverAmount(totalAmount ?? 0, splits)) {
+      setMoreChoice(true);
       setError("別人的份額加起來超過這筆總金額");
       return;
     }
@@ -585,6 +623,7 @@ export function TransactionEditor({
       type === "expense" &&
       deductionsOverAmount(totalAmount ?? 0, reimbursable, splits)
     ) {
+      setMoreChoice(true);
       setError("待報銷加上分帳金額不可大於實付金額");
       return;
     }
@@ -705,27 +744,15 @@ export function TransactionEditor({
 
   const hasReimbursable = reimbursable != null && reimbursable > 0;
   const reimbOpen = reimbExpanded || hasReimbursable;
-  const hasAdvancedValue =
-    (!isTransfer &&
-      type === "expense" &&
-      (normalizeDiscountAmount(discountAmount) != null ||
-        hasReimbursable ||
-        treat ||
-        borrowedEnabled ||
-        Boolean(splits && splits.length > 0))) ||
-    (!isTransfer &&
-      (type === "expense" || type === "hold") &&
-      feeAmount != null &&
-      feeAmount > 0) ||
-    Boolean(receiptFile) ||
-    (!clearReceipt && Boolean(receiptPreview || transaction.receipt_path));
-  const moreOpen = moreChoice ?? hasAdvancedValue;
-  const moreLabel =
+  // Panel state is frozen at load (see recordHasAdvancedValue); clearing a
+  // field inside the panel must never snap it shut.
+  const moreOpen = moreChoice;
+  const moreItems =
     !isTransfer && type === "expense"
-      ? "更多選項（折抵、手續費、報銷、請客、代墊、分帳、收據）"
+      ? "折抵、手續費、待報銷、請客、別人先幫我付、分帳、收據"
       : !isTransfer && type === "hold"
-        ? "更多選項（手續費、收據）"
-        : "更多選項（收據）";
+        ? "手續費、收據"
+        : "收據";
 
   if (transaction.type === "invest") {
     return (
@@ -995,7 +1022,12 @@ export function TransactionEditor({
                 onClick={() => setMoreChoice(!moreOpen)}
                 className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-[var(--ink)]"
               >
-                <span className="min-w-0 flex-1 truncate">{moreLabel}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block">更多選項</span>
+                  <span className="block text-[11px] leading-snug text-[var(--muted)]">
+                    {moreItems}
+                  </span>
+                </span>
                 <svg
                   viewBox="0 0 20 20"
                   fill="none"
@@ -1057,7 +1089,7 @@ export function TransactionEditor({
                             待報銷
                           </span>
                           <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted)]">
-                            公司補助或退稅，入帳後按「銷帳」。
+                            公司補助或退稅，入帳後按「已收到」。
                           </span>
                         </span>
                       </label>
@@ -1087,7 +1119,7 @@ export function TransactionEditor({
                               實付 {formatMoney(totalAmount, book?.currency)}｜待報銷{" "}
                               {formatMoney(reimbursable ?? 0, book?.currency)}｜預估自付{" "}
                               {formatMoney(estimatedSelfPay, book?.currency)}
-                              {isReimbursed ? " · 已銷帳" : ""}
+                              {isReimbursed ? " · 已報銷" : ""}
                             </p>
                           ) : null}
                         </div>
@@ -1158,23 +1190,35 @@ export function TransactionEditor({
             {canMarkReimbursed ? (
               <button
                 type="button"
-                disabled={marking}
+                disabled={marking || !reimbHolding}
                 onClick={() => void onMarkReimbursed()}
                 className="min-h-12 w-full rounded-xl bg-[#F0F9FF] text-[#0284C7] border border-[#BAE6FD] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-60 transition"
               >
-                {marking ? "處理中…" : "銷帳（補助／退稅已收到）"}
+                {marking
+                  ? "處理中…"
+                  : reimbHolding
+                    ? `已收到（存入${reimbDestName}）`
+                    : "已收到"}
               </button>
             ) : null}
 
-            {isReimbursed && !transaction.reimbursement_holding_id ? (
+            {isReimbursed && !transaction.reimbursement_holding_id && reimbHolding ? (
               <button
                 type="button"
                 disabled={marking}
                 onClick={() => void onMarkReimbursed()}
                 className="min-h-12 w-full rounded-xl bg-[#E9F5F0] text-[#08785C] border border-[#A7DCC7] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#DDF0E8] active:scale-95 disabled:opacity-60 transition"
               >
-                {marking ? "處理中…" : "補入國泰活存"}
+                {marking ? "處理中…" : `補入${reimbDestName}`}
               </button>
+            ) : null}
+
+            {(canMarkReimbursed ||
+              (isReimbursed && !transaction.reimbursement_holding_id)) &&
+            !reimbHolding ? (
+              <p className="text-center text-xs text-[var(--muted)]">
+                請先新增國泰活存
+              </p>
             ) : null}
 
             {isReimbursed ? (
@@ -1184,7 +1228,7 @@ export function TransactionEditor({
                 onClick={() => void onUndoReimbursed()}
                 className="min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-4 py-2.5 text-sm font-medium text-[var(--ink)] disabled:opacity-60"
               >
-                {marking ? "處理中…" : "取消銷帳（改回待報銷）"}
+                {marking ? "處理中…" : "取消報銷（改回待報銷）"}
               </button>
             ) : null}
 
@@ -1196,8 +1240,10 @@ export function TransactionEditor({
             {isReimbursed ? (
               <p className="text-center text-xs text-[var(--muted)]">
                 {transaction.reimbursement_holding_id
-                  ? "報銷款已加入國泰活存；列表主數字顯示扣除報銷後的自付金額。取消銷帳會從該存款扣回。"
-                  : "這筆舊資料只標記已報銷，尚未連動存款；可按上方「補入國泰活存」。"}
+                  ? `報銷款已加入${linkedReimbName}；列表主數字顯示扣除報銷後的自付金額。取消報銷會從該存款扣回。`
+                  : reimbHolding
+                    ? `這筆舊資料只標記已報銷，尚未連動存款；可按上方「補入${reimbDestName}」。`
+                    : "這筆舊資料只標記已報銷，尚未連動存款。"}
               </p>
             ) : null}
 

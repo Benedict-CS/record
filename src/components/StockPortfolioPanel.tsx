@@ -388,15 +388,22 @@ export function StockPortfolioPanel({
       return;
     }
     const due = trade.settlement_date ?? trade.trade_date;
+    const bankName = defaultBank?.name ?? "存款";
+    const isSell = trade.action === "sell";
     try {
       if (due > todayLocal()) {
         // Settlement hasn't happened at the bank yet: just pick the account and
         // let auto-settlement move the money on the settlement date.
         await assignStockTradeBank(trade.id, defaultBankId);
-        show(`已指定 ${defaultBank?.name ?? "存款"}，${shortDate(due)} 自動交割`, { variant: "success" });
+        show(
+          isSell
+            ? `已指定入帳到 ${bankName}，${shortDate(due)} 自動交割`
+            : `已指定從 ${bankName} 扣款，${shortDate(due)} 自動交割`,
+          { variant: "success" },
+        );
       } else {
         await settleStockTrade(trade.id, defaultBankId);
-        show(`已從 ${defaultBank?.name ?? "存款"} 交割`, { variant: "success" });
+        show(isSell ? `已交割，入帳到 ${bankName}` : `已從 ${bankName} 交割`, { variant: "success" });
       }
       void runSync();
     } catch (cause) {
@@ -492,7 +499,7 @@ export function StockPortfolioPanel({
     }
     if (due <= today) return "交割日已到，儲存後立即交割";
     if (!editingTrade.bank_holding_id && !editingTrade.source_tx_id) {
-      return `${shortDate(due)} 交割 · 尚未指定扣款帳戶`;
+      return `${shortDate(due)} 交割 · 尚未指定${editingTrade.action === "sell" ? "入帳" : "扣款"}帳戶`;
     }
     return `${shortDate(due)} 自動交割`;
   })();
@@ -624,7 +631,7 @@ export function StockPortfolioPanel({
 
   return (
     <div className="space-y-3">
-      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+      <ul className={`grid grid-cols-1 gap-2 ${summary.positions.length > 1 ? "md:grid-cols-2" : ""}`}>
         {summary.positions.map((position) => {
           const holding = position.holding;
           return (
@@ -724,8 +731,17 @@ export function StockPortfolioPanel({
                     還沒選{trade.action === "sell" ? "入帳" : "扣款"}存款 · {formatMoney(trade.total_amount, currency)}
                   </p>
                 </div>
-                <button type="button" className={softBlue} onClick={() => void fundPendingTrade(trade)}>
-                  {due > today ? "指定扣款帳戶" : `從${defaultBank?.name ?? "存款"}交割`}
+                <button
+                  type="button"
+                  className={softBlue}
+                  onClick={() => void fundPendingTrade(trade)}
+                  title={`${trade.action === "sell" ? "指定入帳帳戶" : "指定扣款帳戶"}：${defaultBank?.name ?? "存款"}`}
+                >
+                  {due > today
+                    ? `交割用 ${defaultBank?.name ?? "存款"}`
+                    : trade.action === "sell"
+                      ? `交割入${defaultBank?.name ?? "存款"}`
+                      : `從${defaultBank?.name ?? "存款"}交割`}
                 </button>
               </div>
             );

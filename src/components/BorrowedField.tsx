@@ -69,7 +69,7 @@ export function BorrowedField({
             {isEdit && enabled ? (
               borrowedSettled ? (
                 <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#16A34A]">
-                  已還他
+                  已還給 {borrowedFrom.trim() || "他人"}
                 </span>
               ) : (
                 <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
@@ -154,7 +154,7 @@ export function BorrowedField({
                     : "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7]"
                 }`}
               >
-                {borrowedSettled ? "改回我欠別人" : "✓ 已還他"}
+                {borrowedSettled ? "改回我欠別人" : `✓ 已還給 ${borrowedFrom.trim() || "他人"}`}
               </button>
             </div>
           ) : null}

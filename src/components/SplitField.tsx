@@ -206,7 +206,7 @@ export function SplitField({
                   }}
                   className="font-medium text-blue-600 hover:underline"
                 >
-                  全部未收回
+                  全部改回別人欠我
                 </button>
               </div>
             </div>
@@ -294,7 +294,7 @@ export function SplitField({
             </div>
             {settledSum > 0 ? (
               <div className="flex items-center justify-between text-emerald-700">
-                <span>已收回／扣除</span>
+                <span>已收到（從花費扣除）</span>
                 <span className="tabular-nums font-medium">
                   -{formatMoney(settledSum, currency)}
                 </span>
@@ -302,7 +302,7 @@ export function SplitField({
             ) : null}
             {pendingSum > 0 ? (
               <div className="flex items-center justify-between text-blue-600">
-                <span>未收回（將列入待處理）</span>
+                <span>別人欠我（列入待處理）</span>
                 <span className="tabular-nums font-medium">
                   {formatMoney(pendingSum, currency)}
                 </span>

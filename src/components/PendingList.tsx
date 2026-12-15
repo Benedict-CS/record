@@ -15,7 +15,13 @@ import {
 } from "@/lib/db/crud";
 import { borrowedAmount } from "@/lib/borrowed";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
-import { useAccounts, useCategories, useOpenItems } from "@/lib/hooks/useLedgerData";
+import {
+  useAccounts,
+  useCategories,
+  useHoldings,
+  useOpenItems,
+} from "@/lib/hooks/useLedgerData";
+import { findReimbursementHolding } from "@/lib/reimbursement";
 import { groupOpenItems, type OpenGroup } from "@/lib/open-items";
 import { runSync } from "@/lib/sync/engine";
 import type { Transaction } from "@/lib/types";
@@ -59,6 +65,8 @@ function OpenItemList() {
   const { show } = useToast();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const holdings = useHoldings();
+  const reimbHolding = findReimbursementHolding(holdings, book?.id);
 
   async function releaseAll(rows: Transaction[]) {
     const ok = await confirm({
@@ -84,20 +92,36 @@ function OpenItemList() {
   }
 
   async function reimburseAll(rows: Transaction[]) {
+    if (!reimbHolding) {
+      show("請先新增國泰活存", { variant: "error" });
+      return;
+    }
+    const total = rows.reduce((sum, tx) => sum + (tx.reimbursable_amount ?? 0), 0);
     const ok = await confirm({
-      title: rows.length > 1 ? `銷帳這 ${rows.length} 筆？` : "銷帳待報銷？",
-      message:
-        "確認補助或退稅已入帳（薪水裡／銀行入帳另記過）。只標記狀態，不另記收入。帳戶仍保留實付全額。",
-      confirmLabel: "銷帳",
+      title:
+        rows.length > 1
+          ? `這 ${rows.length} 筆報銷款已收到？`
+          : "報銷款已收到？",
+      message: `收到後會把 ${formatMoney(total, currency)} 加入${reimbHolding.name}，不另記收入；取消報銷時會從同一存款扣回。`,
+      confirmLabel: "已收到",
     });
     if (!ok) return;
-    for (const tx of rows) {
-      await markReimbursementReceived(tx.id);
+    try {
+      for (const tx of rows) {
+        await markReimbursementReceived(tx.id);
+      }
+    } catch (err) {
+      show(err instanceof Error ? err.message : "報銷入帳失敗", { variant: "error" });
+      return;
+    } finally {
+      void runSync();
     }
-    void runSync();
-    show(rows.length > 1 ? `已銷帳 ${rows.length} 筆` : "已銷帳", {
-      variant: "success",
-    });
+    show(
+      rows.length > 1
+        ? `已報銷 ${rows.length} 筆，款項已加入${reimbHolding.name}`
+        : `已報銷，款項已加入${reimbHolding.name}`,
+      { variant: "success" },
+    );
   }
 
   async function settleSplitGroup(
@@ -151,7 +175,7 @@ function OpenItemList() {
           ? `這 ${rows.length} 筆已還給「${person}」？`
           : `已還給「${person}」？`,
       message: `確認已將 ${formatMoney(total, currency)} 還給 ${person}。只標記狀態，銷除待處理事項。`,
-      confirmLabel: "已還他",
+      confirmLabel: `已還給 ${person}`,
     });
     if (!ok) return;
 
@@ -254,8 +278,8 @@ function GroupCard({
       : group.kind === "split"
         ? "收到了"
         : group.kind === "borrowed"
-          ? "已還他"
-          : "銷帳";
+          ? `已還給 ${group.borrowedPerson ?? "對方"}`
+          : "已收到";
   const actionColor =
     group.kind === "hold"
       ? "bg-[#F0F7FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] active:scale-95 shadow-2xs"

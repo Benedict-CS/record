@@ -38,6 +38,7 @@ import {
 } from "@/lib/format";
 import {
   expenseDisplayAmount,
+  findReimbursementHolding,
   HOLD_REFUND_NOTE_PREFIX,
   holdRefundIncomeIds,
   isHoldRefundIncome,
@@ -217,17 +218,12 @@ export function TransactionList({
       ),
     [holdings],
   );
-  // Same savings account markReimbursementReceived deposits into; "活存" if none yet.
-  const reimbDestName = useMemo(
-    () =>
-      holdings.find(
-        (holding) =>
-          holding.kind === "savings" &&
-          !holding.deleted_at &&
-          /國泰/.test(`${holding.name}${holding.institution}`),
-      )?.name ?? "活存",
-    [holdings],
+  // Same savings account markReimbursementReceived deposits into (null = none yet).
+  const reimbHolding = useMemo(
+    () => findReimbursementHolding(holdings, book?.id),
+    [holdings, book?.id],
   );
+  const reimbDestName = reimbHolding?.name ?? "";
   const categoryMap = useMemo(
     () =>
       Object.fromEntries(
@@ -320,10 +316,12 @@ export function TransactionList({
 
   async function onMarkReimbursed(tx: Transaction) {
     setMenuId(null);
+    if (!reimbHolding) {
+      show("請先新增國泰活存", { variant: "error" });
+      return;
+    }
     const isLegacyReceived = tx.reimbursement_status === "received" && !tx.reimbursement_holding_id;
-    const dest =
-      (tx.reimbursement_holding_id ? holdingName[tx.reimbursement_holding_id] : null) ||
-      reimbDestName;
+    const dest = reimbDestName;
     const ok = await confirm({
       title: isLegacyReceived ? "補入已收報銷款？" : "報銷款已收到？",
       message:
@@ -364,15 +362,15 @@ export function TransactionList({
   async function onSettleSplit(tx: Transaction, personName: string) {
     const share = tx.splits?.find((s) => s.name === personName);
     const ok = await confirm({
-      title: `收回「${personName}」的分帳？`,
+      title: `收到「${personName}」的錢了？`,
       message: `確認已收到 ${personName} 還我的 ${formatMoney(share?.amount ?? 0, currency)}。將從原支出中扣除。`,
-      confirmLabel: "已收回",
+      confirmLabel: "收到了",
     });
     if (!ok) return;
     try {
       await settleSplitShare(tx.id, personName);
       void runSync();
-      show(`已標記「${personName}」已還款`, { variant: "success" });
+      show(`已收到「${personName}」的錢`, { variant: "success" });
     } catch (err) {
       show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
     }
@@ -381,15 +379,15 @@ export function TransactionList({
   async function onSettleAllSplits(tx: Transaction) {
     const pendingTotal = splitPendingTotal(tx.splits);
     const ok = await confirm({
-      title: "全部標記已還款？",
+      title: "全部收到了？",
       message: `確認已收到所有朋友款項共 ${formatMoney(pendingTotal, currency)}。將從原支出中扣除。`,
-      confirmLabel: "全部已還",
+      confirmLabel: "全部收到了",
     });
     if (!ok) return;
     try {
       await settleAllSplits(tx.id);
       void runSync();
-      show("已全部標記已還款", { variant: "success" });
+      show("已全部收到", { variant: "success" });
     } catch (err) {
       show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
     }
@@ -397,15 +395,15 @@ export function TransactionList({
 
   async function onResetAllSplits(tx: Transaction) {
     const ok = await confirm({
-      title: "重設分帳為待還？",
-      message: "所有朋友將重新標記為待還款，並列入待處理項目。",
-      confirmLabel: "重設為待還",
+      title: "改回別人欠我？",
+      message: "所有分帳會改回「別人欠我」，並列入待處理項目。",
+      confirmLabel: "改回別人欠我",
     });
     if (!ok) return;
     try {
       await unsettleAllSplits(tx.id);
       void runSync();
-      show("已重設為待還款", { variant: "info" });
+      show("已改回別人欠我", { variant: "info" });
     } catch (err) {
       show(err instanceof Error ? err.message : "重設失敗", { variant: "error" });
     }
@@ -415,15 +413,15 @@ export function TransactionList({
     const person = borrowedPayer(tx);
     const amt = borrowedAmount(tx);
     const ok = await confirm({
-      title: `標記已還款給「${person}」？`,
+      title: `已還給「${person}」？`,
       message: `確認已將 ${formatMoney(amt, currency)} 還給 ${person}。`,
-      confirmLabel: "已還款",
+      confirmLabel: `已還給 ${person}`,
     });
     if (!ok) return;
     try {
       await markBorrowedSettled(tx.id);
       void runSync();
-      show(`已標記還款給「${person}」`, { variant: "success" });
+      show(`已還給「${person}」`, { variant: "success" });
     } catch (err) {
       show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
     }
@@ -432,15 +430,15 @@ export function TransactionList({
   async function onUndoBorrowed(tx: Transaction) {
     const person = borrowedPayer(tx);
     const ok = await confirm({
-      title: "取消已還款？",
+      title: "改回我欠別人？",
       message: `會改回「待還給 ${person}」。`,
-      confirmLabel: "取消已還款",
+      confirmLabel: "改回我欠別人",
     });
     if (!ok) return;
     try {
       await undoBorrowedSettled(tx.id);
       void runSync();
-      show("已改回待還款", { variant: "info" });
+      show("已改回我欠別人", { variant: "info" });
     } catch (err) {
       show(err instanceof Error ? err.message : "取消失敗", { variant: "error" });
     }
@@ -671,7 +669,7 @@ export function TransactionList({
                           ? "暫時扣住"
                           : null,
                       reimbPending && reimbAmount != null
-                        ? `待報銷 ${formatMoney(reimbAmount, currency)}`
+                        ? `待報銷 ${formatMoney(reimbAmount, currency)}${reimbHolding ? "" : " · 請先新增國泰活存"}`
                         : null,
                       reimbReceived && reimbAmount != null
                         ? `已報銷 ${formatMoney(reimbAmount, currency)}${tx.reimbursement_holding_id ? ` · 入 ${holdingName[tx.reimbursement_holding_id] ?? "存款"}` : ""}`
@@ -680,7 +678,7 @@ export function TransactionList({
                         ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
                         : null,
                       borrowedSettled
-                        ? `已還款給 ${borrowedPayerName}`
+                        ? `已還給 ${borrowedPayerName}`
                         : null,
                       discountSrc ? `${discountSrc}折抵` : null,
                       tx.type === "invest" ? null : note || null,
@@ -880,9 +878,18 @@ export function TransactionList({
                         ) : inlineAction === "reimburse" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0284C7] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95"
-                            aria-label="報銷款已收到"
-                            title="報銷款已收到"
+                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0284C7] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+                            disabled={!reimbHolding}
+                            aria-label={
+                              reimbHolding
+                                ? `報銷款已收到，存入${reimbDestName}`
+                                : "已收到（請先新增國泰活存）"
+                            }
+                            title={
+                              reimbHolding
+                                ? `報銷款已收到，存入${reimbDestName}`
+                                : "請先新增國泰活存"
+                            }
                             onClick={() => void onMarkReimbursed(tx)}
                           >
                             已收到
@@ -893,13 +900,13 @@ export function TransactionList({
                             className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={
                               splitPendingRows.length === 1
-                                ? `${splitPendingRows[0].name} 已還我`
-                                : "分帳全部已還我"
+                                ? `收到 ${splitPendingRows[0].name} 的錢了`
+                                : "全部收到了"
                             }
                             title={
                               splitPendingRows.length === 1
-                                ? `${splitPendingRows[0].name} 已還我`
-                                : "分帳全部已還我"
+                                ? `收到 ${splitPendingRows[0].name} 的錢了`
+                                : "全部收到了"
                             }
                             onClick={() =>
                               void (splitPendingRows.length === 1
@@ -907,17 +914,17 @@ export function TransactionList({
                                 : onSettleAllSplits(tx))
                             }
                           >
-                            {splitPendingRows.length === 1 ? "收回" : "全收回"}
+                            {splitPendingRows.length === 1 ? "收到了" : "全部收到了"}
                           </button>
                         ) : inlineAction === "borrowed" ? (
                           <button
                             type="button"
                             className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
-                            aria-label={`我已還給 ${borrowedPayerName}`}
-                            title={`我已還給 ${borrowedPayerName}`}
+                            aria-label={`已還給 ${borrowedPayerName}`}
+                            title={`已還給 ${borrowedPayerName}`}
                             onClick={() => void onMarkBorrowed(tx)}
                           >
-                            我已還
+                            已還給 {borrowedPayerName}
                           </button>
                         ) : null}
                         <div className="relative" data-row-menu>
@@ -956,17 +963,17 @@ export function TransactionList({
                                   編輯
                                 </button>
                               ) : null}
-                              {reimbPending && inlineAction !== "reimburse" ? (
+                              {reimbPending && inlineAction !== "reimburse" && reimbHolding ? (
                                 <button
                                   type="button"
                                   role="menuitem"
                                   className={menuItem}
                                   onClick={() => void onMarkReimbursed(tx)}
                                 >
-                                  報銷款已收到
+                                  已收到（存入{reimbDestName}）
                                 </button>
                               ) : null}
-                              {reimbReceived && !tx.reimbursement_holding_id ? (
+                              {reimbReceived && !tx.reimbursement_holding_id && reimbHolding ? (
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -987,7 +994,7 @@ export function TransactionList({
                                     void onSettleAllSplits(tx);
                                   }}
                                 >
-                                  全部收回
+                                  全部收到了
                                 </button>
                               ) : null}
                               {borrowedPending && inlineAction !== "borrowed" ? (
@@ -1000,7 +1007,7 @@ export function TransactionList({
                                     void onMarkBorrowed(tx);
                                   }}
                                 >
-                                  我已還給 {borrowedPayerName}
+                                  已還給 {borrowedPayerName}
                                 </button>
                               ) : null}
                               {reimbReceived ? (
@@ -1023,7 +1030,7 @@ export function TransactionList({
                                     void onResetAllSplits(tx);
                                   }}
                                 >
-                                  重設分帳為待還
+                                  改回別人欠我
                                 </button>
                               ) : null}
                               {borrowedSettled ? (
@@ -1036,7 +1043,7 @@ export function TransactionList({
                                     void onUndoBorrowed(tx);
                                   }}
                                 >
-                                  改回待還款
+                                  改回我欠別人
                                 </button>
                               ) : null}
                               {tx.type === "invest" ? null : (
