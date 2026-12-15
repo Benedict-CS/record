@@ -12,6 +12,7 @@ import {
   dueDate,
   monthSpan,
   periodsDue,
+  recurringExpenseRowsMissing,
   recurringTransactionId,
 } from "@/lib/recurring";
 import type { RecurringRule } from "@/lib/types";
@@ -227,6 +228,34 @@ async function runPostDueRecurring(
       lastPosted: rule.last_posted,
       today,
     });
+    // The rule marker and its generated transaction rows sync independently.
+    // Repair a missing current-month expense row if the marker already advanced.
+    // Existing tombstones count as rows, so a user-deleted entry stays deleted.
+    const currentPeriod = today.slice(0, 7);
+    if (
+      rule.kind === "expense" &&
+      rule.last_posted === currentPeriod &&
+      currentPeriod >= rule.start_month &&
+      (!rule.end_month || currentPeriod <= rule.end_month)
+    ) {
+      const [year, month] = currentPeriod.split("-").map(Number);
+      if (today >= dueDate(year, month, rule.day_of_month)) {
+        const mainId = recurringTransactionId(rule.id, currentPeriod);
+        const holdId = recurringTransactionId(`${rule.id}:hold`, currentPeriod);
+        const [mainRow, holdRow] = await db.transactions.bulkGet([mainId, holdId]);
+        if (
+          recurringExpenseRowsMissing({
+            amount: rule.amount,
+            heldAmount: rule.held_amount,
+            mainRowExists: Boolean(mainRow),
+            holdRowExists: Boolean(holdRow),
+          }) &&
+          !periods.includes(currentPeriod)
+        ) {
+          periods.push(currentPeriod);
+        }
+      }
+    }
     for (const period of periods) {
       const prevPosted = rule.last_posted;
       const prevError = rule.last_error;

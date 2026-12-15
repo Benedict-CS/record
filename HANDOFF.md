@@ -153,3 +153,9 @@
 - The summary now tracks received reimbursements explicitly instead of deriving them as `expense - selfPay`, which is invalid when personal spend includes an unpaid borrowed expense.
 - No database schema, migration, or Supabase query changes; this is local aggregation/UI logic and adds no egress.
 - Validation/release status to follow.
+
+## 2026-12-15: repair missing current-month recurring expense rows
+
+- A recurring rule can show `last_posted` for the current month while its generated expense/hold row is absent locally. `postDueRecurring()` now checks the current due month when the rule marker already advanced and repairs only missing generated rows.
+- Existing records, including soft-delete tombstones, count as present; this avoids duplicating rows or reviving an entry the user intentionally deleted. For split rent rules, the expense and held rows are checked independently.
+- Added unit coverage for missing split rows, complete rows, and rules without a held amount. No schema/query changes; validation/release status to follow.

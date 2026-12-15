@@ -3,6 +3,7 @@ import {
   monthSpan,
   nextUpcomingCharge,
   periodsDue,
+  recurringExpenseRowsMissing,
   recurringTransactionId,
   upcomingChargeLabel,
 } from "./recurring";
@@ -158,6 +159,34 @@ const afterPost = nextUpcomingCharge({
   today: "2026-10-16",
 });
 assert(afterPost?.date === "2026-11-15", "after posting, look at next month");
+
+assert(
+  recurringExpenseRowsMissing({
+    amount: 10500,
+    heldAmount: 1000,
+    mainRowExists: false,
+    holdRowExists: true,
+  }),
+  "repair a missing rent expense while preserving the existing hold row",
+);
+assert(
+  !recurringExpenseRowsMissing({
+    amount: 10500,
+    heldAmount: 1000,
+    mainRowExists: true,
+    holdRowExists: true,
+  }),
+  "do not duplicate complete recurring expense rows",
+);
+assert(
+  !recurringExpenseRowsMissing({
+    amount: 10500,
+    heldAmount: null,
+    mainRowExists: true,
+    holdRowExists: false,
+  }),
+  "do not require a hold row when the rule has no held amount",
+);
 
 const ended = nextUpcomingCharge({
   startMonth: "2026-01",

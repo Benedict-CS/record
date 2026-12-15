@@ -100,6 +100,27 @@ export function periodsDue(input: {
   return periods;
 }
 
+/** True when a posted expense period is missing one or more generated rows. */
+export function recurringExpenseRowsMissing(input: {
+  amount: number;
+  heldAmount: number | null;
+  mainRowExists: boolean;
+  holdRowExists: boolean;
+}): boolean {
+  const totalCents = Math.round(Math.abs(input.amount) * 100);
+  const heldCents = Math.min(
+    totalCents,
+    input.heldAmount != null && input.heldAmount > 0
+      ? Math.round(input.heldAmount * 100)
+      : 0,
+  );
+  const spentCents = totalCents - heldCents;
+  return (
+    (spentCents > 0 && !input.mainRowExists) ||
+    (heldCents > 0 && !input.holdRowExists)
+  );
+}
+
 function dateDiffDays(from: string, to: string): number {
   const start = Date.UTC(
     Number(from.slice(0, 4)),
