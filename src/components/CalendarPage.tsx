@@ -25,6 +25,7 @@ import { formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
 import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
 import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
 import { listStockSettlementMovements } from "@/lib/stock-settlement-movements";
+import { stockBuyHref } from "@/lib/stock-reminders";
 import {
   CREDIT_CARD_CYCLE,
   INVESTMENT_START_DATE,
@@ -56,6 +57,7 @@ type CalendarReminder = {
   title: string;
   detail: string;
   completed: boolean;
+  href?: string;
 };
 
 function buildCalendarCells(year: number, month: number) {
@@ -166,6 +168,7 @@ export function CalendarPage() {
         date,
         kind: "tw-stock",
         title: "0050 買進提醒",
+        href: stockBuyHref(holding0050?.id, date),
         detail: `${TW_0050_SCHEDULE.sharesLabel} · 單次上限 ${formatMoney(TW_0050_SCHEDULE.maxAmountTwd, currency)}${TW_0050_SCHEDULE.days.some((day) => date.endsWith(`-${String(day).padStart(2, "0")}`)) ? "" : " · 休市順延"}`,
         completed: false,
       });
@@ -183,6 +186,7 @@ export function CalendarPage() {
       date: vooDate,
       kind: "us-stock",
       title: `VOO 定期定額${vooBought ? " · 已記錄" : "提醒"}`,
+      href: stockBuyHref([...vooHoldingIds][0], vooDate),
       detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}${vooDate.endsWith(`-${String(US_VOO_SCHEDULE.day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
       completed: vooBought,
     });
@@ -524,8 +528,8 @@ export function CalendarPage() {
                     </div>
                     {reminder.completed ? <span className="shrink-0 rounded-lg border border-[#A7DCC7] bg-[#E9F5F0] px-2 py-1 text-xs font-semibold text-[#08785C]">已完成</span> : null}
                   </div>
-                  {!reminder.completed && (reminder.kind === "card-due" || reminder.kind === "tw-stock" || reminder.kind === "us-stock") ? (
-                    <Link href="/holdings" className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]">{reminder.kind === "card-due" ? "前往繳信用卡費" : "前往記錄股票"}</Link>
+                  {!reminder.completed && (reminder.kind === "card-due" || ((reminder.kind === "tw-stock" || reminder.kind === "us-stock") && reminder.date <= today)) ? (
+                    <Link href={reminder.href ?? "/holdings"} className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]">{reminder.kind === "card-due" ? "前往繳信用卡費" : reminder.kind === "tw-stock" ? "記錄 0050 買進" : "記錄 VOO 買進"}</Link>
                   ) : null}
                 </div>
               ))}

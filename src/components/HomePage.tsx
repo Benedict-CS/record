@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { PendingHomeLink } from "@/components/PendingList";
 import { UpcomingRecurring } from "@/components/UpcomingRecurring";
+import { StockBuyReminderCard } from "@/components/StockBuyReminderCard";
 import { useBook } from "@/components/BookProvider";
 import { MonthSummary } from "@/components/MonthSummary";
 import { QuickTemplateBar } from "@/components/QuickTemplateBar";
@@ -261,6 +262,7 @@ export function HomePage() {
               </Link>
             ) : null}
           </div>
+          <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
           <UpcomingRecurring />
           <QuickTemplateBar />
           <section className="space-y-2">

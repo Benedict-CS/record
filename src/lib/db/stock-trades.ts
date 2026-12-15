@@ -7,6 +7,7 @@ import { formatMoney, isIsoDate } from "@/lib/format";
 import {
   computeTradeTotal,
   defaultSettlementDate,
+  dueStockSettlements,
   recomputeStockPosition,
   roundPrice,
   roundStockPrice,
@@ -305,6 +306,24 @@ export async function settleStockTrade(
       ...touchMeta(),
     });
   });
+}
+
+/** Settle every pending trade whose settlement date is today or earlier. */
+export async function settleDueStockTrades(
+  bookId: string,
+  today: string,
+): Promise<number> {
+  const trades = await db.stock_trades.where("book_id").equals(bookId).toArray();
+  let settled = 0;
+  for (const trade of dueStockSettlements(trades, today)) {
+    try {
+      await settleStockTrade(trade.id);
+      settled += 1;
+    } catch {
+      // Leave it pending; the user can still settle or edit it manually.
+    }
+  }
+  return settled;
 }
 
 /** Undo a settlement: restore the pre-settlement bank balance and keep the trade on record. */

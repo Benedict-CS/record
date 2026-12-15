@@ -1,4 +1,5 @@
 import { roundMoney } from "./calculator";
+import { TAIWAN_HOLIDAYS } from "./taiwan-business-day";
 import type { Holding, StockMarket, StockTrade, StockTradeAction } from "./types";
 
 export const TAIWAN_ONE_DOLLAR_FEE_LIMIT = 5012;
@@ -26,7 +27,8 @@ export function addBusinessDays(isoDate: string, days: number): string {
   while (remaining > 0) {
     cursor.setUTCDate(cursor.getUTCDate() + 1);
     const weekday = cursor.getUTCDay();
-    if (weekday !== 0 && weekday !== 6) {
+    // Settlement follows bank business days: skip weekends and Taiwan holidays.
+    if (weekday !== 0 && weekday !== 6 && !TAIWAN_HOLIDAYS.has(cursor.toISOString().slice(0, 10))) {
       remaining -= 1;
     }
   }
@@ -410,4 +412,62 @@ export function settlementHint(
   if (due < today) return `交割日 ${shortDue}（請確認扣款）`;
   if (due === today) return `今日 ${shortDue} 上午 10:00 前扣款`;
   return `待交割 · ${shortDue} 扣款`;
+}
+
+/**
+ * Pending trades whose settlement date has arrived. Settlement happens at the
+ * bank automatically, so the app settles them too. Trades without a funding
+ * bank (and not linked to a recurring contribution) still need user input.
+ */
+export function dueStockSettlements(
+  trades: readonly StockTrade[],
+  today: string,
+): StockTrade[] {
+  return trades.filter(
+    (trade) =>
+      !trade.deleted_at &&
+      trade.action !== "dividend" &&
+      trade.settlement_status === "pending" &&
+      (trade.settlement_date ?? trade.trade_date) <= today &&
+      Boolean(trade.bank_holding_id || trade.source_tx_id),
+  );
+}
+
+export interface StockStatementSummary {
+  trades: StockTrade[];
+  received: number;
+  paid: number;
+  net: number;
+  fees: number;
+  taxes: number;
+}
+
+/** Broker-style monthly statement (by trade date): money in/out, fees and transaction tax in TWD. */
+export function summarizeStockStatement(
+  trades: readonly StockTrade[],
+  monthKey: string,
+): StockStatementSummary {
+  const rows = trades.filter(
+    (trade) => !trade.deleted_at && trade.trade_date.startsWith(`${monthKey}-`),
+  );
+  let received = 0;
+  let paid = 0;
+  let fees = 0;
+  let taxes = 0;
+  for (const trade of rows) {
+    if (trade.action === "buy") paid += trade.total_amount;
+    else received += trade.total_amount;
+    if (trade.action !== "dividend") {
+      fees += trade.fee_twd ?? trade.fee;
+      taxes += trade.tax_twd ?? trade.tax;
+    }
+  }
+  return {
+    trades: rows,
+    received: roundMoney(received),
+    paid: roundMoney(paid),
+    net: roundMoney(received - paid),
+    fees: roundMoney(fees),
+    taxes: roundMoney(taxes),
+  };
 }

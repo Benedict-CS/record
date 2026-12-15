@@ -631,7 +631,8 @@ export function HoldingsPage() {
   const [preview, setPreview] = useState<Holding | null>(null);
 
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("editStockTrade")) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("editStockTrade") && !params.has("buyStock")) return;
     const frame = window.requestAnimationFrame(() => setKindFilter("stock"));
     return () => window.cancelAnimationFrame(frame);
   }, []);
@@ -856,7 +857,7 @@ export function HoldingsPage() {
                 <span className="text-[var(--muted)]">待繳信用卡卡費（尚未扣款）</span>
                 <span className="font-semibold tabular-nums text-[#B45309]">{creditSummary.totalUnpaidDebt > 0 ? `-${formatMoney(creditSummary.totalUnpaidDebt, currency)}` : formatMoney(0, currency)}</span>
               </div>
-              {pendingStockNet !== 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票待交割買賣先按淨額計入可用資金，交割日再更新國泰活存。</p> : null}
+              {pendingStockNet !== 0 ? <p className="text-[10px] leading-relaxed text-[var(--muted)]">股票待交割買賣先按淨額保留，交割日自動更新國泰活存。</p> : null}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">設定待繳（不扣款）</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>
@@ -989,14 +990,21 @@ export function HoldingsPage() {
                         ) : null}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
-                          {formatMoney(holding.amount, currency)}
-                        </span>
                         {availableAmount != null ? (
-                          <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-[#08785C]">
-                            可用 {formatMoney(availableAmount, currency)}
+                          <>
+                            <span className="block text-[10px] text-[var(--muted)]">可用餘額</span>
+                            <span className={`block text-sm font-semibold tabular-nums ${availableAmount < 0 ? "text-rose-700" : "text-[var(--ink)]"}`}>
+                              {formatMoney(availableAmount, currency)}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
+                              帳戶餘額 {formatMoney(holding.amount, currency)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
+                            {formatMoney(holding.amount, currency)}
                           </span>
-                        ) : null}
+                        )}
                         {interest.monthly > 0 ? (
                           <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
                             約月 {formatMoney(interest.monthly, currency)}

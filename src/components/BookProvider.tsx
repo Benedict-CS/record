@@ -13,6 +13,8 @@ import {
 import { liveQuery } from "dexie";
 import { listBooks } from "@/lib/db/crud";
 import { postDueRecurring } from "@/lib/db/recurring-post";
+import { settleDueStockTrades } from "@/lib/db/stock-trades";
+import { todayLocal } from "@/lib/format";
 import { runSync, subscribeSyncStatus } from "@/lib/sync/engine";
 import { getOwnerId, readActiveBookId, writeActiveBookId } from "@/lib/db/owner";
 import { ensureSeedData } from "@/lib/db/seed";
@@ -144,6 +146,9 @@ export function BookProvider({ children }: { children: ReactNode }) {
     const triggerPost = () => {
       if (cancelled) return;
       void postDueRecurring(bookId).then((count) => {
+        if (!cancelled && count > 0) void runSync();
+      });
+      void settleDueStockTrades(bookId, todayLocal()).then((count) => {
         if (!cancelled && count > 0) void runSync();
       });
     };

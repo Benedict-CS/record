@@ -12,6 +12,8 @@ import {
   roundStockPrice,
   recomputeStockPosition,
   summarizeStockPortfolio,
+  dueStockSettlements,
+  summarizeStockStatement,
   taiwanStockGrossAmount,
 } from "./stocks";
 import { groupStockSettlementTrades, listStockSettlementMovements } from "./stock-settlement-movements";
@@ -21,6 +23,10 @@ import type { Holding, StockTrade } from "./types";
 assert.equal(addBusinessDays("2026-12-08", 2), "2026-12-10");
 // 2026-12-11 is Friday -> T+2 skips Sat/Sun -> Tuesday 2026-12-15
 assert.equal(addBusinessDays("2026-12-11", 2), "2026-12-15");
+// 2026-12-23 (Wed) -> 12/24, skip 12/25 holiday + weekend -> Monday 2026-12-28
+assert.equal(addBusinessDays("2026-12-23", 2), "2026-12-28");
+// Lunar New Year 2027: 2027-02-03 (Wed) -> skip 2/4, 2/5, weekend, 2/8-2/10 -> 2/11, 2/12
+assert.equal(addBusinessDays("2027-02-03", 2), "2027-02-12");
 
 assert.equal(isEtfTicker("0050"), true);
 assert.equal(isEtfTicker("0056 元大高股息"), true);
@@ -230,3 +236,34 @@ assert.equal(usPosition.costBasis, 19800);
 assert.notEqual(usPosition.unrealizedPnl, usPosition.marketValue - usPosition.nativeCostBasis);
 
 console.log("stocks.test.ts passed");
+
+// Auto-settlement: only pending, non-dividend trades on/after their settlement date with a funding source.
+const due = dueStockSettlements(
+  [
+    sameDayBuy,
+    { ...sameDayBuy, id: "future", settlement_date: "2026-12-16" },
+    { ...sameDayBuy, id: "no-bank", bank_holding_id: null, source_tx_id: null },
+    { ...sameDayBuy, id: "dca", bank_holding_id: null, source_tx_id: "tx1" },
+    { ...sameDayBuy, id: "done", settlement_status: "settled" },
+    { ...sameDayBuy, id: "gone", deleted_at: "2026-12-12T00:00:00Z" },
+  ],
+  "2026-12-15",
+).map((trade) => trade.id);
+assert.deepEqual(due, ["same-day-buy", "dca"]);
+
+// Monthly statement mirrors the broker: 12/11 sell 4,769 in; buys 23,688 out; fees 6; tax 4; net -18,919.
+const statement = summarizeStockStatement(
+  [
+    { ...sameDaySell, total_amount: 4769, fee: 1, tax: 4, fee_twd: 1, tax_twd: 4 },
+    { ...sameDayBuy, total_amount: 4764, fee: 1, tax: 0 },
+    { ...sameDayBuy, id: "b2", trade_date: "2026-12-08", total_amount: 18924, fee: 4, tax: 0 },
+    { ...sameDayBuy, id: "nov", trade_date: "2026-11-30", total_amount: 999, fee: 1, tax: 0 },
+  ],
+  "2026-12",
+);
+assert.equal(statement.trades.length, 3);
+assert.equal(statement.received, 4769);
+assert.equal(statement.paid, 23688);
+assert.equal(statement.net, -18919);
+assert.equal(statement.fees, 6);
+assert.equal(statement.taxes, 4);
