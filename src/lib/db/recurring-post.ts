@@ -237,7 +237,8 @@ async function runPostDueRecurring(
     });
     // The rule marker and its generated transaction rows sync independently.
     // Repair a missing current-month expense row if the marker already advanced.
-    // Existing tombstones count as rows, so a user-deleted entry stays deleted.
+    // Automatic runs treat tombstones as present, so a user-deleted entry stays
+    // deleted; a manual retry of this rule (ruleId) may restore the current period.
     const currentPeriod = today.slice(0, 7);
     if (
       rule.kind === "expense" &&

@@ -158,4 +158,5 @@
 
 - A recurring rule can show `last_posted` for the current month while its generated expense/hold row is absent locally. `postDueRecurring()` now checks the current due month when the rule marker already advanced and repairs only missing generated rows.
 - Existing records, including soft-delete tombstones, count as present; this avoids duplicating rows or reviving an entry the user intentionally deleted. For split rent rules, the expense and held rows are checked independently.
+- Follow-up `9fa7381`: a manual retry of one rule (`postDueRecurring(bookId, today, rule.id)` from the Recurring page / upcoming card) treats current-period tombstones as missing and restores them. Automatic runs (Home load, BookProvider) still respect tombstones, so an intentionally deleted entry is never revived without the user asking. Covered by `recurringRowExists()` tests.
 - Added unit coverage for missing split rows, complete rows, and rules without a held amount. No schema/query changes; validation/release status to follow.
