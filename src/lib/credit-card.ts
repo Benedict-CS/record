@@ -32,7 +32,9 @@ type CreditTxLike = Pick<
  *
  * - "closed" side: opening_balance (the manual 待繳 anchor), every charge /
  *   refund dated on or before the closing date, and every payment into the
- *   card (any date — a payment always settles the oldest debt first).
+ *   card dated on or before asOf (a payment always settles the oldest debt
+ *   first). A payment dated after asOf is scheduled, not paid yet: it is left
+ *   out until its date arrives.
  * - "open" side: charges / refunds dated after the closing date. These are
  *   next statement's spending (下期累積), not money the bank is asking for yet.
  *
@@ -93,7 +95,10 @@ export function lastStatementDate(
   statementDay: number = CREDIT_CARD_CYCLE.statementDay,
 ): string {
   const [year, month, day] = asOf.split("-").map(Number);
-  const target = day >= statementDay ? { year, month } : shiftMonth(year, month, -1);
+  // A day-31 cycle closes on the 30th in a 30-day month (and the 28th/29th in
+  // February), so compare against this month's clamped closing day.
+  const closesThisMonth = Math.min(statementDay, new Date(year, month, 0).getDate());
+  const target = day >= closesThisMonth ? { year, month } : shiftMonth(year, month, -1);
   const lastDay = new Date(target.year, target.month, 0).getDate();
   return toTaiwanDateKey(target.year, target.month, Math.min(statementDay, lastDay));
 }
@@ -152,6 +157,7 @@ function cardSides(
   accountId: string,
   transactions: readonly CreditTxLike[],
   closingDate: string | null,
+  asOf: string | null = null,
 ): CardSides {
   let closed = 0;
   let open = 0;
@@ -160,6 +166,8 @@ function cardSides(
     if (isBorrowedPending(tx)) continue;
     const { delta, payment } = cardDelta(tx, accountId);
     if (delta === 0) continue;
+    // A payment dated after asOf has not happened yet: do not count it as paid.
+    if (payment && asOf !== null && !!tx.date && tx.date > asOf) continue;
     const afterClosing =
       closingDate !== null && !payment && !!tx.date && tx.date > closingDate;
     if (afterClosing) open = roundMoney(open + delta);
@@ -247,7 +255,7 @@ export function creditCardDebtSummary<
   const rows = accounts
     .filter((account) => !account.deleted_at && account.type === "credit")
     .map((account) => {
-      const sides = cardSides(account.id, transactions, closingDate);
+      const sides = cardSides(account.id, transactions, closingDate, asOf ?? null);
       const closed = roundMoney((account.opening_balance ?? 0) + sides.closed);
       const balance = normalizeZero(roundMoney(closed + sides.open));
       const { unpaidDebt, nextCycleAccrued } = splitDebt(closed, sides.open);
@@ -276,7 +284,7 @@ export function openingBalanceForTargetDebt(
 ): number {
   const safeDebt = Math.max(0, roundMoney(targetDebt));
   const closingDate = asOf ? lastStatementDate(asOf) : null;
-  const sides = cardSides(creditAccountId, transactions, closingDate);
+  const sides = cardSides(creditAccountId, transactions, closingDate, asOf ?? null);
   // Net refunds after closing would spill into the closed side; pre-offset them.
   const spill = sides.open > 0 ? sides.open : 0;
   return normalizeZero(roundMoney(-safeDebt - sides.closed - spill));

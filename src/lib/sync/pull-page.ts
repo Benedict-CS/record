@@ -13,14 +13,40 @@ export function needsFullCloudPull(input: {
   localCount: number;
   pullVersion: number | null | undefined;
   storageFlag?: boolean;
+  /** From fullPullIsDue: the daily safety-net full pull is owed. */
+  fullPullDue?: boolean;
 }): boolean {
   return Boolean(
     input.forceFull ||
       !input.since ||
       input.localCount === 0 ||
       input.pullVersion !== FULL_PULL_VERSION ||
-      input.storageFlag,
+      input.storageFlag ||
+      input.fullPullDue,
   );
+}
+
+/**
+ * Daily safety-net full pull. Rows keep their edit-time updated_at when they
+ * are uploaded (so last-writer-wins stays honest), which means a row edited
+ * offline long ago and uploaded later carries an old stamp. Other devices'
+ * incremental pulls (updated_at > cursor - overlap) never see it. One full
+ * download per device per day picks those rows up; the ledger is small, so
+ * this stays well inside the Supabase free tier.
+ */
+export const FULL_PULL_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export function fullPullIsDue(
+  lastFullPullAt: string | null | undefined,
+  nowMs: number,
+  intervalMs = FULL_PULL_INTERVAL_MS,
+): boolean {
+  if (!lastFullPullAt) return true;
+  const at = Date.parse(lastFullPullAt);
+  if (!Number.isFinite(at)) return true;
+  const age = nowMs - at;
+  // A clock that jumped backwards counts as due rather than never due.
+  return age < 0 || age >= intervalMs;
 }
 
 type PullRow = { id?: string | null };

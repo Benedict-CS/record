@@ -12,6 +12,7 @@ import {
   roundStockPrice,
   recomputeStockPosition,
   summarizeStockPortfolio,
+  pendingStockCashNet,
   dueStockSettlements,
   summarizeStockStatement,
   summarizeStockPeriod,
@@ -171,6 +172,24 @@ const sellOnly = summarizeStockPortfolio([stock], [
 ]);
 assert.equal(sellOnly.pendingSellTotal, 1000);
 assert.equal(sellOnly.pendingBuyTotal, 0);
+
+// 可用 reserves bank-funded and unfunded pending buys, minus pending sells;
+// DCA fill-ins never count.
+assert.equal(pendingStockCashNet(portfolio), 2001);
+assert.equal(pendingStockCashNet(unreservedPortfolio), 2001);
+assert.equal(pendingStockCashNet(dcaPortfolio), 2001);
+assert.equal(pendingStockCashNet(sellOnly), -1000);
+assert.equal(
+  pendingStockCashNet(
+    summarizeStockPortfolio([stock], [
+      { ...trades[0], id: "bank-buy" },
+      { ...trades[0], id: "no-bank-buy", bank_holding_id: null, total_amount: 500 },
+      { ...trades[0], id: "dca-buy", bank_holding_id: null, source_tx_id: "tx-dca", total_amount: 700 },
+      { ...trades[0], id: "bank-sell", action: "sell", shares: 1, total_amount: 300 },
+    ]),
+  ),
+  2201,
+);
 
 const settlementBank: Holding = { ...stock, id: "bank1", name: "國泰", kind: "savings", ticker: null };
 const sameDayBuy: StockTrade = {

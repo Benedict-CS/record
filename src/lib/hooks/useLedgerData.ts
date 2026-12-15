@@ -35,7 +35,7 @@ import {
   creditCardDebtSummary,
   type CreditCardDebtSummary,
 } from "@/lib/credit-card";
-import { todayLocal } from "@/lib/format";
+import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import { ledgerEndYear } from "@/lib/period-jump";
 import type {
   Account,
@@ -329,7 +329,8 @@ export function useCreditCardSummaryQuery() {
     [bookId],
     bookId,
   );
-  const today = todayLocal();
+  // Updates at local midnight, so a tab open across the closing day re-splits.
+  const today = useTodayLocal();
   const summary = useMemo(
     () => creditCardDebtSummary(accountsQuery.items, creditTxQuery.items, today),
     [accountsQuery.items, creditTxQuery.items, today],

@@ -186,6 +186,8 @@ export interface SyncState {
   last_pushed_at: string | null;
   /** Missing on devices that synced before paged pulls. Forces one full download. */
   pull_version?: number;
+  /** Start time of the last full (non-incremental) pull. Drives the daily full pull. */
+  last_full_pull_at?: string | null;
 }
 
 export type CloudBook = Omit<Book, "sync_status">;

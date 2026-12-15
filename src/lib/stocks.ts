@@ -390,6 +390,25 @@ export function summarizeStockPortfolio(
   };
 }
 
+/**
+ * Cash still owed (positive) or still incoming (negative) for unsettled stock
+ * trades, to take off 可用. Buys with no funding bank are reserved too: the
+ * money has to come from somewhere. DCA fill-ins (source_tx_id) stay out, since
+ * their cash already moved through the invest transaction.
+ */
+export function pendingStockCashNet(
+  summary: Pick<
+    StockPortfolioSummary,
+    "pendingBuyTotal" | "pendingBuyUnreservedTotal" | "pendingSellTotal"
+  >,
+): number {
+  return roundMoney(
+    summary.pendingBuyTotal +
+      summary.pendingBuyUnreservedTotal -
+      summary.pendingSellTotal,
+  );
+}
+
 export function formatShares(shares: number): string {
   const rounded = roundShares(shares);
   if (Number.isInteger(rounded)) {

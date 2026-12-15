@@ -219,7 +219,16 @@ export async function createSafetyBackup(): Promise<string | null> {
   const json = await exportBackup();
   const backup = parseBackup(json);
   const hasData = BACKUP_TABLES.some((key) => backup.rows[key].length > 0);
-  if (!hasData) return null;
+  if (!hasData) {
+    // The restore about to run replaces an empty ledger. Drop any older copy
+    // so「復原上一次還原」cannot apply a snapshot from before an earlier restore.
+    try {
+      await clearRestoreSnapshot();
+    } catch {
+      // Private mode: nothing was stored to clear.
+    }
+    return null;
+  }
   try {
     await saveRestoreSnapshot(json, getOwnerId());
   } catch {

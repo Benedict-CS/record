@@ -346,4 +346,47 @@ assert(rolledSummary.nextCycleAccrued === 0, "nothing accrued after the new clos
 assert(fromBalances.nextCycleAccrued === 0, "fromBalances has no cycle split");
 assert(fromBalances.totalDebt === 14449, "fromBalances totalDebt equals legacy total");
 
+// 15. A payment dated after asOf is scheduled, not paid: 待繳 stays
+const futurePaymentSummary = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 3000, account_id: "cc-1", date: "2026-12-01" }),
+    makeTx({
+      type: "transfer",
+      amount: 3000,
+      account_id: "bank-1",
+      transfer_account_id: "cc-1",
+      date: "2026-12-24",
+    }),
+  ],
+  TODAY,
+);
+assert(
+  futurePaymentSummary.totalUnpaidDebt === 3000,
+  `future-dated payment is not paid yet -> 待繳 3000, got ${futurePaymentSummary.totalUnpaidDebt}`,
+);
+assert(futurePaymentSummary.reservedForCards === 3000, "future payment still reserved");
+const paidOnDueDate = creditCardDebtSummary(
+  [bank, cardA],
+  [
+    makeTx({ type: "expense", amount: 3000, account_id: "cc-1", date: "2026-12-01" }),
+    makeTx({
+      type: "transfer",
+      amount: 3000,
+      account_id: "bank-1",
+      transfer_account_id: "cc-1",
+      date: "2026-12-24",
+    }),
+  ],
+  "2026-12-24",
+);
+assert(paidOnDueDate.totalUnpaidDebt === 0, "payment counts once its date arrives");
+
+// 16. statementDay past the month length closes on the month's last day
+assert(lastStatementDate("2026-11-30", 31) === "2026-11-30", "day-31 cycle closes 11/30 in November");
+assert(lastStatementDate("2026-11-29", 31) === "2026-10-31", "before 11/30 the last close is 10/31");
+assert(lastStatementDate("2026-02-28", 30) === "2026-02-28", "day-30 cycle closes 2/28 in February");
+assert(lastStatementDate("2026-12-31", 31) === "2026-12-31", "day 31 in a 31-day month");
+assert(lastStatementDate("2026-12-30", 31) === "2026-11-30", "12/30 -> last close 11/30");
+
 console.log("credit card tests ok");

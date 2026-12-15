@@ -10,12 +10,13 @@ import { db } from "@/lib/db/schema";
 import {
   FULL_PULL_VERSION,
   PULL_PAGE_SIZE,
+  fullPullIsDue,
   incrementalSince,
   needsFullCloudPull,
   pullIsFresh,
   takePullPage,
 } from "@/lib/sync/pull-page";
-import { withTabLock } from "@/lib/sync/tab-lock";
+import { withTabLockOrSkip } from "@/lib/sync/tab-lock";
 import {
   missingColumnName,
   plainSyncFailure,
@@ -53,17 +54,31 @@ let inFlight: Promise<void> | null = null;
 let rerunQueued = false;
 let rerunForceFull = false;
 
+/** Aborted by blockSync so a chain still waiting for the tab lock gives up. */
+let lockWaitAbort: AbortController | null = null;
+
 /** Stop new syncs until unblockSync. In-flight work is left to finish. */
 export function blockSync() {
   syncBlocked = true;
+  lockWaitAbort?.abort();
 }
 
 export function unblockSync() {
   syncBlocked = false;
 }
 
+/** Upper bound on waitForSyncIdle, so sign-out cannot hang on a stuck request. */
+const SYNC_IDLE_WAIT_MS = 20_000;
+
 export function waitForSyncIdle(): Promise<void> {
-  return inFlight ?? Promise.resolve();
+  if (!inFlight) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, SYNC_IDLE_WAIT_MS);
+    void inFlight?.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 export function getSyncStatus() {
@@ -934,12 +949,17 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   const storageFlag =
     typeof localStorage !== "undefined" &&
     localStorage.getItem("ledger_force_full_pull") === "1";
+  // Once a day the pull is full even when the cursor is current: rows keep
+  // their edit-time updated_at on upload, so an edit made offline long ago and
+  // uploaded later sits before every other device's incremental window. See
+  // fullPullIsDue. The stamp lives in sync_state (IndexedDB), shared by tabs.
   const full = needsFullCloudPull({
     forceFull: options.forceFull,
     since,
     localCount: localTxCount,
     pullVersion: state?.pull_version,
     storageFlag,
+    fullPullDue: fullPullIsDue(state?.last_full_pull_at, Date.now()),
   });
 
   if (
@@ -1035,10 +1055,12 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   }
 
   // Defer last_pulled_at until push succeeds so a failed push can re-pull.
-  return pullStartedAt;
+  return { pulledAt: pullStartedAt, full };
 }
 
-async function pushPending(userId: string): Promise<"column" | "table" | null> {
+async function pushPending(
+  userId: string,
+): Promise<{ schemaGap: "column" | "table" | null; staleSkipped: boolean }> {
   const supabase = createClient();
 
   const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules, stockTrades] =
@@ -1160,9 +1182,43 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
 
   const UPSERT_CHUNK = 150;
   let schemaGap: "column" | "table" | null = null;
+  /** A pending row lost to a newer cloud copy; the next pull must be full. */
+  let staleSkipped = false;
 
-  /** updated_at as read before upload, and the stamp the cloud row now has. */
-  type PushedRow = { id: string; updated_at: string; pushed_at: string };
+  /** id and the updated_at this push read locally (and uploaded unchanged). */
+  type PushedRow = { id: string; updated_at: string };
+
+  /**
+   * Conflict guard, one small request per chunk: ids whose cloud copy is
+   * strictly newer than the local pending copy. Uploading those would let a
+   * stale offline edit (or a stale live copy of a row deleted elsewhere)
+   * overwrite the newer cloud row, because the upsert is unconditional.
+   */
+  async function idsNewerInCloud(
+    table: string,
+    chunk: Record<string, unknown>[],
+  ): Promise<Set<string>> {
+    const localStamp = new Map(
+      chunk.map((row) => [String(row.id), String(row.updated_at ?? "")]),
+    );
+    const { data, error } = await supabase
+      .from(table)
+      .select("id,updated_at")
+      .eq("user_id", userId)
+      .in("id", [...localStamp.keys()]);
+    if (error) throw Object.assign(error, { __table: table });
+    const newer = new Set<string>();
+    for (const remote of (data ?? []) as Array<{ id: string; updated_at: string | null }>) {
+      const local = localStamp.get(String(remote.id));
+      if (!local || !remote.updated_at) continue;
+      const remoteMs = Date.parse(remote.updated_at);
+      const localMs = Date.parse(local);
+      if (Number.isFinite(remoteMs) && Number.isFinite(localMs) && remoteMs > localMs) {
+        newer.add(String(remote.id));
+      }
+    }
+    return newer;
+  }
 
   async function upsertTable(
     table: string,
@@ -1171,15 +1227,32 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
   ) {
     if (!rows.length) return;
     for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
-      const original = rows.slice(i, i + UPSERT_CHUNK);
-      // Stamp rows with the upload time. Other devices pull by updated_at, so a
-      // row edited offline yesterday and uploaded now must not carry
-      // yesterday's stamp, or every device that pulled since then skips it.
-      const pushedAt = new Date().toISOString();
-      let payload: Record<string, unknown>[] = original.map((row) => ({
-        ...row,
-        updated_at: pushedAt,
-      }));
+      const chunk = rows.slice(i, i + UPSERT_CHUNK);
+      const newer = await idsNewerInCloud(table, chunk);
+      if (newer.size) {
+        // Do not upload these. Stop treating them as pending (only if not
+        // edited again meanwhile) so the pull's last-writer-wins merge can
+        // bring the newer cloud copy down, and make the next pull full since
+        // the cloud stamp may sit before the incremental window.
+        staleSkipped = true;
+        // Persist before yielding the rows, so a crash in between still
+        // leaves the next sync full.
+        await db.sync_state.update(syncStateKey(userId), {
+          last_full_pull_at: null,
+        });
+        await markSynced(
+          chunk
+            .filter((row) => newer.has(String(row.id)))
+            .map((row) => ({ id: String(row.id), updated_at: String(row.updated_at) })),
+        );
+      }
+      // Rows keep their edit-time updated_at. Re-stamping with the upload time
+      // would make a stale offline edit win last-writer-wins on every device.
+      // Old stamps that incremental pulls miss are covered by the daily full
+      // pull (fullPullIsDue).
+      const original = chunk.filter((row) => !newer.has(String(row.id)));
+      if (!original.length) continue;
+      let payload: Record<string, unknown>[] = original;
       let strippedValue = false;
       for (let attempt = 0; attempt < 16; attempt += 1) {
         const { error } = await supabase.from(table).upsert(payload);
@@ -1214,7 +1287,6 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
         original.map((row) => ({
           id: String(row.id),
           updated_at: String(row.updated_at),
-          pushed_at: pushedAt,
         })),
       );
     }
@@ -1224,24 +1296,27 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
     T extends { id: string; updated_at: string; sync_status: SyncStatus },
   >(
     table: {
-      bulkGet: (keys: string[]) => Promise<Array<T | undefined>>;
-      bulkPut: (items: T[]) => Promise<unknown>;
+      where: (index: "id") => {
+        anyOf: (keys: string[]) => {
+          modify: (change: (row: T) => void) => Promise<number>;
+        };
+      };
     },
     pushed: PushedRow[],
   ) {
-    const locals = await table.bulkGet(pushed.map((row) => row.id));
-    const stamped: T[] = [];
-    locals.forEach((row, index) => {
-      // An edit saved while the upload was in flight has a newer updated_at.
-      // Leave it pending so the next push carries that change.
-      if (!row || row.updated_at !== pushed[index].updated_at) return;
-      stamped.push({
-        ...row,
-        updated_at: pushed[index].pushed_at,
-        sync_status: "synced" as const,
+    if (!pushed.length) return;
+    const pushedStamp = new Map(pushed.map((row) => [row.id, row.updated_at]));
+    // modify reads and writes inside one rw transaction, so an edit committed
+    // while the upload was in flight (newer updated_at) is never overwritten;
+    // it stays pending and the next push carries it.
+    await table
+      .where("id")
+      .anyOf([...pushedStamp.keys()])
+      .modify((row) => {
+        if (row.updated_at === pushedStamp.get(row.id)) {
+          row.sync_status = "synced";
+        }
       });
-    });
-    if (stamped.length) await table.bulkPut(stamped);
   }
 
   await upsertTable(
@@ -1362,8 +1437,12 @@ async function pushPending(userId: string): Promise<"column" | "table" | null> {
     last_pulled_at: state?.last_pulled_at ?? null,
     last_pushed_at: new Date().toISOString(),
     pull_version: state?.pull_version,
+    last_full_pull_at: state?.last_full_pull_at ?? null,
   });
-  return schemaGap;
+  return {
+    schemaGap: schemaGap as "column" | "table" | null,
+    staleSkipped: staleSkipped as boolean,
+  };
 }
 
 export type RunSyncOptions = {
@@ -1387,6 +1466,8 @@ function needsMaintenance(forceFull: boolean): boolean {
 const SYNC_LOCK = "record-cloud-sync";
 /** Follow-up rounds after the first, so a stream of edits cannot loop forever. */
 const MAX_SYNC_ROUNDS = 3;
+/** Delay before a follow-up chain for a rerun queued in the last round. */
+const FOLLOW_UP_SYNC_DELAY_MS = 2_000;
 
 /** True when this account has local edits waiting to upload. */
 async function hasPendingRows(userId: string): Promise<boolean> {
@@ -1440,22 +1521,38 @@ export function runSync(options: RunSyncOptions = {}): Promise<void> {
   }
   const chain = (async () => {
     let next: RunSyncOptions = options;
+    /** A rerun queued during the last allowed round; run it a bit later. */
+    let leftover: RunSyncOptions | null = null;
     try {
       for (let round = 0; round < MAX_SYNC_ROUNDS; round += 1) {
         rerunQueued = false;
         rerunForceFull = false;
         try {
-          await withTabLock(SYNC_LOCK, () => runSyncOnce(next));
+          // Another tab holding the lock past the wait is syncing already:
+          // skip this round rather than pulling the same rows concurrently.
+          lockWaitAbort = new AbortController();
+          await withTabLockOrSkip(SYNC_LOCK, () => runSyncOnce(next), {
+            abort: lockWaitAbort.signal,
+          });
         } catch (error) {
           setStatus("error", formatSyncError(error));
         }
         if (!rerunQueued || syncBlocked) break;
         next = { forceFull: rerunForceFull };
+        if (round === MAX_SYNC_ROUNDS - 1) leftover = next;
       }
     } finally {
       rerunQueued = false;
       rerunForceFull = false;
       inFlight = null;
+    }
+    // Do not drop an edit (or a requested full sync) that arrived during the
+    // last round: start a fresh chain shortly instead of looping forever here.
+    if (leftover && !syncBlocked) {
+      const queued = leftover;
+      setTimeout(() => {
+        void runSync(queued);
+      }, FOLLOW_UP_SYNC_DELAY_MS);
     }
   })();
   inFlight = chain;
@@ -1517,19 +1614,27 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
     const forceFlag =
       typeof localStorage !== "undefined" &&
       localStorage.getItem("ledger_force_full_pull") === "1";
-    if (!forceFull && !forceFlag && pullIsFresh(priorState, Date.now())) {
+    if (
+      !forceFull &&
+      !forceFlag &&
+      pullIsFresh(priorState, Date.now()) &&
+      !fullPullIsDue(priorState?.last_full_pull_at, Date.now())
+    ) {
       await pushLocalReceipts(supabase, user.id);
       if (!(await hasPendingRows(user.id))) {
         setStatus("synced");
         return;
       }
-      reportSchemaGap(await pushPending(user.id));
+      const pushed = await pushPending(user.id);
+      // A row lost to a newer cloud copy: pull it down (full) right away.
+      if (pushed.staleSkipped) rerunQueued = true;
+      reportSchemaGap(pushed.schemaGap);
       return;
     }
 
     // Do not adopt this device's logged-out ledger, or another account's rows.
     // Each account only pulls and pushes rows stamped with its own user id.
-    const pulledAt = await pullAll(user.id, { forceFull });
+    const { pulledAt, full } = await pullAll(user.id, { forceFull });
     // Cheap no-op once the account has any book; only a brand-new account
     // (nothing came down in the pull) gets the default books here.
     await ensureOwnerLedger(user.id);
@@ -1549,7 +1654,7 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
     }
 
     await pushLocalReceipts(supabase, user.id);
-    const schemaGap = await pushPending(user.id);
+    const { schemaGap, staleSkipped } = await pushPending(user.id);
     await pullMissingReceipts(supabase, user.id);
     const syncState = await db.sync_state.get(syncStateKey(user.id));
     await db.sync_state.put({
@@ -1557,7 +1662,12 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
       last_pulled_at: pulledAt,
       last_pushed_at: syncState?.last_pushed_at ?? new Date().toISOString(),
       pull_version: FULL_PULL_VERSION,
+      // A full pull restarts the daily clock, unless the push just yielded a
+      // row to a newer cloud copy (then the next pull must be full again).
+      last_full_pull_at:
+        full && !staleSkipped ? pulledAt : syncState?.last_full_pull_at ?? null,
     });
+    if (staleSkipped) rerunQueued = true;
     reportSchemaGap(schemaGap);
   } catch (error) {
     const table =

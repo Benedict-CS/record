@@ -2,6 +2,8 @@ import {
   FULL_PULL_VERSION,
   PULL_PAGE_SIZE,
   PULL_FRESH_MS,
+  FULL_PULL_INTERVAL_MS,
+  fullPullIsDue,
   incrementalSince,
   needsFullCloudPull,
   pullIsFresh,
@@ -67,5 +69,21 @@ assert(
 );
 assert(incrementalSince(null) === null, "no cursor means no incremental window");
 assert(incrementalSince("garbage") === null, "a corrupt cursor falls back to no window");
+
+assert(fullPullIsDue(null, now), "never pulled in full means a full pull is due");
+assert(fullPullIsDue("garbage", now), "a corrupt stamp means a full pull is due");
+assert(
+  !fullPullIsDue(new Date(now - 60_000).toISOString(), now),
+  "a full pull a minute ago is not due again",
+);
+assert(
+  fullPullIsDue(new Date(now - FULL_PULL_INTERVAL_MS).toISOString(), now),
+  "a full pull a day ago is due again",
+);
+assert(
+  fullPullIsDue(new Date(now + 60_000).toISOString(), now),
+  "a stamp in the future (clock jumped back) is due",
+);
+assert(needsFullCloudPull({ ...caughtUp, fullPullDue: true }), "a due daily full pull forces full");
 
 console.log("pull-page tests ok");
