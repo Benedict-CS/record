@@ -425,7 +425,8 @@ export function StockPortfolioPanel({
         tax_twd: isUs ? usTaxTwd : taxValue,
         funded_by_dividend: action === "buy" && fundedByDividend,
       });
-      if (isUs && usdTwdRate === 0) await updateStockUsdTwdRate(bookId, effectiveFx);
+      // A 圈存 amount carries a buffer, so only a real deduction seeds the reference rate.
+      if (isUs && !usAwaiting && usdTwdRate === 0) await updateStockUsdTwdRate(bookId, effectiveFx);
       void runSync();
       const message = action === "dividend"
         ? `已記錄股利，入帳到 ${selectedBankName}`
@@ -494,6 +495,8 @@ export function StockPortfolioPanel({
     setConfirmError("");
     try {
       await confirmUsStockTrade(confirmTrade.id, value, confirmTrade.bank_holding_id || defaultBankId || undefined);
+      const nativeNet = (confirmTrade.native_amount ?? 0) + (confirmTrade.native_fee ?? 0);
+      if (bookId && usdTwdRate === 0 && nativeNet > 0) await updateStockUsdTwdRate(bookId, value / nativeNet);
       void runSync();
       const diff = roundMoney(confirmTrade.total_amount - value);
       show(
@@ -1168,7 +1171,7 @@ export function StockPortfolioPanel({
                 ) : null}
                 {usAwaiting ? (
                   <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-                    填銀行 App 的圈存金額，或券商「庫存」的台幣總成本。扣款後再按「確認實扣」改成實際金額。
+                    填銀行 App 被圈存的金額（帳戶餘額減可用餘額），扣款後再按「確認實扣」改成實際金額，多圈的會自動還回可用。
                   </p>
                 ) : null}
               </div>
