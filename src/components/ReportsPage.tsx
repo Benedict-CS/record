@@ -28,6 +28,7 @@ import {
 import { summarizeDiscounts } from "@/lib/discount";
 import { summarizeStockPeriod } from "@/lib/stocks";
 import { StockReportCard } from "@/components/reports/StockReportCard";
+import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
 import {
   calendarDateInYear,
   formatMoney,
@@ -80,6 +81,7 @@ export function ReportsPage() {
 
   const categories = useCategories();
   const holdings = useHoldings();
+  const twQuotes = useTwQuotes(holdings);
   const stockTrades = useStockTrades();
   const endYear = useLedgerEndYear();
   const rangeBounds = useMemo(
@@ -659,6 +661,14 @@ export function ReportsPage() {
             />
           </section>
 
+          {/* Investments right under the period header: the first thing checked. */}
+          <StockReportCard
+            summary={stockPeriod}
+            scopeWord={scopeWord}
+            currency={currency}
+            quotes={twQuotes}
+          />
+
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
           {hasPreviousPeriod ? (
             <section className="space-y-2">
@@ -867,7 +877,7 @@ export function ReportsPage() {
             </section>
           ) : null}
 
-          <div className="grid gap-4 md:grid-cols-2 md:items-start">
+          <div>
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-[var(--ink)]">分類占比</h2>
@@ -910,11 +920,6 @@ export function ReportsPage() {
 
           </div>
 
-          <StockReportCard
-            summary={stockPeriod}
-            scopeWord={scopeWord}
-            currency={currency}
-          />
         </div>
       )}
 

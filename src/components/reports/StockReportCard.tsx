@@ -1,7 +1,21 @@
 "use client";
 
 import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
+import type { TwQuote } from "@/lib/quotes/twse";
 import { formatShares, formatStockPrice, type StockPeriodSummary } from "@/lib/stocks";
+
+/** 台股慣例：漲紅跌綠 (same as the broker app). */
+function pnlTone(value: number) {
+  return value > 0 ? "text-[#DC2626]" : value < 0 ? "text-[#15803D]" : "text-[var(--muted)]";
+}
+
+function signed(value: number, currency?: MoneyCurrency) {
+  return `${value > 0 ? "+" : value < 0 ? MINUS : ""}${formatMoney(Math.abs(value), currency)}`;
+}
+
+function pct(value: number) {
+  return `${value < 0 ? MINUS : value > 0 ? "+" : ""}${Math.abs(value).toFixed(1)}%`;
+}
 
 /** Soft, distinct allocation colours from the light palette (no lavender, no neon yellow). */
 const ALLOCATION_COLORS = [
@@ -22,14 +36,35 @@ export function StockReportCard({
   summary,
   scopeWord,
   currency,
+  quotes,
 }: {
   summary: StockPeriodSummary;
   /** 本月 / 本年 / 此期 / 全部 */
   scopeWord: string;
   currency?: MoneyCurrency;
+  /** Latest TWSE closes by ticker (台股 only). */
+  quotes?: ReadonlyMap<string, TwQuote>;
 }) {
   const { tickers } = summary;
   if (tickers.length === 0 && summary.tradeCount === 0) return null;
+  const quoteOf = (row: (typeof tickers)[number]) =>
+    row.market !== "US" && row.holding.ticker && row.currentShares > 0
+      ? quotes?.get(row.holding.ticker.toUpperCase())
+      : undefined;
+  const valued = tickers
+    .map((row) => {
+      const quote = quoteOf(row);
+      if (!quote) return null;
+      const value = Math.round(row.currentShares * quote.close);
+      return { id: row.holding.id, quote, value, pnl: value - row.costBasis, cost: row.costBasis };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const valuedById = new Map(valued.map((item) => [item.id, item]));
+  const valuedCost = valued.reduce((sum, item) => sum + item.cost, 0);
+  const valuedValue = valued.reduce((sum, item) => sum + item.value, 0);
+  const valuedPnl = valuedValue - valuedCost;
+  const allValued = valued.length > 0 && valued.length === tickers.filter((row) => row.currentShares > 0).length;
+  const quoteDate = valued[0]?.quote.date;
   const colorOf = (index: number) => ALLOCATION_COLORS[index % ALLOCATION_COLORS.length];
   const held = tickers.filter((row) => row.costBasis > 0);
 
@@ -68,6 +103,18 @@ export function StockReportCard({
                   投入成本 {formatMoney(summary.totalCostBasis, currency)}
                 </span>
               </div>
+              {valued.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[var(--paper)] px-3 py-2 tabular-nums">
+                  <span className="text-[11px] text-[var(--muted)]">
+                    {allValued ? "" : "台股"}現值{quoteDate ? `（${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤）` : ""}{" "}
+                    <span className="text-sm font-semibold text-[var(--ink)]">{formatMoney(valuedValue, currency)}</span>
+                  </span>
+                  <span className={`text-sm font-semibold ${pnlTone(valuedPnl)}`}>
+                    {signed(valuedPnl, currency)}
+                    <span className="ml-1 text-[11px] font-medium">{valuedCost > 0 ? pct((valuedPnl / valuedCost) * 100) : ""}</span>
+                  </span>
+                </div>
+              ) : null}
               {held.length > 1 ? (
                 <div
                   className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--paper)]"
@@ -124,6 +171,26 @@ export function StockReportCard({
                         </span>
                         {period ? <span>{scopeWord} {period}</span> : null}
                       </div>
+                      {(() => {
+                        const item = valuedById.get(row.holding.id);
+                        if (!item) return null;
+                        return (
+                          <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 pl-4 text-[11px] tabular-nums">
+                            <span className="text-[var(--muted)]">
+                              收盤 {item.quote.close.toFixed(2)}{" "}
+                              <span className={pnlTone(item.quote.change)}>
+                                {item.quote.change > 0 ? "▲" : item.quote.change < 0 ? "▼" : ""}{Math.abs(item.quote.change).toFixed(2)}
+                              </span>
+                            </span>
+                            <span className="text-[var(--muted)]">
+                              現值 {formatMoney(item.value, currency)}{" "}
+                              <span className={`font-semibold ${pnlTone(item.pnl)}`}>
+                                {signed(item.pnl, currency)}{item.cost > 0 ? `（${pct((item.pnl / item.cost) * 100)}）` : ""}
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </li>
                   );
                 })}

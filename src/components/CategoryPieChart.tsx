@@ -34,10 +34,12 @@ export function CategoryPieChart({
     <div className="space-y-3">
       {onSelect ? (
         <p className="text-[11px] text-[var(--muted)]">
-          點圓餅或下方分類，可看這個期間每筆明細
+          點圓餅或分類，可看這個期間每筆明細
         </p>
       ) : null}
-      <div className="h-[220px] min-w-0 w-full sm:h-[260px] md:h-[280px]">
+      {/* md+: chart on the left, list on the right, so wide screens aren't half empty. */}
+      <div className="space-y-3 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start md:gap-6 md:space-y-0">
+      <div className="h-[220px] min-w-0 w-full sm:h-[260px] md:sticky md:top-4 md:h-[280px]">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <PieChart>
             <Pie
@@ -136,6 +138,7 @@ export function CategoryPieChart({
           );
         })}
       </ul>
+      </div>
     </div>
   );
 }
