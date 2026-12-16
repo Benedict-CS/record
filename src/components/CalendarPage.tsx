@@ -349,8 +349,13 @@ export function CalendarPage() {
   }
 
   const selectedReminders = remindersByDate.get(selectedDate) ?? [];
+  // 資金準備 follows the VOO buy day (12/15 in 2026-12, then the 5th), so the
+  // money is in the bank before the 圈存.
+  const reserveDateOf = (y: number, m: number) => monthlyUsBuyDate(y, m, vooScheduleDay(y, m));
+  const monthReserveDate = reserveDateOf(year, month);
   const selectedIsReserveDay =
-    selectedDate.endsWith("-15") && selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH;
+    selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH &&
+    selectedDate === reserveDateOf(Number(selectedDate.slice(0, 4)), Number(selectedDate.slice(5, 7)));
 
   return (
     <AppShell title="日曆">
@@ -443,7 +448,7 @@ export function CalendarPage() {
                 const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
-                const isReserveReminderDay = day === 15 && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
+                const isReserveReminderDay = dateKey === monthReserveDate && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
                 // Amounts stay in the accessible name only; the cell itself shows markers.
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
