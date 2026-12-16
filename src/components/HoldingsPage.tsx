@@ -887,8 +887,7 @@ export function HoldingsPage() {
                 <p className="mt-0.5 text-[11px] leading-snug tabular-nums text-[var(--muted)]">
                   現值 {formatMoney(stockSummary.totalMarketValue, currency)} ·{" "}
                   <span className={stockSummary.unrealizedPnl > 0 ? "text-[#DC2626]" : stockSummary.unrealizedPnl < 0 ? "text-[#15803D]" : ""}>
-                    {stockSummary.unrealizedPnl > 0 ? "+" : stockSummary.unrealizedPnl < 0 ? MINUS : ""}
-                    {formatMoney(Math.abs(stockSummary.unrealizedPnl), currency)}{" "}<span className="whitespace-nowrap">({stockSummary.unrealizedPct < 0 ? MINUS : ""}{Math.abs(stockSummary.unrealizedPct).toFixed(1)}%)</span>
+                    <span className="whitespace-nowrap">({stockSummary.unrealizedPct < 0 ? MINUS : stockSummary.unrealizedPct > 0 ? "+" : ""}{Math.abs(stockSummary.unrealizedPct).toFixed(1)}%)</span>
                   </span>
                 </p>
               ) : null}

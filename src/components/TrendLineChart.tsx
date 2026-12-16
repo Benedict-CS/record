@@ -114,6 +114,7 @@ export function TrendLineChart({
             strokeWidth={2}
             dot={points.length === 1 ? { r: 4 } : false}
             activeDot={{ r: 3.5 }}
+            isAnimationActive={false}
           />
           {showIncome ? (
             <Line
@@ -124,6 +125,7 @@ export function TrendLineChart({
               strokeWidth={2}
               dot={points.length === 1 ? { r: 4 } : false}
               activeDot={{ r: 3.5 }}
+            isAnimationActive={false}
             />
           ) : null}
         </LineChart>

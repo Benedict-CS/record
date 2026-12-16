@@ -296,7 +296,6 @@ export function HomePage() {
           <InvestmentProgressCard holdings={holdings} trades={stockTrades} />
           <BackupNudge />
           <UpcomingRecurring />
-          <QuickTemplateBar />
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-[var(--ink)]">
@@ -383,6 +382,15 @@ export function HomePage() {
         title={addDate ? `記一筆 · ${formatDayHeading(addDate)}` : "記一筆"}
         description="記一筆支出、收入或押金"
       >
+        {/* 一鍵複用 lives here, not on Home: one tap while adding, less clutter. */}
+        <div className="mb-3 empty:hidden">
+          <QuickTemplateBar
+            onApplied={(template) => {
+              closeAddSheet();
+              show(`已記一筆：${template.name}`, { variant: "success" });
+            }}
+          />
+        </div>
         <TransactionForm
           key={`${addOpen ? "open" : "closed"}-${addDate ?? "today"}`}
           bare

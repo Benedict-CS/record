@@ -157,10 +157,11 @@ export function StockReportCard({
                           ) : null}
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                          <span className="mr-1 text-[10px] font-normal text-[var(--muted)]">成本</span>
                           {formatMoney(row.costBasis, currency)}
                           {held.length > 1 && row.weight > 0 ? (
                             <span className="ml-1 text-[10px] font-normal text-[var(--muted)]">
-                              {(row.weight * 100).toFixed(0)}%
+                              占 {(row.weight * 100).toFixed(0)}%
                             </span>
                           ) : null}
                         </span>

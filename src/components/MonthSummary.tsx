@@ -54,8 +54,8 @@ export function MonthSummary({
   );
   const currency = book?.currency;
   const spendDelta = comparison.expenseDelta;
-  const showDelta =
-    summary.selfPay > 0 || monthSummary(previousCounted).selfPay > 0;
+  // Only compare when last month has records: "多花 $X" vs nothing is noise.
+  const showDelta = monthSummary(previousCounted).selfPay > 0;
 
   const footnotes: string[] = [];
   if (showDelta) {

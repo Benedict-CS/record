@@ -1237,7 +1237,7 @@ export function StockPortfolioPanel({
 
             <div className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">
               <p>
-                {summaryLabel} <strong className="tabular-nums text-[var(--ink)]">{formatMoney(tradeTotal, currency)}</strong>
+                {summaryLabel} <strong className="tabular-nums text-[var(--ink)]">{tradeTotal > 0 ? formatMoney(tradeTotal, currency) : "—"}</strong>
                 {summaryParts.length ? `（${summaryParts.join(" · ")}）` : ""}
               </p>
               <p className="mt-0.5 text-[11px]">{settlementLine}</p>
@@ -1309,7 +1309,7 @@ export function StockPortfolioPanel({
 
                 {isTwTrade ? (
                   <p className="text-[11px] text-[var(--muted)]">
-                    ≤ {formatMoney(TAIWAN_ONE_DOLLAR_FEE_LIMIT, currency)} 手續費固定 1 元
+                    金額 ≤ {formatMoney(TAIWAN_ONE_DOLLAR_FEE_LIMIT, currency)} 時，手續費只收 1 元
                   </p>
                 ) : null}
 

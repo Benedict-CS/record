@@ -42,7 +42,12 @@ function readDismissed(): string[] {
  * One-tap reuse of saved templates, shown above the home entry form, plus up
  * to two suggestions for entries recorded the same way 3+ times recently.
  */
-export function QuickTemplateBar() {
+export function QuickTemplateBar({
+  onApplied,
+}: {
+  /** Called after a template was recorded (e.g. to close the add sheet). */
+  onApplied?: (template: Template) => void;
+} = {}) {
   const { book, bookId } = useBook();
   const templates = useTemplates();
   const today = useTodayLocal();
@@ -78,6 +83,10 @@ export function QuickTemplateBar() {
     try {
       await applyTemplate(template.id);
       void runSync();
+      if (onApplied) {
+        onApplied(template);
+        return;
+      }
       if (doneTimer.current) clearTimeout(doneTimer.current);
       setDoneId(template.id);
       doneTimer.current = setTimeout(() => setDoneId(null), 1800);

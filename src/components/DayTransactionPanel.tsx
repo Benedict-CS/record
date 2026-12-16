@@ -119,7 +119,7 @@ export function DayTransactionPanel({
 
       {rowCount === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
-          <p className="text-sm text-[var(--muted)]">這天還沒有紀錄</p>
+          <p className="text-sm text-[var(--muted)]">這天沒有收支紀錄</p>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
@@ -136,7 +136,7 @@ export function DayTransactionPanel({
           onEdit={onEdit}
           movementEntries={movementEntries}
           framed
-          emptyMessage="這天還沒有紀錄"
+          emptyMessage="這天沒有收支紀錄"
         />
       )}
 

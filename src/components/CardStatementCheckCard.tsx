@@ -81,7 +81,7 @@ export function CardStatementCheckCard({
           App 記錄應繳 {formatMoney(unpaid, book?.currency)}（{formatMonthDay(dueDate)} 截止），和銀行帳單一樣嗎？
         </p>
       </div>
-      <div className="flex shrink-0 flex-col items-stretch gap-1">
+      <div className="flex shrink-0 flex-col items-stretch gap-1 md:flex-row md:items-center">
         <button
           type="button"
           onClick={confirmSame}

@@ -160,4 +160,35 @@ assert(sameContent({ id: "a", note: "MRT top up" }, { id: "a", note: "悠遊卡�
 assert(!sameContent({ id: "a", splits: [{ n: 1 }] }, { id: "a", splits: [{ n: 2 }] }), "nested change detected");
 assert(sameContent({ b: 1, a: 2 }, { a: 2, b: 1 }), "key order ignored");
 
+// --- newer fields survive a round trip (stocks, US 圈存, card 未出帳) --------
+{
+  const newer = parseBackup(
+    JSON.stringify({
+      app: "record",
+      version: BACKUP_VERSION,
+      books: [{ id: "b1", updated_at: "2026-12-16T00:00:00Z", name: "台灣帳本", stock_usd_twd_rate: 32.94 }],
+      accounts: [{
+        id: "card", updated_at: "2026-12-16T00:00:00Z", book_id: "b1", type: "credit", opening_balance: -15241,
+        card_unbilled_amount: 8089, card_unbilled_as_of: "2026-12-16",
+      }],
+      holdings: [{
+        id: "voo", updated_at: "2026-12-16T00:00:00Z", book_id: "b1", kind: "stock", ticker: "VOO",
+        market: "US", currency: "USD", shares: 0.93075, native_cost_basis: 600.1, market_price: 633.02,
+      }],
+      stock_trades: [{
+        id: "t-voo", updated_at: "2026-12-16T00:00:00Z", book_id: "b1", holding_id: "voo", action: "buy",
+        trade_date: "2026-12-15", settlement_date: "2026-12-16", settlement_status: "pending",
+        shares: 0.93075, price: 644.64, fee: 0.1, total_amount: 20888, native_amount: 600, native_fee: 0.1, fx_rate: 34.81,
+      }],
+    }),
+  );
+  const plan = planRestore(newer, noLocal(), new Set(), { mode: "restore" }, ctx);
+  const card = plan.writes.accounts[0];
+  assert(card.card_unbilled_amount === 8089 && card.card_unbilled_as_of === "2026-12-16", "card 未出帳 restored");
+  const trade = plan.writes.stock_trades[0];
+  assert(trade.settlement_status === "pending" && trade.total_amount === 20888 && trade.native_fee === 0.1, "US 圈存 trade restored as pending");
+  const voo = plan.writes.holdings[0];
+  assert(voo.market === "US" && voo.shares === 0.93075 && voo.market_price === 633.02, "US holding restored");
+  assert(plan.writes.books[0].stock_usd_twd_rate === 32.94, "USD reference rate restored");
+}
 console.log("backup/format.test.ts ok");
