@@ -1,8 +1,8 @@
 import { formatMoney } from "@/lib/format";
 import type { Holding, StockTrade } from "@/lib/types";
+import { monthlyUsBuyDate } from "@/lib/us-market-day";
 import {
   INVESTMENT_START_DATE,
-  monthlyTaiwanBusinessDay,
   monthlyTaiwanStockTradingDay,
   TW_0050_SCHEDULE,
   US_VOO_SCHEDULE,
@@ -81,7 +81,7 @@ export function dueStockBuyReminders(input: {
 
   const vooHoldings = findVooHoldings(holdings);
   const vooIds = new Set(vooHoldings.map((holding) => holding.id));
-  const vooDate = monthlyTaiwanBusinessDay(year, month, US_VOO_SCHEDULE.day);
+  const vooDate = monthlyUsBuyDate(year, month, US_VOO_SCHEDULE.day);
   if (
     vooHoldings.length > 0 &&
     today >= vooDate &&

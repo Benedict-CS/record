@@ -36,6 +36,13 @@ export interface Account extends SyncMeta {
   currency: string;
   sort_order: number;
   opening_balance: number;
+  /**
+   * Credit cards only: the bank's 未出帳 (next statement) total entered by
+   * hand, as of card_unbilled_as_of. Treated as one charge on that date, so
+   * it rolls into 待繳 when the next statement closes. Not spending.
+   */
+  card_unbilled_amount?: number | null;
+  card_unbilled_as_of?: string | null;
 }
 
 export interface Category extends SyncMeta {

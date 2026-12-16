@@ -5,6 +5,7 @@ import {
   lastStatementDate,
   nextStatementDate,
   openingBalanceForTargetDebt,
+  recordedNextCycleDebt,
   statementDueDate,
 } from "./credit-card";
 import type { Account, Transaction } from "./types";
@@ -388,5 +389,31 @@ assert(lastStatementDate("2026-11-29", 31) === "2026-10-31", "before 11/30 the l
 assert(lastStatementDate("2026-02-28", 30) === "2026-02-28", "day-30 cycle closes 2/28 in February");
 assert(lastStatementDate("2026-12-31", 31) === "2026-12-31", "day 31 in a 31-day month");
 assert(lastStatementDate("2026-12-30", 31) === "2026-11-30", "12/30 -> last close 11/30");
+
+// 15. The user's real case: 12/8 bill 15,361 paid early on 12/10; the bank
+// now shows 8,089 未出帳. That is next cycle (1/8 close, 1/24 due), not 待繳.
+{
+  const txs = [
+    makeTx({ type: "expense", amount: 120, account_id: "cc-1", date: "2026-12-04" }),
+    makeTx({ type: "transfer", amount: 15361, account_id: "bank", transfer_account_id: "cc-1", date: "2026-12-10" }),
+  ];
+  const unbilled = { amount: 8089, asOf: "2026-12-16" };
+  const opening = openingBalanceForTargetDebt("cc-1", 0, txs, "2026-12-16", unbilled);
+  const card = {
+    id: "cc-1", type: "credit" as const, opening_balance: opening, deleted_at: null,
+    card_unbilled_amount: unbilled.amount, card_unbilled_as_of: unbilled.asOf,
+  };
+  const now = creditCardDebtSummary([card], txs, "2026-12-16");
+  assert(now.totalUnpaidDebt === 0, `paid statement -> 待繳 0, got ${now.totalUnpaidDebt}`);
+  assert(now.nextCycleAccrued === 8089, `未出帳 -> 下期累積 8089, got ${now.nextCycleAccrued}`);
+  assert(now.reservedForCards === 8089, "可用 still reserves next cycle");
+  // After 1/8 closes, the 8,089 becomes the bill due 1/24.
+  const after = creditCardDebtSummary([card], txs, "2027-01-09");
+  assert(after.totalUnpaidDebt === 8089, `rolled into 待繳, got ${after.totalUnpaidDebt}`);
+  assert(after.nextCycleAccrued === 0, "nothing left in next cycle");
+  // Recorded card rows after closing are counted, so the manual part shrinks.
+  const withRow = [...txs, makeTx({ type: "expense", amount: 89, account_id: "cc-1", date: "2026-12-12" })];
+  assert(recordedNextCycleDebt("cc-1", withRow, "2026-12-16") === 89, "recorded next-cycle rows");
+}
 
 console.log("credit card tests ok");

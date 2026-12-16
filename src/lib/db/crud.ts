@@ -12,7 +12,11 @@ import {
 import { roundMoney } from "@/lib/calculator";
 import {
   creditCardDebtSummaryFromBalances,
+  lastStatementDate,
+  manualUnbilledOf,
   openingBalanceForTargetDebt,
+  recordedNextCycleDebt,
+  type ManualUnbilled,
 } from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
 import { rankNotes } from "@/lib/note-suggest";
@@ -651,7 +655,13 @@ export async function updateAccount(
   patch: Partial<
     Pick<
       Account,
-      "name" | "type" | "currency" | "sort_order" | "opening_balance"
+      | "name"
+      | "type"
+      | "currency"
+      | "sort_order"
+      | "opening_balance"
+      | "card_unbilled_amount"
+      | "card_unbilled_as_of"
     >
   >,
 ): Promise<void> {
@@ -991,6 +1001,8 @@ export async function setCreditCardPendingDebt(
   creditAccountId: string,
   targetDebt: number,
   asOf: string = todayLocal(),
+  /** 下期累積 the bank shows now (未出帳). Omit to keep the stored one. */
+  nextCycleTotal?: number,
 ): Promise<void> {
   const safeDebt = roundMoney(targetDebt);
   if (!Number.isFinite(safeDebt) || safeDebt < 0) {
@@ -1010,13 +1022,36 @@ export async function setCreditCardPendingDebt(
     .equals(bookId)
     .filter((row) => !row.deleted_at)
     .toArray();
+  const closing = lastStatementDate(asOf);
+  let unbilled: ManualUnbilled | null;
+  if (nextCycleTotal !== undefined) {
+    const safeNext = roundMoney(nextCycleTotal);
+    if (!Number.isFinite(safeNext) || safeNext < 0) {
+      throw new Error("下期累積金額不能小於 0");
+    }
+    // Only the part not already recorded as card rows is entered by hand.
+    const manual = roundMoney(
+      Math.max(0, safeNext - recordedNextCycleDebt(creditAccountId, transactions, asOf)),
+    );
+    unbilled = manual > 0 ? { amount: manual, asOf } : null;
+  } else {
+    // A stored 未出帳 that has since been billed is now part of 待繳, which
+    // this call sets directly: drop it so it is not counted twice.
+    const stored = manualUnbilledOf(creditAccount);
+    unbilled = stored && stored.asOf > closing ? stored : null;
+  }
   const nextOpening = openingBalanceForTargetDebt(
     creditAccountId,
     safeDebt,
     transactions,
     asOf,
+    unbilled,
   );
-  await updateAccount(creditAccountId, { opening_balance: nextOpening });
+  await updateAccount(creditAccountId, {
+    opening_balance: nextOpening,
+    card_unbilled_amount: unbilled?.amount ?? null,
+    card_unbilled_as_of: unbilled?.asOf ?? null,
+  });
 }
 
 /** Live rows that touch a credit account (charges, refunds, payments). */

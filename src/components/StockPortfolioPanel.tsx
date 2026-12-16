@@ -18,7 +18,6 @@ import {
   updateStockUsdTwdRate,
 } from "@/lib/db/stock-trades";
 import {
-  addBusinessDays,
   awaitsTwdConfirmation,
   computeTradeTotal,
   defaultSettlementDate,
@@ -38,6 +37,7 @@ import {
 } from "@/lib/stocks";
 import { MINUS, formatMoney, shiftYearMonth, todayLocal } from "@/lib/format";
 import { roundMoney } from "@/lib/calculator";
+import { usSettlementDate } from "@/lib/us-market-day";
 import { groupStockSettlementTrades } from "@/lib/stock-settlement-movements";
 import { useToast } from "@/components/ToastProvider";
 import { runSync } from "@/lib/sync/engine";
@@ -65,7 +65,7 @@ function shortDate(date: string) {
 /** "12/17 交割日自動從 國泰 扣款" / "12/17 交割日自動入帳到 國泰". */
 /** 複委託 (US) settles in TWD the next business day; Taiwan stocks are T+2. */
 function settlementDateFor(holding: Pick<Holding, "market"> | null | undefined, tradeDate: string) {
-  return holding?.market === "US" ? addBusinessDays(tradeDate, 1) : defaultSettlementDate(tradeDate);
+  return holding?.market === "US" ? usSettlementDate(tradeDate) : defaultSettlementDate(tradeDate);
 }
 
 function settlementCopy(action: StockTradeAction, settlementDate: string, bankName: string) {

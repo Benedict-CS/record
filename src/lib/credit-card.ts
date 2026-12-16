@@ -10,7 +10,8 @@ import type { Account, AccountBalance, Transaction } from "./types";
 type CreditAccountLike = Pick<
   Account,
   "id" | "type" | "opening_balance" | "deleted_at"
->;
+> &
+  Partial<Pick<Account, "card_unbilled_amount" | "card_unbilled_as_of">>;
 
 type CreditTxLike = Pick<
   Transaction,
@@ -176,6 +177,51 @@ function cardSides(
   return { closed, open };
 }
 
+/** The hand-entered 未出帳 as one virtual charge on its as-of date. */
+export interface ManualUnbilled {
+  amount: number;
+  asOf: string;
+}
+
+export function manualUnbilledOf(
+  account: Partial<Pick<Account, "card_unbilled_amount" | "card_unbilled_as_of">>,
+): ManualUnbilled | null {
+  const amount = roundMoney(Number(account.card_unbilled_amount ?? 0));
+  const asOf = account.card_unbilled_as_of ?? null;
+  return amount > 0 && asOf ? { amount, asOf } : null;
+}
+
+function withManualUnbilled(
+  accountId: string,
+  transactions: readonly CreditTxLike[],
+  unbilled: ManualUnbilled | null,
+): readonly CreditTxLike[] {
+  if (!unbilled) return transactions;
+  return [
+    ...transactions,
+    {
+      type: "expense",
+      amount: unbilled.amount,
+      account_id: accountId,
+      transfer_account_id: null,
+      deleted_at: null,
+      borrowed_from: null,
+      borrowed_settled: null,
+      date: unbilled.asOf,
+    },
+  ];
+}
+
+/** 下期累積 from recorded card rows only (no manual 未出帳). */
+export function recordedNextCycleDebt(
+  creditAccountId: string,
+  transactions: readonly CreditTxLike[],
+  asOf: string,
+): number {
+  const sides = cardSides(creditAccountId, transactions, lastStatementDate(asOf), asOf);
+  return Math.max(0, roundMoney(-sides.open));
+}
+
 function splitDebt(closedBalance: number, openBalance: number) {
   let closed = closedBalance;
   let open = openBalance;
@@ -255,7 +301,8 @@ export function creditCardDebtSummary<
   const rows = accounts
     .filter((account) => !account.deleted_at && account.type === "credit")
     .map((account) => {
-      const sides = cardSides(account.id, transactions, closingDate, asOf ?? null);
+      const rows = withManualUnbilled(account.id, transactions, manualUnbilledOf(account));
+      const sides = cardSides(account.id, rows, closingDate, asOf ?? null);
       const closed = roundMoney((account.opening_balance ?? 0) + sides.closed);
       const balance = normalizeZero(roundMoney(closed + sides.open));
       const { unpaidDebt, nextCycleAccrued } = splitDebt(closed, sides.open);
@@ -281,10 +328,12 @@ export function openingBalanceForTargetDebt(
   targetDebt: number,
   transactions: readonly CreditTxLike[],
   asOf?: string,
+  unbilled: ManualUnbilled | null = null,
 ): number {
   const safeDebt = Math.max(0, roundMoney(targetDebt));
   const closingDate = asOf ? lastStatementDate(asOf) : null;
-  const sides = cardSides(creditAccountId, transactions, closingDate, asOf ?? null);
+  const rows = withManualUnbilled(creditAccountId, transactions, unbilled);
+  const sides = cardSides(creditAccountId, rows, closingDate, asOf ?? null);
   // Net refunds after closing would spill into the closed side; pre-offset them.
   const spill = sides.open > 0 ? sides.open : 0;
   return normalizeZero(roundMoney(-safeDebt - sides.closed - spill));

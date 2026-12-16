@@ -1,5 +1,6 @@
 "use client";
 
+import { monthlyUsBuyDate } from "@/lib/us-market-day";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
@@ -180,7 +181,7 @@ export function CalendarPage() {
       });
     }
 
-    const vooDate = monthlyTaiwanBusinessDay(year, month, US_VOO_SCHEDULE.day);
+    const vooDate = monthlyUsBuyDate(year, month, US_VOO_SCHEDULE.day);
     const vooHoldingIds = new Set(holdings
       .filter((holding) => holding.kind === "stock" && holding.market === "US" && (holding.ticker?.toUpperCase() === "VOO" || holding.name.toUpperCase().includes("VOO")))
       .map((holding) => holding.id));

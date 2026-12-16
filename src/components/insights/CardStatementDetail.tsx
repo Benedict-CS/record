@@ -3,7 +3,7 @@
 import { liveQuery } from "dexie";
 import { useEffect, useMemo, useState } from "react";
 import { useBook } from "@/components/BookProvider";
-import type { CreditCardDebtSummary } from "@/lib/credit-card";
+import { statementDueDate, type CreditCardDebtSummary } from "@/lib/credit-card";
 import { listCreditCardTransactions } from "@/lib/db/crud";
 import { MINUS, formatMoney, formatMonthDay, type MoneyCurrency } from "@/lib/format";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
@@ -84,7 +84,7 @@ export function CardStatementDetail({
                 ) : null}
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <span className="text-[var(--muted)]">
-                    下期累積（{formatMonthDay(summary.nextStatementDate)} 結帳）· {card.nextCycleCount} 筆
+                    下期累積（{formatMonthDay(summary.nextStatementDate)} 結帳、{summary.nextStatementDate ? formatMonthDay(statementDueDate(summary.nextStatementDate)) : ""} 扣款）· {card.nextCycleCount > 0 ? `${card.nextCycleCount} 筆` : card.nextCycleAccrued > 0 ? "銀行未出帳" : "0 筆"}
                   </span>
                   <span className="shrink-0 tabular-nums text-[var(--ink)]">
                     {card.nextCycleAccrued > 0 ? `${MINUS}${formatMoney(card.nextCycleAccrued, currency)}` : formatMoney(0, currency)}
