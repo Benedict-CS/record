@@ -1,12 +1,41 @@
-import { normaliseTwCodes, parseTwseRows, TWSE_DAY_ALL_URL } from "@/lib/quotes/twse";
+import {
+  normaliseTwCodes,
+  parseTwseCsv,
+  parseTwseRows,
+  TWSE_DAY_ALL_CSV_URL,
+  TWSE_DAY_ALL_URL,
+  type TwQuote,
+} from "@/lib/quotes/twse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+async function fromWebsiteCsv(codes: string[]): Promise<TwQuote[]> {
+  const response = await fetch(TWSE_DAY_ALL_CSV_URL, {
+    cache: "no-store",
+    headers: { accept: "text/csv,text/plain", "user-agent": "Mozilla/5.0 (Record app)" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return [];
+  return parseTwseRows(parseTwseCsv(await response.text()), codes);
+}
+
+async function fromOpenApi(codes: string[]): Promise<TwQuote[]> {
+  const response = await fetch(TWSE_DAY_ALL_URL, {
+    cache: "no-store",
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return [];
+  return parseTwseRows(await response.json(), codes);
+}
+
+const newest = (quotes: TwQuote[]) => quotes.reduce((max, q) => (q.date > max ? q.date : max), "");
+
 /**
  * GET /api/quotes/tw?codes=0050,0056 → latest TWSE closing quotes.
- * End-of-day data only, so the CDN may serve the same answer for 30 minutes;
- * no Supabase access and no secrets involved.
+ * The website file has the same day's close by mid-afternoon; the OpenAPI
+ * copy is the fallback. CDN-cached 30 minutes; no Supabase access, no secrets.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -17,23 +46,27 @@ export async function GET(request: Request) {
   if (codes.length === 0 || [...url.searchParams.keys()].some((key) => key !== "codes") || raw !== [...codes].sort().join(",")) {
     return Response.json({ error: "codes required" }, { status: 400 });
   }
+  let quotes: TwQuote[] = [];
   try {
-    const upstream = await fetch(TWSE_DAY_ALL_URL, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!upstream.ok) {
-      return Response.json({ error: "upstream", status: upstream.status }, { status: 502 });
-    }
-    const quotes = parseTwseRows(await upstream.json(), codes);
-    // Never cache an empty answer for 30 minutes (e.g. before TWSE publishes).
-    const cache = quotes.length > 0 ? "public, s-maxage=1800, stale-while-revalidate=3600" : "no-store";
-    return Response.json(
-      { quotes, source: "TWSE", fetchedAt: new Date().toISOString() },
-      { headers: { "Cache-Control": cache } },
-    );
+    quotes = await fromWebsiteCsv(codes);
   } catch {
+    quotes = [];
+  }
+  if (quotes.length < codes.length) {
+    try {
+      const fallback = await fromOpenApi(codes);
+      if (fallback.length > quotes.length || newest(fallback) > newest(quotes)) quotes = fallback;
+    } catch {
+      // Keep whatever the website returned.
+    }
+  }
+  if (quotes.length === 0) {
     return Response.json({ error: "unavailable" }, { status: 502 });
   }
+  // Never cache a partial answer for 30 minutes.
+  const cache = quotes.length === codes.length ? "public, s-maxage=1800, stale-while-revalidate=3600" : "no-store";
+  return Response.json(
+    { quotes, source: "TWSE", fetchedAt: new Date().toISOString() },
+    { headers: { "Cache-Control": cache } },
+  );
 }

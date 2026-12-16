@@ -3,6 +3,43 @@
  * Free, no key, end-of-day only: the latest trading day's close and change.
  */
 export const TWSE_DAY_ALL_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL";
+/**
+ * Same official after-trading file on the TWSE website. It is published on
+ * the trading day itself, while the OpenAPI copy above often lags until the
+ * next day, so it is tried first.
+ */
+export const TWSE_DAY_ALL_CSV_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=csv";
+
+const LINE_BREAK = /\r?\n/;
+
+/**
+ * Parse the CSV export (header 日期,證券代號,證券名稱,…,收盤價,漲跌價差,成交筆數)
+ * into the OpenAPI row shape so parseTwseRows handles both.
+ */
+export function parseTwseCsv(text: string): Record<string, string>[] {
+  const rows: Record<string, string>[] = [];
+  const lines = text.split(LINE_BREAK);
+  const header = (lines[0] ?? "").split(",").map((cell) => cell.replace(/"/g, "").trim());
+  const col = (name: string) => header.indexOf(name);
+  const iDate = col("日期");
+  const iCode = col("證券代號");
+  const iName = col("證券名稱");
+  const iClose = col("收盤價");
+  const iChange = col("漲跌價差");
+  if ([iDate, iCode, iClose].some((index) => index < 0)) return rows;
+  for (const line of lines.slice(1)) {
+    if (!line.startsWith('"')) continue;
+    const cells = line.split('","').map((cell) => cell.replace(/^"|"$/g, ""));
+    rows.push({
+      Date: cells[iDate] ?? "",
+      Code: cells[iCode] ?? "",
+      Name: iName >= 0 ? cells[iName] ?? "" : "",
+      ClosingPrice: cells[iClose] ?? "",
+      Change: iChange >= 0 ? cells[iChange] ?? "" : "",
+    });
+  }
+  return rows;
+}
 
 export interface TwQuote {
   code: string;
