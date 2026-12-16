@@ -315,9 +315,9 @@ export function HomePage() {
                         : id === "expense"
                           ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] shadow-2xs font-bold"
                           : id === "income"
-                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] shadow-2xs font-bold"
+                            ? "bg-[#F0FDF4] text-[#15803D] border-2 border-[#86EFAC] shadow-2xs font-bold"
                             : "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                      : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
+                      : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
                   ].join(" ")}
                 >
                   {label}
@@ -374,7 +374,7 @@ export function HomePage() {
         <Link
           href={newRecurringHref}
           onClick={closeAddSheet}
-          className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-white/80 px-3 text-xs text-[#64748B] transition hover:text-[#1E293B] active:scale-[0.99]"
+          className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-white/80 px-3 text-xs text-[#556377] transition hover:text-[#1E293B] active:scale-[0.99]"
         >
           <span className="min-w-0 truncate">房租、薪水、訂閱這類每月都有的？</span>
           <span className="shrink-0 font-semibold text-[var(--accent)]">

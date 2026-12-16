@@ -6,11 +6,9 @@ export const runtime = "nodejs";
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET;
   const header = request.headers.get("authorization");
-  if (secret && header === `Bearer ${secret}`) return true;
-  if (secret) {
-    const url = new URL(request.url);
-    if (url.searchParams.get("secret") === secret) return true;
-  }
+  // Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. No query-string
+  // secret: URLs end up in access logs.
+  if (secret) return header === `Bearer ${secret}`;
   return request.headers.get("x-vercel-cron") === "1" && !secret;
 }
 

@@ -42,10 +42,10 @@ const fieldClass = "min-h-11 w-full rounded-xl border border-[var(--line)] bg-[v
 const labelClass = "text-xs text-[var(--muted)]";
 const softBlue = "min-h-10 rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95";
 const softRose = "min-h-10 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FFE4E6] active:scale-95";
-const softGreen = "min-h-10 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 text-xs font-semibold text-[#16A34A] transition hover:bg-[#DCFCE7] active:scale-95";
-const undoPill = "min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-medium text-[#64748B] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-60";
+const softGreen = "min-h-10 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 text-xs font-semibold text-[#15803D] transition hover:bg-[#DCFCE7] active:scale-95";
+const undoPill = "min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-medium text-[#556377] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-60";
 const tabSelected = "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs";
-const tabUnselected = "border border-[#E2E8F0] bg-white/80 font-medium text-[#64748B] hover:text-[#1E293B]";
+const tabUnselected = "border border-[#E2E8F0] bg-white/80 font-medium text-[#556377] hover:text-[#1E293B]";
 
 function shiftMonthKey(monthKey: string, delta: number) {
   const next = shiftYearMonth(Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)), delta);
@@ -82,7 +82,7 @@ function TradeRow({
     ? "border-[#BFDBFE] bg-[#F0F7FF] text-[#2563EB]"
     : isSell
       ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
-      : "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A]";
+      : "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]";
   const pending = trade.action !== "dividend" && trade.settlement_status === "pending";
   const sub = [
     trade.action !== "dividend"
@@ -109,7 +109,7 @@ function TradeRow({
         </span>
         <span className="mt-0.5 block truncate text-[11px] tabular-nums text-[var(--muted)]">{sub}</span>
       </span>
-      <span className={`shrink-0 text-sm font-semibold tabular-nums ${isBuy ? "text-[var(--ink)]" : "text-[#16A34A]"}`}>
+      <span className={`shrink-0 text-sm font-semibold tabular-nums ${isBuy ? "text-[var(--ink)]" : "text-[#15803D]"}`}>
         {isBuy ? MINUS : "+"}{formatMoney(trade.total_amount, currency)}
       </span>
     </button>
@@ -721,7 +721,7 @@ export function StockPortfolioPanel({
                 <p className="truncate text-xs font-semibold text-[var(--ink)]">{shortDate(movement.date)} · {movement.title}</p>
                 <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">{movement.detail}</p>
               </div>
-              <p className={`shrink-0 text-sm font-semibold tabular-nums ${movement.direction === "in" ? "text-[#16A34A]" : "text-[var(--ink)]"}`}>
+              <p className={`shrink-0 text-sm font-semibold tabular-nums ${movement.direction === "in" ? "text-[#15803D]" : "text-[var(--ink)]"}`}>
                 {movement.amount === 0 ? "±" : movement.direction === "in" ? "+" : MINUS}{formatMoney(movement.amount, currency)}
               </p>
             </div>
@@ -790,7 +790,7 @@ export function StockPortfolioPanel({
         </div>
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
           <p className="text-[11px] text-[var(--muted)]">淨收付金額</p>
-          <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${statement.net > 0 ? "text-[#16A34A]" : "text-[var(--ink)]"}`}>
+          <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${statement.net > 0 ? "text-[#15803D]" : "text-[var(--ink)]"}`}>
             {statement.net > 0 ? "+" : statement.net < 0 ? MINUS : ""}{formatMoney(Math.abs(statement.net), currency)}
           </p>
           <dl className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-[var(--line)] pt-2.5 text-xs min-[420px]:grid-cols-2">

@@ -284,8 +284,8 @@ function GroupCard({
     group.kind === "hold"
       ? "bg-[#F0F7FF] text-[#2563EB] border border-[#BFDBFE] hover:bg-[#DBEAFE] active:scale-95 shadow-2xs"
       : group.kind === "split" || group.kind === "borrowed"
-        ? "bg-[#F0FDF4] text-[#16A34A] border border-[#BBF7D0] hover:bg-[#DCFCE7] active:scale-95 shadow-2xs"
-        : "bg-[#F0F9FF] text-[#0284C7] border border-[#BAE6FD] hover:bg-[#E0F2FE] active:scale-95 shadow-2xs";
+        ? "bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] hover:bg-[#DCFCE7] active:scale-95 shadow-2xs"
+        : "bg-[#F0F9FF] text-[#0369A1] border border-[#BAE6FD] hover:bg-[#E0F2FE] active:scale-95 shadow-2xs";
 
   const months = new Set(group.items.map((tx) => tx.date.slice(0, 7))).size;
   const span = months > 1 ? `${months} 個月 · ${group.items.length} 筆` : `${group.items.length} 筆`;

@@ -496,9 +496,9 @@ export function RecurringPage({
                     ? value === "expense"
                       ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-semibold text-[#DC2626] shadow-2xs"
                       : value === "income"
-                        ? "border-2 border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#16A34A] shadow-2xs"
+                        ? "border-2 border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#15803D] shadow-2xs"
                         : "border-2 border-[#93C5FD] bg-[#F0F7FF] font-semibold text-[#2563EB] shadow-2xs"
-                    : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B]",
+                    : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {label}

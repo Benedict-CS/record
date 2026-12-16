@@ -68,7 +68,7 @@ export function QuickTemplateBar() {
                   className={[
                     "flex min-h-11 flex-col justify-center rounded-full border px-3.5 py-1.5 text-left whitespace-nowrap transition active:scale-95 disabled:opacity-60",
                     done
-                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A] shadow-2xs"
+                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] shadow-2xs"
                       : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]",
                   ].join(" ")}
                 >
@@ -78,7 +78,7 @@ export function QuickTemplateBar() {
                   <span
                     className={[
                       "text-xs tabular-nums",
-                      done ? "text-[#16A34A]" : "text-[var(--muted)]",
+                      done ? "text-[#15803D]" : "text-[var(--muted)]",
                     ].join(" ")}
                   >
                     {TYPE_SIGN[template.type]}

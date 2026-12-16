@@ -68,11 +68,11 @@ export function BorrowedField({
             </span>
             {isEdit && enabled ? (
               borrowedSettled ? (
-                <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#16A34A]">
+                <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#15803D]">
                   已還給 {borrowedFrom.trim() || "他人"}
                 </span>
               ) : (
-                <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
+                <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#B45309]">
                   我欠別人
                 </span>
               )
@@ -150,8 +150,8 @@ export function BorrowedField({
                 onClick={() => onBorrowedSettledChange(!borrowedSettled)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-semibold shadow-2xs transition active:scale-95 border ${
                   borrowedSettled
-                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A] hover:bg-[#DCFCE7]"
-                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706] hover:bg-[#FEF3C7]"
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]"
+                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
                 }`}
               >
                 {borrowedSettled ? "改回我欠別人" : `✓ 已還給 ${borrowedFrom.trim() || "他人"}`}

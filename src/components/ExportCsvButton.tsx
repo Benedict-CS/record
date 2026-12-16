@@ -100,7 +100,7 @@ export function ExportCsvButton({
               "min-h-11 rounded-xl px-2 py-2 text-sm transition active:scale-95",
               scope === value
                 ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
-                : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B]",
+                : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B]",
             ].join(" ")}
           >
             {text}

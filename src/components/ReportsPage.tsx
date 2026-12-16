@@ -451,7 +451,7 @@ export function ReportsPage() {
                   "min-h-11 rounded-xl px-2 py-2 text-xs transition sm:text-sm",
                   scope === option.id
                     ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
-                    : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B] font-medium",
+                    : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B] font-medium",
                 ].join(" ")}
               >
                 {option.label}
@@ -579,7 +579,7 @@ export function ReportsPage() {
                           "inline-flex min-h-9 items-center rounded-lg px-3 text-[11px] transition active:opacity-80",
                           isSelected
                             ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
-                            : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B] font-medium",
+                            : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B] font-medium",
                         ].join(" ")}
                       >
                         {chip.label}
@@ -889,8 +889,8 @@ export function ReportsPage() {
                       pieKind === option.id
                         ? option.id === "expense"
                           ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-bold text-[#DC2626] shadow-2xs"
-                          : "border-2 border-[#86EFAC] bg-[#F0FDF4] font-bold text-[#16A34A] shadow-2xs"
-                        : "border border-[#E2E8F0] bg-white/80 text-[#64748B] hover:text-[#1E293B] font-medium",
+                          : "border-2 border-[#86EFAC] bg-[#F0FDF4] font-bold text-[#15803D] shadow-2xs"
+                        : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B] font-medium",
                     ].join(" ")}
                   >
                     {option.label}

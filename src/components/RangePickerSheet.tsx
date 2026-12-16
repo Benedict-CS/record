@@ -78,7 +78,7 @@ export function RangePickerSheet({
                 "min-h-10 rounded-lg text-xs sm:text-sm font-medium transition",
                 draft.mode === tab.id
                   ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                  : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
+                  : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
               ].join(" ")}
             >
               {tab.label}

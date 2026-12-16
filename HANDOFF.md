@@ -204,3 +204,10 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - Review/QA fixes, Home 「本月投資進度」 (`src/lib/insights/investment-progress.ts`), Holdings card statement detail (`src/lib/insights/card-statement-detail.ts`), no-interest monthly interest fix, desktop FAB placement, PwaUpdatePrompt snapshot fix.
 - Performance (6688179): indexed reads for invest/hold/credit-card rows, 200-row paging in Search and category detail; Search select-all only selects rendered rows.
 - The run stopped at ~03:08 on the 5-hour usage limit; three in-flight agents (perf equivalence review, contrast tokens, second visual QA) produced nothing usable. Follow-ups are listed at the end of `docs/IMPROVEMENT_LOG.md`.
+
+## 2026-12-16 morning follow-ups
+- Reviewed 6688179 indexed queries: equivalent to the old whole-book scans.
+- Visual QA round 2 done (calendar day panel, budgets, search, pending, settings backup, holdings detail, home insights). Fixed: InvestmentProgressCard now shows per-slot date chips + "本月買進 N 次"; BudgetsPage hides unset categories behind a toggle.
+- Contrast: `--muted` #52625a; text #64748B→#556377, #16A34A→#15803D, #0284C7→#0369A1, #D97706→#B45309.
+- New migration `029_stale_write_guard.sql` (BEFORE UPDATE trigger skipping writes with older `updated_at`). NOT applied yet: CLI has no access token here; apply via `npx supabase login` + `npx supabase db push`, or the SQL Editor.
+- `CRON_SECRET` set in Vercel production (Secret). Cron route now only accepts the Bearer header. Note: Vercel has no `SUPABASE_SERVICE_ROLE_KEY` / VAPID env vars, so the reminder cron returns 503 (no-admin) until those are configured.

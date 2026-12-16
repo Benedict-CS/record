@@ -848,7 +848,7 @@ export function HoldingsPage() {
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">待交割股票淨額</span>
-                  <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#16A34A]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
+                  <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#15803D]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
                 </div>
               ) : null}
               {creditSummary.totalUnpaidDebt > 0 ? (
@@ -1044,7 +1044,7 @@ export function HoldingsPage() {
                       <button
                         type="button"
                         onClick={() => void handleDelete(holding)}
-                        className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#64748B] transition hover:text-[#E11D48] active:scale-95"
+                        className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#556377] transition hover:text-[#E11D48] active:scale-95"
                       >
                         刪除
                       </button>

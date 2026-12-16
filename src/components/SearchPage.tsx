@@ -469,11 +469,11 @@ export function SearchPage() {
                           ? option.id === "expense"
                             ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] shadow-2xs font-bold"
                             : option.id === "income"
-                              ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] shadow-2xs font-bold"
+                              ? "bg-[#F0FDF4] text-[#15803D] border-2 border-[#86EFAC] shadow-2xs font-bold"
                               : option.id === "hold"
                                 ? "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] shadow-2xs font-bold"
                                 : "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                          : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
+                          : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
                       ].join(" ")}
                     >
                       {option.label}

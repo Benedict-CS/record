@@ -878,7 +878,7 @@ export function TransactionList({
                         ) : inlineAction === "reimburse" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0284C7] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0369A1] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
                             disabled={!reimbHolding}
                             aria-label={
                               reimbHolding
@@ -897,7 +897,7 @@ export function TransactionList({
                         ) : inlineAction === "split" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={
                               splitPendingRows.length === 1
                                 ? `收到 ${splitPendingRows[0].name} 的錢了`
@@ -919,7 +919,7 @@ export function TransactionList({
                         ) : inlineAction === "borrowed" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={`已還給 ${borrowedPayerName}`}
                             title={`已還給 ${borrowedPayerName}`}
                             onClick={() => void onMarkBorrowed(tx)}

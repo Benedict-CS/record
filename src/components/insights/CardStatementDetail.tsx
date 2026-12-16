@@ -70,7 +70,7 @@ export function CardStatementDetail({
                       待繳 {MINUS}{formatMoney(card.unpaidDebt, currency)}
                     </span>
                   ) : card.status === "paid" ? (
-                    <span className="shrink-0 font-semibold text-[#16A34A]">
+                    <span className="shrink-0 font-semibold text-[#15803D]">
                       已繳 {formatMoney(card.paidSinceClosing, currency)} ✓
                     </span>
                   ) : (

@@ -8,10 +8,10 @@ import { formatShares } from "@/lib/stocks";
 import type { Holding, StockTrade } from "@/lib/types";
 
 const SLOT_STYLE: Record<BuySlotStatus, string> = {
-  bought: "border-[#16A34A] bg-[#22C55E]",
-  missed: "border-[#E2E8F0] bg-[#E2E8F0]",
-  today: "border-[#2563EB] bg-[#DBEAFE]",
-  upcoming: "border-[#CBD5E1] bg-white",
+  bought: "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]",
+  missed: "border-[#E2E8F0] bg-[#F8FAFC] text-[#556377]",
+  today: "border-[#BFDBFE] bg-[#F0F7FF] text-[#2563EB]",
+  upcoming: "border-[var(--line)] bg-white text-[#556377]",
 };
 
 const SLOT_LABEL: Record<BuySlotStatus, string> = {
@@ -52,7 +52,7 @@ export function InvestmentProgressCard({
         {tw ? (
           <div className="space-y-1">
             <p className="text-sm text-[var(--ink)]">
-              <span className="font-semibold">0050 已買 {tw.buyDays}／{tw.slots.length} 次</span>
+              <span className="font-semibold">0050 本月買進 {tw.buyDays} 次</span>
               {tw.shares > 0 ? (
                 <span className="text-xs tabular-nums text-[var(--muted)]">
                   {" "}· 共 {formatShares(tw.shares)} · {formatMoney(tw.amount, "TWD")}
@@ -60,15 +60,20 @@ export function InvestmentProgressCard({
               ) : null}
             </p>
             {tw.slots.length > 0 ? (
-              <div className="flex gap-1" role="list" aria-label="0050 本月排程">
+              <div className="flex flex-wrap gap-1" role="list" aria-label="0050 本月排程">
                 {tw.slots.map((slot) => (
                   <span
                     key={slot.date}
                     role="listitem"
-                    title={`${formatMonthDay(slot.date)} ${SLOT_LABEL[slot.status]}`}
-                    aria-label={`${formatMonthDay(slot.date)} ${SLOT_LABEL[slot.status]}`}
-                    className={`h-1.5 flex-1 rounded-full border ${SLOT_STYLE[slot.status]}`}
-                  />
+                    className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] tabular-nums ${SLOT_STYLE[slot.status]}`}
+                  >
+                    {formatMonthDay(slot.date)}
+                    {slot.status === "upcoming" ? null : (
+                      <span className="font-medium">
+                        {slot.status === "bought" ? "✓" : SLOT_LABEL[slot.status]}
+                      </span>
+                    )}
+                  </span>
                 ))}
               </div>
             ) : null}
@@ -77,7 +82,7 @@ export function InvestmentProgressCard({
         {voo ? (
           <p className="text-xs">
             {voo.recorded ? (
-              <span className="font-semibold text-[#16A34A]">VOO 本月已記錄 ✓</span>
+              <span className="font-semibold text-[#15803D]">VOO 本月已記錄 ✓</span>
             ) : today < voo.date ? (
               <span className="text-[var(--muted)]">VOO {formatMonthDay(voo.date)} 定期定額</span>
             ) : (

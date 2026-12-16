@@ -141,7 +141,7 @@ export function HoldingFormSheet({
             <legend className="text-xs text-[var(--muted)]">市場</legend>
             <div className="grid grid-cols-2 gap-2">
               {([ ["TW", "台股 · TWD"], ["US", "美股 · USD"] ] as const).map(([value, label]) => (
-                <button key={value} type="button" disabled={Boolean(holding)} onClick={() => setMarket(value)} className={`min-h-10 rounded-xl px-3 text-xs transition disabled:opacity-70 ${market === value ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs" : "border border-[#E2E8F0] bg-white/80 font-medium text-[#64748B] hover:text-[#1E293B]"}`}>
+                <button key={value} type="button" disabled={Boolean(holding)} onClick={() => setMarket(value)} className={`min-h-10 rounded-xl px-3 text-xs transition disabled:opacity-70 ${market === value ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs" : "border border-[#E2E8F0] bg-white/80 font-medium text-[#556377] hover:text-[#1E293B]"}`}>
                   {label}
                 </button>
               ))}
@@ -303,7 +303,7 @@ export function HoldingFormSheet({
               type="button"
               disabled={saving}
               onClick={() => void onDelete(holding)}
-              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-medium text-[#64748B] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-60"
+              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-medium text-[#556377] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-60"
             >
               刪除這項資產
             </button>

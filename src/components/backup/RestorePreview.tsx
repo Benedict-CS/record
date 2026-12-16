@@ -162,7 +162,7 @@ export function RestorePreview({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="min-h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-medium text-[#64748B] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-50"
+          className="min-h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-medium text-[#556377] shadow-2xs transition hover:text-[#0F172A] active:scale-95 disabled:opacity-50"
         >
           取消
         </button>

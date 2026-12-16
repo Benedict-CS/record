@@ -96,7 +96,7 @@ export function BookFormSheet({
                       "min-h-11 rounded-full px-3 text-xs",
                       currency === item.value
                         ? "border border-[var(--accent)] bg-[#ECFDF5] text-[#0F7A5F] font-semibold"
-                        : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
+                        : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
                     ].join(" ")}
                   >
                     {item.label}

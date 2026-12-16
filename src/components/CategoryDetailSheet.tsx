@@ -191,11 +191,11 @@ export function CategoryDetailSheet({
                         ) : null}
                         {isBorrowed(tx) ? (
                           isBorrowedPending(tx) ? (
-                            <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#D97706]">
+                            <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#B45309]">
                               待還 · {borrowedPayer(tx)}
                             </span>
                           ) : (
-                            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-medium text-[#556377]">
                               已還 · {borrowedPayer(tx)}
                             </span>
                           )

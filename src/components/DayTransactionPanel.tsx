@@ -106,7 +106,7 @@ export function DayTransactionPanel({
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 text-xs font-semibold text-[#16A34A] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
         >
           <span aria-hidden className="text-sm leading-none">
             +

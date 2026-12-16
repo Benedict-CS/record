@@ -578,9 +578,9 @@ export function TransactionForm({
                   ? value === "expense"
                     ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-bold shadow-2xs"
                     : value === "income"
-                      ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-bold shadow-2xs"
+                      ? "bg-[#F0FDF4] text-[#15803D] border-2 border-[#86EFAC] font-bold shadow-2xs"
                       : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-bold shadow-2xs"
-                  : "bg-white/80 text-[#64748B] border border-[#E2E8F0] font-medium hover:text-[#1E293B]",
+                  : "bg-white/80 text-[#556377] border border-[#E2E8F0] font-medium hover:text-[#1E293B]",
               ].join(" ")}
             >
               {label}

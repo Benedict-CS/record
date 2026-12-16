@@ -171,8 +171,8 @@ export function UpcomingRecurring() {
                 onClick={(e) => void handlePostNow(e, { rule, next })}
                 className={`shrink-0 min-h-9 min-w-[76px] rounded-xl px-3 py-1.5 text-center text-xs font-medium shadow-2xs transition active:scale-95 disabled:opacity-60 ${
                   isTomorrow
-                    ? "border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]"
-                    : "border border-[#BBF7D0] bg-[#F0FDF4] font-semibold text-[#16A34A] hover:bg-[#DCFCE7]"
+                    ? "border border-[#E2E8F0] bg-[#F8FAFC] text-[#556377] hover:text-[#0F172A]"
+                    : "border border-[#BBF7D0] bg-[#F0FDF4] font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
                 }`}
               >
                 {postingId === rule.id

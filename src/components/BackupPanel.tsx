@@ -303,7 +303,7 @@ export function BackupPanel() {
               <button
                 type="button"
                 onClick={resetPick}
-                className="min-h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-medium text-[#64748B] shadow-2xs transition hover:text-[#0F172A] active:scale-95"
+                className="min-h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-medium text-[#556377] shadow-2xs transition hover:text-[#0F172A] active:scale-95"
               >
                 取消
               </button>
@@ -346,7 +346,7 @@ export function BackupPanel() {
             type="button"
             onClick={() => void onUndo()}
             disabled={busy !== null}
-            className="inline-flex min-h-11 items-center text-xs text-[#64748B] underline-offset-2 hover:text-[#0F172A] hover:underline disabled:opacity-50"
+            className="inline-flex min-h-11 items-center text-xs text-[#556377] underline-offset-2 hover:text-[#0F172A] hover:underline disabled:opacity-50"
           >
             {busy === "undo" ? "正在復原…" : `復原上一次還原（回到 ${formatShort(snapshotAt)} 之前）`}
           </button>

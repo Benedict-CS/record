@@ -89,6 +89,7 @@ export function BudgetsPage() {
   const [scope, setScope] = useState<BudgetScope>("year");
   const [year, setYear] = useState(() => currentYear);
   const [month, setMonth] = useState(() => currentMonthNum);
+  const [showUnset, setShowUnset] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
@@ -300,6 +301,14 @@ export function BudgetsPage() {
     return fallback !== undefined && fallback > 0 ? String(fallback) : "";
   }
 
+  // Categories without a budget hide behind a toggle so the page stays short.
+  const setCategories = categories.filter(
+    (category) =>
+      (effectiveCategoryBudgets[category.id]?.amount ?? 0) > 0 ||
+      currentDraft(category.id) !== "",
+  );
+  const unsetCount = categories.length - setCategories.length;
+
   /** True when the row has an edited value that differs from what is saved. */
   function isDirty(categoryId: string | null, saved?: number) {
     const key = draftKey(categoryId);
@@ -440,7 +449,7 @@ export function BudgetsPage() {
                   "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition",
                   scope === option.id
                     ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                    : "bg-white/80 text-[#64748B] border border-[#E2E8F0] hover:text-[#1E293B]",
+                    : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
                 ].join(" ")}
               >
                 {option.label}
@@ -650,7 +659,7 @@ export function BudgetsPage() {
               </p>
             </div>
             <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {categories.map((category) => {
+              {(showUnset ? categories : setCategories).map((category) => {
                 const effective = effectiveCategoryBudgets[category.id] ?? {
                   amount: 0,
                   source: "none",
@@ -801,6 +810,19 @@ export function BudgetsPage() {
                 );
               })}
             </ul>
+            {unsetCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowUnset((value) => !value)}
+                aria-expanded={showUnset}
+                className="flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)] text-sm text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-[0.99]"
+              >
+                {showUnset
+                  ? "收起未設定預算的分類"
+                  : `設定其他分類預算（${unsetCount} 個未設定）`}
+                <span aria-hidden className={`transition-transform ${showUnset ? "-rotate-90" : "rotate-90"}`}>›</span>
+              </button>
+            ) : null}
             {categories.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
                 還沒有支出分類，請先到「分類」新增。

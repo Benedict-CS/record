@@ -880,9 +880,9 @@ export function TransactionEditor({
                         ? value === "expense"
                           ? "bg-[#FEF2F2] text-[#DC2626] border-2 border-[#FCA5A5] font-bold shadow-2xs"
                           : value === "income"
-                            ? "bg-[#F0FDF4] text-[#16A34A] border-2 border-[#86EFAC] font-bold shadow-2xs"
+                            ? "bg-[#F0FDF4] text-[#15803D] border-2 border-[#86EFAC] font-bold shadow-2xs"
                             : "bg-[#F0F7FF] text-[#2563EB] border-2 border-[#93C5FD] font-bold shadow-2xs"
-                        : "bg-white/80 text-[#64748B] border border-[#E2E8F0] font-medium hover:text-[#1E293B]",
+                        : "bg-white/80 text-[#556377] border border-[#E2E8F0] font-medium hover:text-[#1E293B]",
                     ].join(" ")}
                   >
                     {label}
@@ -1193,7 +1193,7 @@ export function TransactionEditor({
                 type="button"
                 disabled={marking || !reimbHolding}
                 onClick={() => void onMarkReimbursed()}
-                className="min-h-12 w-full rounded-xl bg-[#F0F9FF] text-[#0284C7] border border-[#BAE6FD] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-60 transition"
+                className="min-h-12 w-full rounded-xl bg-[#F0F9FF] text-[#0369A1] border border-[#BAE6FD] px-4 py-2.5 text-sm font-semibold shadow-2xs hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-60 transition"
               >
                 {marking
                   ? "處理中…"
