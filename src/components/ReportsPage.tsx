@@ -459,6 +459,14 @@ export function ReportsPage() {
             ))}
           </div>
 
+          {/* Investments first: the user checks them before the period totals. */}
+          <StockReportCard
+            summary={stockPeriod}
+            scopeWord={scopeWord}
+            currency={currency}
+            quotes={twQuotes}
+          />
+
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4">
             {scope === "all" ? (
               <div className="mb-3 text-center">
@@ -660,14 +668,6 @@ export function ReportsPage() {
               periodLabel={periodWord}
             />
           </section>
-
-          {/* Investments right under the period header: the first thing checked. */}
-          <StockReportCard
-            summary={stockPeriod}
-            scopeWord={scopeWord}
-            currency={currency}
-            quotes={twQuotes}
-          />
 
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
           {hasPreviousPeriod ? (
