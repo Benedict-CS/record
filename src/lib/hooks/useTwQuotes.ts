@@ -3,11 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { updateStockMarketPrice } from "@/lib/db/stock-trades";
 import type { StockQuote } from "@/lib/quotes/finnhub";
+import { latestTwCloseDate, latestUsCloseDate, shouldRefetchQuotes } from "@/lib/quotes/market-close";
 import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
-/** Owner checks P&L once a day: refetch at most twice a day per device. */
-const REFRESH_MS = 12 * 60 * 60 * 1000;
 
 interface StoredQuotes {
   fetchedAt: number;
@@ -33,14 +32,26 @@ function writeStored(key: string, value: StoredQuotes) {
 }
 
 /** Fetch one market's quotes, served from localStorage while fresh. */
-function useMarketQuotes(storageKey: string, endpoint: string, param: string, codes: string) {
+function useMarketQuotes(
+  storageKey: string,
+  endpoint: string,
+  param: string,
+  codes: string,
+  latestCloseDate: () => string,
+) {
   const [quotes, setQuotes] = useState<StockQuote[]>([]);
   useEffect(() => {
     if (!codes) return;
     let cancelled = false;
     const stored = readStored(storageKey);
     const sameCodes = stored?.codes === codes;
-    const fresh = stored && sameCodes && Date.now() - stored.fetchedAt < REFRESH_MS;
+    // Fetch only once a newer close should exist (after 台股 15:00 / 美股 close),
+    // so a normal day is one request per market, right after the close.
+    const fresh = Boolean(stored && sameCodes) && !shouldRefetchQuotes({
+      cachedDates: stored?.quotes.map((quote) => quote.date) ?? [],
+      fetchedAt: stored?.fetchedAt ?? null,
+      expectedDate: latestCloseDate(),
+    });
     if (stored && sameCodes) {
       window.requestAnimationFrame(() => {
         if (!cancelled) setQuotes(stored.quotes);
@@ -62,7 +73,7 @@ function useMarketQuotes(storageKey: string, endpoint: string, param: string, co
     return () => {
       cancelled = true;
     };
-  }, [storageKey, endpoint, param, codes]);
+  }, [storageKey, endpoint, param, codes, latestCloseDate]);
   return quotes;
 }
 
@@ -83,8 +94,8 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
   );
   const twCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market !== "US")), [stocks]);
   const usCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market === "US")), [stocks]);
-  const tw = useMarketQuotes("record_tw_quotes_v1", "/api/quotes/tw", "codes", twCodes);
-  const us = useMarketQuotes("record_us_quotes_v1", "/api/quotes/us", "symbols", usCodes);
+  const tw = useMarketQuotes("record_tw_quotes_v1", "/api/quotes/tw", "codes", twCodes, latestTwCloseDate);
+  const us = useMarketQuotes("record_us_quotes_v1", "/api/quotes/us", "symbols", usCodes, latestUsCloseDate);
   const byCode = useMemo(() => new Map([...tw, ...us].map((q) => [q.code.toUpperCase(), q])), [tw, us]);
 
   // Persist new closes; skipped when the stored price already matches.
