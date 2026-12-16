@@ -671,6 +671,8 @@ export function StockPortfolioPanel({
       if (due > today) return `儲存後改回待交割，${shortDate(due)} 自動交割`;
       return `已交割 ${shortDate(due)}`;
     }
+    // US 圈存 trades only settle through 確認實扣 with the real amount.
+    if (editingIsUs) return `圈存中 · ${shortDate(due)} 扣款後到「圈存中」按「確認實扣」`;
     if (due <= today) return "交割日已到，儲存後立即交割";
     if (!editingTrade.bank_holding_id && !editingTrade.source_tx_id) {
       return `${shortDate(due)} 交割 · 尚未指定${editingTrade.action === "sell" ? "入帳" : "扣款"}帳戶`;
