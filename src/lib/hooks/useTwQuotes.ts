@@ -6,8 +6,8 @@ import type { StockQuote } from "@/lib/quotes/finnhub";
 import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
-/** End-of-day / delayed data: refetching more often only burns requests. */
-const REFRESH_MS = 2 * 60 * 60 * 1000;
+/** Owner checks P&L once a day: refetch at most twice a day per device. */
+const REFRESH_MS = 12 * 60 * 60 * 1000;
 
 interface StoredQuotes {
   fetchedAt: number;

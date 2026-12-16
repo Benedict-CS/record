@@ -219,6 +219,23 @@ export function StockPortfolioPanel({
   const currentMonth = today.slice(0, 7);
   const [statementMonth, setStatementMonth] = useState(currentMonth);
   const statement = useMemo(() => summarizeStockStatement(trades, statementMonth), [trades, statementMonth]);
+  // One block per stock (台股 first, then 美股), each with its own subtotal.
+  const statementGroups = useMemo(() => {
+    const byHolding = new Map<string, StockTrade[]>();
+    for (const trade of statement.trades) {
+      byHolding.set(trade.holding_id, [...(byHolding.get(trade.holding_id) ?? []), trade]);
+    }
+    return [...byHolding.entries()]
+      .map(([holdingId, rows]) => ({
+        holding: holdings.find((row) => row.id === holdingId),
+        rows,
+        summary: summarizeStockStatement(rows, statementMonth),
+      }))
+      .sort((a, b) =>
+        Number(a.holding?.market === "US") - Number(b.holding?.market === "US") ||
+        String(a.holding?.ticker ?? "").localeCompare(String(b.holding?.ticker ?? "")),
+      );
+  }, [holdings, statement.trades, statementMonth]);
   const firstTradeMonth = trades.at(-1)?.trade_date.slice(0, 7) ?? currentMonth;
   const [shares, setShares] = useState("");
   const [price, setPrice] = useState("");
@@ -1072,16 +1089,47 @@ export function StockPortfolioPanel({
             {trades.length === 0 ? "還沒有交易。按上方「買進」記第一筆。" : "這個月沒有交易。"}
           </p>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-            {statement.trades.map((trade) => (
-              <TradeRow
-                key={trade.id}
-                trade={trade}
-                holding={holdings.find((row) => row.id === trade.holding_id)}
-                currency={currency}
-                onOpen={openEditTrade}
-              />
-            ))}
+          <div className="space-y-2">
+            {statementGroups.map(({ holding, rows, summary: group }) => {
+              const parts = [
+                group.paid > 0 ? `買 ${formatMoney(group.paid, currency)}` : "",
+                group.received > 0 ? `賣 ${formatMoney(group.received, currency)}` : "",
+                group.fees > 0 ? `手續費 ${formatMoney(group.fees, currency)}` : "",
+                group.taxes > 0 ? `交易稅 ${formatMoney(group.taxes, currency)}` : "",
+              ].filter(Boolean);
+              return (
+                <div key={holding?.id ?? rows[0].holding_id} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+                  <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] bg-[var(--paper)] px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                        {holding?.ticker || holding?.name || "股票"}
+                        {holding?.ticker && holding.name !== holding.ticker ? (
+                          <span className="ml-1 text-[11px] font-normal text-[var(--muted)]">{holding.name}</span>
+                        ) : null}
+                        <span className="ml-1.5 rounded-md border border-[var(--line)] bg-white px-1 py-px text-[10px] font-medium text-[var(--muted)]">
+                          {holding?.market === "US" ? "美股" : "台股"} · {rows.length} 筆
+                        </span>
+                      </p>
+                      {parts.length ? (
+                        <p className="mt-0.5 text-[11px] tabular-nums text-[var(--muted)]">{parts.join(" · ")}</p>
+                      ) : null}
+                    </div>
+                    <p className={`shrink-0 text-sm font-semibold tabular-nums ${group.net > 0 ? "text-[#15803D]" : "text-[var(--ink)]"}`}>
+                      {group.net > 0 ? "+" : group.net < 0 ? MINUS : ""}{formatMoney(Math.abs(group.net), currency)}
+                    </p>
+                  </div>
+                  {rows.map((trade) => (
+                    <TradeRow
+                      key={trade.id}
+                      trade={trade}
+                      holding={holding}
+                      currency={currency}
+                      onOpen={openEditTrade}
+                    />
+                  ))}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
