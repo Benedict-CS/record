@@ -2288,7 +2288,8 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
       if (isPendingBorrowedExpense) {
         // It is a real personal expense/liability, but not a cash outflow yet.
         borrowedPending += borrowedAmount(tx);
-        borrowedPendingSpend += tx.amount;
+        // Net of received reimbursement / settled splits, same as categoryBreakdown.
+        borrowedPendingSpend += expenseDisplayAmount(tx);
       } else {
         expense += tx.amount;
       }

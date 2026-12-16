@@ -627,7 +627,15 @@ export function HoldingsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (!params.has("editStockTrade") && !params.has("buyStock")) return;
+    if (params.get("updateCardDebt") === "1") {
+      // From the home 卡費帳單核對 card: open 更新待繳卡費 directly.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("updateCardDebt");
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      window.requestAnimationFrame(() => setDebtSheetOpen(true));
+      return;
+    }
+    if (!params.has("editStockTrade") && !params.has("buyStock") && !params.has("dividendStock")) return;
     const frame = window.requestAnimationFrame(() => setKindFilter("stock"));
     return () => window.cancelAnimationFrame(frame);
   }, []);

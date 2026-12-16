@@ -38,6 +38,8 @@ import {
 } from "@/lib/hooks/useLedgerData";
 import type { Transaction } from "@/lib/types";
 import { statementDueDate } from "@/lib/credit-card";
+import { CardStatementCheckCard } from "@/components/CardStatementCheckCard";
+import { DividendNoticeCard } from "@/components/DividendNoticeCard";
 
 export function HomePage() {
   const ready = useSeedReady();
@@ -283,7 +285,14 @@ export function HomePage() {
               </Link>
             ) : null}
           </div>
+          <CardStatementCheckCard
+            statementDate={creditSummary.statementDate}
+            dueDate={creditSummary.dueDate}
+            unpaid={creditSummary.totalUnpaidDebt}
+            hasCards={creditSummary.accounts.length > 0}
+          />
           <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
+          <DividendNoticeCard holdings={holdings} trades={stockTrades} />
           <InvestmentProgressCard holdings={holdings} trades={stockTrades} />
           <BackupNudge />
           <UpcomingRecurring />

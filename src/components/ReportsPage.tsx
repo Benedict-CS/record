@@ -465,6 +465,7 @@ export function ReportsPage() {
             scopeWord={scopeWord}
             currency={currency}
             quotes={twQuotes}
+            usdTwdRate={book?.stock_usd_twd_rate ?? 0}
           />
 
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4">

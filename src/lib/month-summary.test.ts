@@ -321,4 +321,33 @@ const cardFlow = computeAccountFlowTotals(
 );
 assert(cardFlow.transferIn === 500 && cardFlow.expense === 1200, "card accountFlowTotals tracks transferIn and expense");
 
+// Pending borrowed expense with received reimbursement / settled split:
+// selfPay must subtract them exactly like categoryBreakdown does.
+const borrowedWithRecoveries = [
+  tx({ type: "expense", amount: 300, date: "2026-09-01" }),
+  tx({
+    type: "expense",
+    amount: 1000,
+    date: "2026-09-02",
+    borrowed_from: "小明",
+    borrowed_settled: false,
+    reimbursable_amount: 400,
+    reimbursement_status: "received",
+    splits: [
+      { name: "阿華", amount: 200, settled: true },
+      { name: "阿美", amount: 100, settled: false },
+    ],
+  }),
+];
+const recoveredSummary = monthSummary(borrowedWithRecoveries);
+const recoveredBreakdownTotal = categoryBreakdown(borrowedWithRecoveries, [], "expense")
+  .reduce((sum, row) => sum + row.amount, 0);
+assert(recoveredBreakdownTotal === 700, "categoryBreakdown nets borrowed recoveries (300 + 1000-400-200)");
+assert(recoveredSummary.selfPay === 700, "selfPay nets received reimbursement and settled split on pending borrowed");
+assert(recoveredSummary.selfPay === recoveredBreakdownTotal, "selfPay matches categoryBreakdown total");
+assert(recoveredSummary.expense === 300, "pending borrowed still excluded from cash expense");
+assert(recoveredSummary.borrowedPending === 1000, "amount owed to lender unchanged");
+assert(recoveredSummary.reimbursableReceived === 0, "borrowed received reimbursement not double-subtracted via reimbursableReceived");
+assert(recoveredSummary.outflow === 700, "outflow follows netted selfPay");
+
 console.log("month-summary tests passed");

@@ -2,59 +2,46 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { updateStockMarketPrice } from "@/lib/db/stock-trades";
-import type { TwQuote } from "@/lib/quotes/twse";
+import type { StockQuote } from "@/lib/quotes/finnhub";
 import { runSync } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
-const STORAGE_KEY = "record_tw_quotes_v1";
-/** End-of-day data: refetching more often than this only burns requests. */
+/** End-of-day / delayed data: refetching more often only burns requests. */
 const REFRESH_MS = 2 * 60 * 60 * 1000;
 
 interface StoredQuotes {
   fetchedAt: number;
   codes: string;
-  quotes: TwQuote[];
+  quotes: StockQuote[];
 }
 
-function readStored(): StoredQuotes | null {
+function readStored(key: string): StoredQuotes | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as StoredQuotes) : null;
   } catch {
     return null;
   }
 }
 
-function writeStored(value: StoredQuotes) {
+function writeStored(key: string, value: StoredQuotes) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Storage blocked (private mode): quotes just refetch next time.
   }
 }
 
-/**
- * Latest TWSE closes for the book's Taiwan stocks. Also writes the close into
- * each holding's market_price when it changed (about one write per stock per
- * trading day), so 現值／未實現 everywhere follow the market.
- */
-export function useTwQuotes(holdings: readonly Holding[]): Map<string, TwQuote> {
-  const twStocks = useMemo(
-    () => holdings.filter((h) => h.kind === "stock" && !h.deleted_at && h.market !== "US" && h.ticker),
-    [holdings],
-  );
-  const codes = useMemo(
-    () => [...new Set(twStocks.map((h) => String(h.ticker).toUpperCase()))].sort().join(","),
-    [twStocks],
-  );
-  const [quotes, setQuotes] = useState<TwQuote[]>([]);
-
+/** Fetch one market's quotes, served from localStorage while fresh. */
+function useMarketQuotes(storageKey: string, endpoint: string, param: string, codes: string) {
+  const [quotes, setQuotes] = useState<StockQuote[]>([]);
   useEffect(() => {
     if (!codes) return;
     let cancelled = false;
-    const stored = readStored();
-    const fresh = stored && stored.codes === codes && Date.now() - stored.fetchedAt < REFRESH_MS;
-    if (stored && stored.codes === codes) {
+    const stored = readStored(storageKey);
+    const sameCodes = stored?.codes === codes;
+    const fresh = stored && sameCodes && Date.now() - stored.fetchedAt < REFRESH_MS;
+    if (stored && sameCodes) {
       window.requestAnimationFrame(() => {
         if (!cancelled) setQuotes(stored.quotes);
       });
@@ -64,24 +51,46 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, TwQuote> 
         cancelled = true;
       };
     }
-    void fetch(`/api/quotes/tw?codes=${encodeURIComponent(codes)}`)
+    void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { quotes?: TwQuote[] } | null) => {
+      .then((body: { quotes?: StockQuote[] } | null) => {
         if (cancelled || !body?.quotes) return;
-        writeStored({ fetchedAt: Date.now(), codes, quotes: body.quotes });
+        writeStored(storageKey, { fetchedAt: Date.now(), codes, quotes: body.quotes });
         setQuotes(body.quotes);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [codes]);
+  }, [storageKey, endpoint, param, codes]);
+  return quotes;
+}
+
+function tickerCodes(stocks: readonly Holding[]) {
+  return [...new Set(stocks.map((h) => String(h.ticker).toUpperCase()))].sort().join(",");
+}
+
+/**
+ * Latest closes for the book's stocks: TWSE for 台股, Finnhub for US (VOO).
+ * Also writes each close into the holding's market_price when it changed
+ * (about one write per stock per trading day), so 現值／未實現 follow the
+ * market everywhere. Keys of the returned map are upper-case tickers.
+ */
+export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuote> {
+  const stocks = useMemo(
+    () => holdings.filter((h) => h.kind === "stock" && !h.deleted_at && h.ticker),
+    [holdings],
+  );
+  const twCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market !== "US")), [stocks]);
+  const usCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market === "US")), [stocks]);
+  const tw = useMarketQuotes("record_tw_quotes_v1", "/api/quotes/tw", "codes", twCodes);
+  const us = useMarketQuotes("record_us_quotes_v1", "/api/quotes/us", "symbols", usCodes);
+  const byCode = useMemo(() => new Map([...tw, ...us].map((q) => [q.code.toUpperCase(), q])), [tw, us]);
 
   // Persist new closes; skipped when the stored price already matches.
   useEffect(() => {
-    if (quotes.length === 0) return;
-    const byCode = new Map(quotes.map((q) => [q.code, q]));
-    const stale = twStocks.filter((h) => {
+    if (byCode.size === 0) return;
+    const stale = stocks.filter((h) => {
       const quote = byCode.get(String(h.ticker).toUpperCase());
       return quote && Math.abs((h.market_price ?? 0) - quote.close) >= 0.005;
     });
@@ -93,7 +102,7 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, TwQuote> 
       }
       void runSync();
     })();
-  }, [quotes, twStocks]);
+  }, [byCode, stocks]);
 
-  return useMemo(() => new Map(quotes.map((q) => [q.code, q])), [quotes]);
+  return byCode;
 }

@@ -37,25 +37,28 @@ export function StockReportCard({
   scopeWord,
   currency,
   quotes,
+  usdTwdRate = 0,
 }: {
   summary: StockPeriodSummary;
   /** 本月 / 本年 / 此期 / 全部 */
   scopeWord: string;
   currency?: MoneyCurrency;
-  /** Latest TWSE closes by ticker (台股 only). */
+  /** Latest closes by ticker (TWSE for 台股, Finnhub for US). */
   quotes?: ReadonlyMap<string, TwQuote>;
+  /** USD/TWD reference rate; US rows are only valued when it is known. */
+  usdTwdRate?: number;
 }) {
   const { tickers } = summary;
   if (tickers.length === 0 && summary.tradeCount === 0) return null;
   const quoteOf = (row: (typeof tickers)[number]) =>
-    row.market !== "US" && row.holding.ticker && row.currentShares > 0
+    row.holding.ticker && row.currentShares > 0 && (row.market !== "US" || usdTwdRate > 0)
       ? quotes?.get(row.holding.ticker.toUpperCase())
       : undefined;
   const valued = tickers
     .map((row) => {
       const quote = quoteOf(row);
       if (!quote) return null;
-      const value = Math.round(row.currentShares * quote.close);
+      const value = Math.round(row.currentShares * quote.close * (row.market === "US" ? usdTwdRate : 1));
       return { id: row.holding.id, quote, value, pnl: value - row.costBasis, cost: row.costBasis };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -106,7 +109,7 @@ export function StockReportCard({
               {valued.length > 0 ? (
                 <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[var(--paper)] px-3 py-2 tabular-nums">
                   <span className="text-[11px] text-[var(--muted)]">
-                    {allValued ? "" : "台股"}現值{quoteDate ? `（${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤）` : ""}{" "}
+                    {allValued ? "" : "已報價"}現值{quoteDate ? `（${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤）` : ""}{" "}
                     <span className="text-sm font-semibold text-[var(--ink)]">{formatMoney(valuedValue, currency)}</span>
                   </span>
                   <span className={`text-sm font-semibold ${pnlTone(valuedPnl)}`}>

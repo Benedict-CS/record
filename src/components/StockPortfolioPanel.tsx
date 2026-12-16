@@ -427,8 +427,11 @@ export function StockPortfolioPanel({
         tax_twd: isUs ? usTaxTwd : taxValue,
         funded_by_dividend: action === "buy" && fundedByDividend,
       });
-      // A 圈存 amount carries a buffer, so only a real deduction seeds the reference rate.
-      if (isUs && !usAwaiting && usdTwdRate === 0) await updateStockUsdTwdRate(bookId, effectiveFx);
+      // Each real deduction becomes the new reference rate (a 圈存 amount carries
+      // a ×1.05 buffer, so it never does). Dividends keep the rate untouched.
+      if (isUs && !usAwaiting && action !== "dividend" && actualTwdValue > 0 && effectiveFx > 0) {
+        await updateStockUsdTwdRate(bookId, effectiveFx);
+      }
       void runSync();
       const message = action === "dividend"
         ? `已記錄股利，入帳到 ${selectedBankName}`
@@ -498,7 +501,8 @@ export function StockPortfolioPanel({
     try {
       await confirmUsStockTrade(confirmTrade.id, value, confirmTrade.bank_holding_id || defaultBankId || undefined);
       const nativeNet = (confirmTrade.native_amount ?? 0) + (confirmTrade.native_fee ?? 0);
-      if (bookId && usdTwdRate === 0 && nativeNet > 0) await updateStockUsdTwdRate(bookId, value / nativeNet);
+      // The latest actual deduction is the best USD/TWD for valuing US holdings.
+      if (bookId && nativeNet > 0) await updateStockUsdTwdRate(bookId, value / nativeNet);
       void runSync();
       const diff = roundMoney(confirmTrade.total_amount - value);
       show(
@@ -605,6 +609,25 @@ export function StockPortfolioPanel({
       if (prefill.fee) setFee(prefill.fee);
       if (prefill.twd) setActualTwd(prefill.twd);
     }
+    // openTrade only reads current props; run once when holdings are available.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdings]);
+
+  // 記錄股利 link from the home dividend notice: /holdings?dividendStock=0050&amount=160
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ticker = params.get("dividendStock");
+    if (!ticker) return;
+    const holding = holdings.find((row) => row.ticker?.toUpperCase() === ticker.toUpperCase());
+    if (!holding) return;
+    const amount = Number(params.get("amount"));
+    const url = new URL(window.location.href);
+    for (const key of ["dividendStock", "amount"]) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    window.requestAnimationFrame(() => {
+      openTrade(holding, "dividend");
+      if (Number.isFinite(amount) && amount > 0) setPrice(String(amount));
+    });
     // openTrade only reads current props; run once when holdings are available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdings]);
