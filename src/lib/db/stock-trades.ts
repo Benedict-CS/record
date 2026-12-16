@@ -704,3 +704,23 @@ export async function createStockHolding(
   await db.holdings.add(holding);
   return holding;
 }
+
+/** Find a live stock by ticker in this book, or create it (used by deep links). */
+export async function findOrCreateStockHolding(
+  bookId: string,
+  input: { ticker: string; name?: string; market: "TW" | "US"; institution?: string },
+): Promise<Holding> {
+  const ticker = input.ticker.trim().toUpperCase();
+  const existing = await db.holdings
+    .where("book_id")
+    .equals(bookId)
+    .filter((row) => row.kind === "stock" && !row.deleted_at && row.ticker?.toUpperCase() === ticker)
+    .first();
+  if (existing) return existing;
+  return createStockHolding(bookId, {
+    ticker,
+    name: input.name?.trim() || ticker,
+    market: input.market,
+    institution: input.institution ?? "",
+  });
+}

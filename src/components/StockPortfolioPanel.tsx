@@ -9,6 +9,7 @@ import {
   assignStockTradeBank,
   confirmUsStockTrade,
   createStockTrade,
+  findOrCreateStockHolding,
   resyncStockHoldings,
   settleStockTrade,
   softDeleteStockTrade,
@@ -539,10 +540,12 @@ export function StockPortfolioPanel({
     const holdingId = params.get("buyStock");
     if (!holdingId) return;
     // Accept a holding id or a ticker such as VOO / 0050.
-    const holding =
+    const found =
       holdings.find((row) => row.id === holdingId) ??
       holdings.find((row) => row.ticker?.toUpperCase() === holdingId.toUpperCase());
-    if (!holding) return;
+    // `market=US` links (e.g. the first VOO buy) may create the stock first.
+    const createUs = !found && params.get("market") === "US" && /^[A-Za-z.]{1,6}$/.test(holdingId) && bookId;
+    if (!found && !createUs) return;
     const requested = params.get("date") ?? "";
     const tradeDate = /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayLocal() ? requested : todayLocal();
     const numberParam = (key: string) => {
@@ -556,11 +559,30 @@ export function StockPortfolioPanel({
       twd: numberParam("twd"),
     };
     const url = new URL(window.location.href);
-    for (const key of ["buyStock", "date", "shares", "price", "fee", "twd"]) url.searchParams.delete(key);
+    const stockName = params.get("name") ?? "";
+    for (const key of ["buyStock", "date", "shares", "price", "fee", "twd", "market", "name"]) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-    // No cancel on cleanup: the params are already consumed, so a holdings
-    // refresh before this frame must not drop the sheet.
-    window.requestAnimationFrame(() => {
+    const open = (holding: Holding) => {
+      // No cancel on cleanup: the params are already consumed, so a holdings
+      // refresh before this frame must not drop the sheet.
+      window.requestAnimationFrame(() => openWithPrefill(holding));
+    };
+    if (found) {
+      open(found);
+    } else if (bookId) {
+      void findOrCreateStockHolding(bookId, {
+        ticker: holdingId,
+        name: stockName,
+        market: "US",
+        institution: "國泰證券",
+      })
+        .then((holding) => {
+          void runSync();
+          open(holding);
+        })
+        .catch((cause) => show(cause instanceof Error ? cause.message : "新增股票失敗", { variant: "error" }));
+    }
+    function openWithPrefill(holding: Holding) {
       openTrade(holding, "buy");
       setDate(tradeDate);
       setSettlementDate(settlementDateFor(holding, tradeDate));
@@ -571,7 +593,7 @@ export function StockPortfolioPanel({
       if (prefill.price) setPrice(prefill.price);
       if (prefill.fee) setFee(prefill.fee);
       if (prefill.twd) setActualTwd(prefill.twd);
-    });
+    }
     // openTrade only reads current props; run once when holdings are available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdings]);

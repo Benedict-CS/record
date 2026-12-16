@@ -212,7 +212,6 @@ export function ReportsPage() {
     () => categoryBreakdown(activeTransactions, categories, pieKind),
     [activeTransactions, categories, pieKind],
   );
-  const ranking = useMemo(() => breakdown.slice(0, 5), [breakdown]);
   const monthlyTotals = useMemo(
     () => monthlyTotalsForYear(scope === "year" ? activeTransactions : yearTransactions),
     [scope, activeTransactions, yearTransactions],
@@ -391,7 +390,6 @@ export function ReportsPage() {
           : "全部消費最多";
   const periodWord = scope === "month" ? "本月" : scope === "year" ? "本年" : "此期";
   const scopeWord = scope === "all" ? "累計" : periodWord;
-  const rankingTitle = `${pieKind === "expense" ? "支出" : "收入"}排行 TOP 5`;
 
   function shiftPeriod(delta: number) {
     if (scope === "month") {
@@ -910,68 +908,6 @@ export function ReportsPage() {
             />
           </section>
 
-          <section className="space-y-2">
-            <h2 className="flex min-h-9 items-center text-sm font-semibold text-[var(--ink)]">
-              {rankingTitle}
-            </h2>
-            {ranking.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
-                此期間尚無資料
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {ranking.map((item, index) => (
-                  <li key={item.categoryId ?? item.name}>
-                    <button
-                      type="button"
-                      onClick={() => setDetail({ ...item, kind: pieKind })}
-                      className="flex min-h-[56px] w-full items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-left transition active:bg-[var(--paper)]"
-                    >
-                      <span className="w-4 shrink-0 text-sm font-semibold tabular-nums text-[var(--muted)]">
-                        {index + 1}
-                      </span>
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: item.color }}
-                        aria-hidden
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm text-[var(--ink)]">
-                              {item.name}
-                            </span>
-                            {item.treatAmount ? (
-                              <span className="block truncate text-[10px] font-medium text-rose-700">
-                                含請客 {formatMoney(item.treatAmount, currency)}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="shrink-0 text-sm font-medium tabular-nums text-[var(--ink)]">
-                            {formatMoney(item.amount, currency)}
-                          </span>
-                        </span>
-                        <span className="mt-1.5 flex items-center gap-2">
-                          <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--paper)]">
-                            <span
-                              className="block h-full rounded-full"
-                              style={{
-                                width: `${Math.max(item.percent, 2)}%`,
-                                backgroundColor: item.color,
-                              }}
-                            />
-                          </span>
-                          <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">
-                            {item.percent.toFixed(1)}%
-                          </span>
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
           </div>
 
           <StockReportCard
