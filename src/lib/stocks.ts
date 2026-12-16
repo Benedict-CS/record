@@ -170,6 +170,9 @@ interface CostLot {
   shares: number;
   cost: number;
   native: number;
+  /** Per-share price; Taiwan lots are split the broker's way (see consumeFifo). */
+  price: number;
+  wholeDollar: boolean;
 }
 
 /**
@@ -184,7 +187,13 @@ function consumeFifo(lots: CostLot[], sellShares: number): { cost: number; nativ
     const lot = lots[0];
     const take = Math.min(lot.shares, remaining);
     const ratio = lot.shares > 0 ? take / lot.shares : 0;
-    const lotCost = lot.cost * ratio;
+    // 國泰 splits a Taiwan lot as floor(shares × price) and leaves the lot's
+    // fee with the shares still held (e.g. 5 of 55 @90.55 → 452, rest 4,529).
+    const lotCost = take >= lot.shares - 0.000001
+      ? lot.cost
+      : lot.wholeDollar && lot.price > 0
+        ? Math.min(lot.cost, Math.floor(take * lot.price + 1e-9))
+        : lot.cost * ratio;
     const lotNative = lot.native * ratio;
     cost += lotCost;
     native += lotNative;
@@ -266,7 +275,15 @@ export function recomputeStockPosition(
       const lotCost = Math.max(0, t.total_amount);
       const lotNative =
         Math.max(0, t.native_amount ?? t.shares * t.price) + Math.max(0, t.native_fee ?? t.fee);
-      if (lotShares > 0) lots.push({ shares: lotShares, cost: lotCost, native: lotNative });
+      if (lotShares > 0) {
+        lots.push({
+          shares: lotShares,
+          cost: lotCost,
+          native: lotNative,
+          price: Math.max(0, t.price),
+          wholeDollar: holding.market !== "US",
+        });
+      }
       shares = roundShares(shares + lotShares);
       costBasis = roundMoney(costBasis + lotCost);
       nativeCostBasis = roundNative(nativeCostBasis + lotNative);

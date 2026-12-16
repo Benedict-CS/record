@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { InvestmentProgressCard } from "@/components/insights/InvestmentProgressCard";
+import { StockMarketSplit, marketSplitRows } from "@/components/StockMarketSplit";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useInvestTransactions, useStockTrades } from "@/lib/hooks/useLedgerData";
@@ -829,6 +830,24 @@ export function StockPortfolioPanel({
 
   return (
     <div className="space-y-3">
+      {summary.positions.some((position) => position.shares > 0) ? (
+        <section className="space-y-1.5" aria-label="持股總覽">
+          <h3 className="px-1 text-xs font-semibold text-[var(--muted)]">持股總覽</h3>
+          <StockMarketSplit
+            rows={marketSplitRows(
+              summary.positions
+                .filter((position) => position.shares > 0)
+                .map((position) => ({
+                  market: position.holding.market === "US" ? "US" : "TW",
+                  cost: position.costBasis,
+                  value: position.marketValue,
+                })),
+            )}
+            currency={currency}
+            note={`現值用最新收盤價（每天更新）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
+          />
+        </section>
+      ) : null}
       <InvestmentProgressCard holdings={holdings} trades={trades} />
       <ul className={`grid grid-cols-1 gap-2 ${summary.positions.length > 1 ? "md:grid-cols-2" : ""}`}>
         {summary.positions.map((position) => {

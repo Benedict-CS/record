@@ -364,9 +364,9 @@ assert.equal(statement.taxes, 4);
   ];
   const fifo = recomputeStockPosition({ ...stock, market_price: 84.9 }, fifoTrades);
   assert.equal(fifo.shares, 160);
-  assert.ok(Math.abs(fifo.costBasis - 14040) <= 1, `FIFO cost ${fifo.costBasis}`); // broker rounds per lot
-  assert.equal(Math.round(fifo.realizedCapitalPnl), 4769 - Math.round(4561 + (4981 * 5) / 55));
-  assert.ok(Math.abs(fifo.costBasis + 4635 - 18675) <= 1);
+  assert.equal(fifo.costBasis, 14040); // 國泰: partial lot leaves floor(5 x 90.5)=452, rest 4,529
+  assert.equal(Math.round(fifo.realizedCapitalPnl), 4769 - (4561 + 452)); // 已實現 −244
+  assert.equal(fifo.costBasis + 4635, 18675);
 }
 
 // 複委託 trades wait for the real TWD amount: never auto-settled.
