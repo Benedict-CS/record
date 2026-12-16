@@ -337,8 +337,13 @@ export async function settleDueStockTrades(
   today: string,
 ): Promise<number> {
   const trades = await db.stock_trades.where("book_id").equals(bookId).toArray();
+  const usHoldingIds = new Set(
+    (await db.holdings.where("book_id").equals(bookId).toArray())
+      .filter((holding) => holding.kind === "stock" && holding.market === "US")
+      .map((holding) => holding.id),
+  );
   let settled = 0;
-  for (const trade of dueStockSettlements(trades, today)) {
+  for (const trade of dueStockSettlements(trades, today, usHoldingIds)) {
     try {
       await settleStockTrade(trade.id);
       settled += 1;
@@ -363,6 +368,84 @@ export async function unsettleStockTrade(tradeId: string): Promise<void> {
       settlement_status: "pending",
       ...touchMeta(),
     });
+  });
+}
+
+/**
+ * 複委託: the bank has deducted (or credited) the real TWD amount. Replace the
+ * 圈存／預估 amount with it, derive the actual USD/TWD rate, and settle so the
+ * funding bank moves by exactly that amount.
+ */
+export async function confirmUsStockTrade(
+  tradeId: string,
+  actualTwd: number,
+  bankHoldingId?: string,
+): Promise<void> {
+  const actual = roundMoney(actualTwd);
+  if (!Number.isFinite(actual) || actual <= 0) {
+    throw new Error("請輸入實際扣款／入帳的台幣金額");
+  }
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
+    const trade = await db.stock_trades.get(tradeId);
+    if (!trade || trade.deleted_at) throw new Error("找不到這筆交易");
+    if (trade.settlement_status === "settled") return;
+    const bankId = bankHoldingId || trade.bank_holding_id;
+    if (!bankId && !trade.source_tx_id) {
+      throw new Error("請先選擇要扣款／入帳的銀行存款");
+    }
+    const nativeAmount = Math.max(0, trade.native_amount ?? trade.shares * trade.price);
+    const nativeFee = Math.max(0, trade.native_fee ?? trade.fee);
+    const nativeTax = Math.max(0, trade.native_tax ?? trade.tax);
+    const nativeNet = trade.action === "buy"
+      ? nativeAmount + nativeFee
+      : Math.max(0, nativeAmount - nativeFee - nativeTax);
+    const fx = nativeNet > 0 ? Math.round((actual / nativeNet) * 1_000_000) / 1_000_000 : null;
+    await db.stock_trades.update(tradeId, {
+      total_amount: actual,
+      fx_rate: fx,
+      fee_twd: roundMoney(nativeFee * (fx ?? 0)),
+      tax_twd: roundMoney(nativeTax * (fx ?? 0)),
+      ...touchMeta(),
+    });
+    await settleStockTrade(tradeId, bankId ?? undefined);
+    const holding = await db.holdings.get(trade.holding_id);
+    if (holding) {
+      const rows = await db.stock_trades.where("holding_id").equals(holding.id).filter((row) => !row.deleted_at).toArray();
+      const book = await db.books.get(holding.book_id);
+      const before = recomputeStockPosition(holding, rows, book?.stock_usd_twd_rate ?? 0);
+      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: before.unpricedContribution });
+    }
+  });
+}
+
+/**
+ * Bring stored stock fields (shares / cost_basis / realized_pnl) in line with
+ * the current cost method. Only writes holdings whose numbers changed, so it
+ * is a no-op (and no sync traffic) once everything matches.
+ */
+export async function resyncStockHoldings(bookId: string): Promise<number> {
+  return db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+    const book = await db.books.get(bookId);
+    const rate = book?.stock_usd_twd_rate ?? 0;
+    const stocks = await db.holdings
+      .where("book_id")
+      .equals(bookId)
+      .filter((row) => row.kind === "stock" && !row.deleted_at)
+      .toArray();
+    let changed = 0;
+    for (const holding of stocks) {
+      const rows = await db.stock_trades.where("holding_id").equals(holding.id).filter((row) => !row.deleted_at).toArray();
+      if (rows.length === 0) continue;
+      const pos = recomputeStockPosition(holding, rows, rate);
+      const same =
+        Math.abs((holding.cost_basis ?? 0) - pos.costBasis) < 0.01 &&
+        Math.abs((holding.realized_pnl ?? 0) - pos.realizedPnl) < 0.01 &&
+        Math.abs((holding.shares ?? 0) - pos.shares) < 0.000001;
+      if (same) continue;
+      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: pos.unpricedContribution });
+      changed += 1;
+    }
+    return changed;
   });
 }
 

@@ -212,3 +212,8 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - New migration `029_stale_write_guard.sql` (BEFORE UPDATE trigger skipping writes with older `updated_at`). NOT applied yet: CLI has no access token here; apply via `npx supabase login` + `npx supabase db push`, or the SQL Editor.
 - `CRON_SECRET` set in Vercel production (Secret). Cron route now only accepts the Bearer header. Note: Vercel has no `SUPABASE_SERVICE_ROLE_KEY` / VAPID env vars, so the reminder cron returns 503 (no-admin) until those are configured.
 - Gotcha: piping a value into `vercel env add` from PowerShell leaves a trailing `\r`; Vercel then fails the build with `INVALID_CRON_SECRET`. Set secrets from bash with `node -e 'process.stdout.write(...)' | vercel env update NAME production --sensitive`.
+
+## 2026-12-16 stocks: FIFO + US 圈存 flow
+- `recomputeStockPosition` now uses FIFO lots (same-day buys before sells); matches 國泰 庫存成本 (test in stocks.test.ts). `resyncStockHoldings(bookId)` runs on panel mount and rewrites stored cost fields only when they differ.
+- US (複委託) trades can be saved as pending 圈存: `total_amount` is the 圈存/estimate; `dueStockSettlements` skips US holdings; `confirmUsStockTrade(tradeId, actualTwd)` sets the real TWD + fx and settles. `awaitsTwdConfirmation(trade, holding)` drives the UI (圈存中 block, ≈ amounts).
+- Deep link `buyStock` accepts a ticker and prefill params shares/price/fee/twd. Fixed rAF-cancel bug that dropped deep-linked sheets.

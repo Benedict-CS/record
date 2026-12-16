@@ -7,7 +7,9 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useInvestTransactions, useStockTrades } from "@/lib/hooks/useLedgerData";
 import {
   assignStockTradeBank,
+  confirmUsStockTrade,
   createStockTrade,
+  resyncStockHoldings,
   settleStockTrade,
   softDeleteStockTrade,
   unsettleStockTrade,
@@ -15,6 +17,8 @@ import {
   updateStockUsdTwdRate,
 } from "@/lib/db/stock-trades";
 import {
+  addBusinessDays,
+  awaitsTwdConfirmation,
   computeTradeTotal,
   defaultSettlementDate,
   estimateTaiwanStockFee,
@@ -57,6 +61,11 @@ function shortDate(date: string) {
 }
 
 /** "12/17 交割日自動從 國泰 扣款" / "12/17 交割日自動入帳到 國泰". */
+/** 複委託 (US) settles in TWD the next business day; Taiwan stocks are T+2. */
+function settlementDateFor(holding: Pick<Holding, "market"> | null | undefined, tradeDate: string) {
+  return holding?.market === "US" ? addBusinessDays(tradeDate, 1) : defaultSettlementDate(tradeDate);
+}
+
 function settlementCopy(action: StockTradeAction, settlementDate: string, bankName: string) {
   return action === "sell"
     ? `${shortDate(settlementDate)} 交割日自動入帳到 ${bankName}`
@@ -84,11 +93,12 @@ function TradeRow({
       ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
       : "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]";
   const pending = trade.action !== "dividend" && trade.settlement_status === "pending";
+  const estimate = awaitsTwdConfirmation(trade, holding);
   const sub = [
     trade.action !== "dividend"
       ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}`
       : "現金股利",
-    pending ? `${shortDate(trade.settlement_date ?? trade.trade_date)} 交割` : "",
+    pending ? `${shortDate(trade.settlement_date ?? trade.trade_date)} ${estimate ? "扣款" : "交割"}` : "",
     trade.funded_by_dividend ? "股息再投入" : "",
   ].filter(Boolean).join(" · ");
   return (
@@ -104,13 +114,13 @@ function TradeRow({
           <span className="truncate text-sm font-medium text-[var(--ink)]">{holding?.ticker || holding?.name || "股票"}</span>
           <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${actionStyle}`}>{actionLabel}</span>
           {pending ? (
-            <span className="shrink-0 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#B45309]">待交割</span>
+            <span className="shrink-0 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#B45309]">{estimate ? "圈存中" : "待交割"}</span>
           ) : null}
         </span>
         <span className="mt-0.5 block truncate text-[11px] tabular-nums text-[var(--muted)]">{sub}</span>
       </span>
       <span className={`shrink-0 text-sm font-semibold tabular-nums ${isBuy ? "text-[var(--ink)]" : "text-[#15803D]"}`}>
-        {isBuy ? MINUS : "+"}{formatMoney(trade.total_amount, currency)}
+        {estimate ? "≈" : ""}{isBuy ? MINUS : "+"}{formatMoney(trade.total_amount, currency)}
       </span>
     </button>
   );
@@ -141,21 +151,42 @@ export function StockPortfolioPanel({
   const usdTwdRate = book?.stock_usd_twd_rate ?? 0;
   const today = todayLocal();
   const summary = useMemo(() => summarizeStockPortfolio(holdings, trades, usdTwdRate), [holdings, trades, usdTwdRate]);
-  const pendingMovements = useMemo(
-    // Bank holdings are needed so each row can name the funding account.
-    () => groupStockSettlementTrades(trades, [...holdings, ...bankHoldings], "pending")
-      .sort((a, b) => a.date.localeCompare(b.date)),
-    [bankHoldings, holdings, trades],
+  // 複委託 trades wait for the real TWD amount; they get their own 確認實扣 rows.
+  const usPendingTrades = useMemo(
+    () => trades
+      .filter((trade) => awaitsTwdConfirmation(trade, holdings.find((row) => row.id === trade.holding_id)))
+      .sort((a, b) => (a.settlement_date ?? a.trade_date).localeCompare(b.settlement_date ?? b.trade_date)),
+    [holdings, trades],
   );
+  const pendingMovements = useMemo(() => {
+    const usIds = new Set(usPendingTrades.map((trade) => trade.id));
+    // Bank holdings are needed so each row can name the funding account.
+    return groupStockSettlementTrades(
+      trades.filter((trade) => !usIds.has(trade.id)),
+      [...holdings, ...bankHoldings],
+      "pending",
+    ).sort((a, b) => a.date.localeCompare(b.date));
+  }, [bankHoldings, holdings, trades, usPendingTrades]);
   const unfundedPending = useMemo(
     () => trades.filter((trade) =>
       trade.action !== "dividend" &&
       trade.settlement_status === "pending" &&
       !trade.bank_holding_id &&
-      !trade.source_tx_id,
+      !trade.source_tx_id &&
+      !usPendingTrades.includes(trade),
     ),
-    [trades],
+    [trades, usPendingTrades],
   );
+
+  // Stored cost fields follow the FIFO method (matches the broker's 庫存成本).
+  useEffect(() => {
+    if (!bookId) return;
+    void resyncStockHoldings(bookId)
+      .then((changed) => {
+        if (changed > 0) void runSync();
+      })
+      .catch(() => {});
+  }, [bookId]);
   const defaultBankId = defaultFundingHoldingId(bankHoldings);
   const defaultBank = bankHoldings.find((bank) => bank.id === defaultBankId);
   const bankNameOf = (id: string | null | undefined) =>
@@ -195,6 +226,11 @@ export function StockPortfolioPanel({
   const [fundedByDividend, setFundedByDividend] = useState(false);
   const [detailsPref, setDetailsPref] = useState<boolean | null>(null);
   const [error, setError] = useState("");
+  // 複委託: true = the bank has only 圈存 the money; the real TWD comes later.
+  const [usPending, setUsPending] = useState(true);
+  const [confirmTrade, setConfirmTrade] = useState<StockTrade | null>(null);
+  const [confirmTwd, setConfirmTwd] = useState("");
+  const [confirmError, setConfirmError] = useState("");
 
   const priceValue = Number(price || 0);
   const enteredShares = Number(shares || 0);
@@ -214,7 +250,12 @@ export function StockPortfolioPanel({
     : enteredShares;
   const nativeGross = action === "dividend"
     ? Number(dividendGrossUsd || 0)
-    : roundPrice(numericShares * priceValue);
+    : isUs && tradeMode === "usd"
+      ? Number(usdAmount || 0)
+      : isUs
+        ? roundMoney(numericShares * priceValue)
+        : roundPrice(numericShares * priceValue);
+  const usAwaiting = isUs && action !== "dividend" && usPending && !sourceTransactionId;
   const usWithholding = isUs && action === "dividend" ? roundMoney(nativeGross * 0.3) : 0;
   const usNetNative = action === "buy"
     ? nativeGross + feeValue
@@ -282,10 +323,11 @@ export function StockPortfolioPanel({
     setActualTwd("");
     setDividendGrossUsd("");
     setDate(todayLocal());
-    setSettlementDate(defaultSettlementDate(todayLocal()));
+    setSettlementDate(settlementDateFor(holding, todayLocal()));
     setBankId(defaultFundingHoldingId(bankHoldings));
     setSourceTransactionId(null);
     setFundedByDividend(false);
+    setUsPending(true);
     setDetailsPref(null);
     setError("");
   }
@@ -295,7 +337,7 @@ export function StockPortfolioPanel({
     const contribution = investTransactions.find((item) => item.id === transactionId);
     setSourceTransactionId(transactionId);
     setDate(tradeDate);
-    setSettlementDate(defaultSettlementDate(tradeDate));
+    setSettlementDate(settlementDateFor(holding, tradeDate));
     setBankId("");
     if (contribution) setActualTwd(String(contribution.amount));
   }
@@ -321,7 +363,11 @@ export function StockPortfolioPanel({
       return;
     }
     if (isUs && (!Number.isFinite(actualTwdValue) || actualTwdValue <= 0 || effectiveFx <= 0)) {
-      setError("請輸入實際台幣交割金額；也可先設定 USD/TWD 參考匯率");
+      setError(
+        usAwaiting
+          ? "請輸入圈存或預估的台幣金額（銀行 App 的圈存金額，或券商顯示的台幣成本）"
+          : "請輸入實際台幣交割金額；也可先設定 USD/TWD 參考匯率",
+      );
       return;
     }
     if (!Number.isFinite(feeValue) || feeValue < 0 || !Number.isFinite(taxValue) || taxValue < 0) {
@@ -344,14 +390,16 @@ export function StockPortfolioPanel({
       const localFeeTwd = isUs ? feeValue * effectiveFx : feeValue;
       // DCA fill-ins already moved their cash through the invest transaction,
       // so they never wait for settlement.
-      const settledNow =
-        action === "dividend" || isUs || Boolean(sourceTransactionId) || settlementDate <= todayLocal();
+      // US: settled now only when the user already has the real TWD amount.
+      const settledNow = usAwaiting
+        ? false
+        : action === "dividend" || isUs || Boolean(sourceTransactionId) || settlementDate <= todayLocal();
       await createStockTrade(bookId, {
         holding_id: tradeHolding.id,
         bank_holding_id: bankId || null,
         action,
         trade_date: date,
-        settlement_date: action === "dividend" || isUs ? date : settlementDate,
+        settlement_date: usAwaiting ? settlementDate : action === "dividend" || isUs ? date : settlementDate,
         settlement_status: settledNow ? "settled" : "pending",
         shares: action === "dividend" ? 0 : numericShares,
         price: action === "dividend" && isUs ? nativeGross : priceValue,
@@ -376,7 +424,9 @@ export function StockPortfolioPanel({
         ? `已記錄股利，入帳到 ${selectedBankName}`
         : sourceTransactionId
           ? "已補記定期定額成交"
-          : settledNow
+          : usAwaiting
+            ? `已記錄${action === "buy" ? "買進" : "賣出"}（圈存中），${shortDate(settlementDate)} 扣款後按「確認實扣」`
+            : settledNow
             ? action === "buy"
               ? `已記錄買進，從 ${selectedBankName} 扣款 ${formatMoney(tradeTotal, currency)}`
               : `已記錄賣出，入帳到 ${selectedBankName} ${formatMoney(tradeTotal, currency)}`
@@ -419,6 +469,40 @@ export function StockPortfolioPanel({
     }
   }
 
+  function openConfirm(trade: StockTrade) {
+    setConfirmTrade(trade);
+    setConfirmTwd("");
+    setConfirmError("");
+  }
+
+  async function submitConfirm(event: FormEvent) {
+    event.preventDefault();
+    if (!confirmTrade) return;
+    const value = Number(confirmTwd || 0);
+    if (!Number.isFinite(value) || value <= 0) {
+      setConfirmError("請輸入銀行實際扣款的台幣金額");
+      return;
+    }
+    setBusy(true);
+    setConfirmError("");
+    try {
+      await confirmUsStockTrade(confirmTrade.id, value, confirmTrade.bank_holding_id || defaultBankId || undefined);
+      void runSync();
+      const diff = roundMoney(confirmTrade.total_amount - value);
+      show(
+        diff === 0
+          ? `已確認扣款 ${formatMoney(value, currency)}`
+          : `已確認扣款 ${formatMoney(value, currency)}（比圈存${diff > 0 ? "少" : "多"} ${formatMoney(Math.abs(diff), currency)}）`,
+        { variant: "success" },
+      );
+      setConfirmTrade(null);
+    } catch (cause) {
+      setConfirmError(cause instanceof Error ? cause.message : "確認扣款失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const openEditTrade = useCallback((trade: StockTrade) => {
     const holding = holdings.find((row) => row.id === trade.holding_id);
     const isUsTrade = holding?.market === "US";
@@ -442,32 +526,52 @@ export function StockPortfolioPanel({
     if (!tradeId) return;
     const trade = trades.find((row) => row.id === tradeId);
     if (!trade) return;
-    const frame = window.requestAnimationFrame(() => openEditTrade(trade));
+    // The param is consumed right away, so never cancel this frame on cleanup.
+    window.requestAnimationFrame(() => openEditTrade(trade));
     const url = new URL(window.location.href);
     url.searchParams.delete("editStockTrade");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     // Keep the edit flow inside this panel so movement links can open it directly.
-    return () => window.cancelAnimationFrame(frame);
   }, [trades, holdings, openEditTrade]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const holdingId = params.get("buyStock");
     if (!holdingId) return;
-    const holding = holdings.find((row) => row.id === holdingId);
+    // Accept a holding id or a ticker such as VOO / 0050.
+    const holding =
+      holdings.find((row) => row.id === holdingId) ??
+      holdings.find((row) => row.ticker?.toUpperCase() === holdingId.toUpperCase());
     if (!holding) return;
     const requested = params.get("date") ?? "";
     const tradeDate = /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayLocal() ? requested : todayLocal();
+    const numberParam = (key: string) => {
+      const raw = params.get(key);
+      return raw && Number.isFinite(Number(raw)) && Number(raw) > 0 ? raw : "";
+    };
+    const prefill = {
+      shares: numberParam("shares"),
+      price: numberParam("price"),
+      fee: numberParam("fee"),
+      twd: numberParam("twd"),
+    };
     const url = new URL(window.location.href);
-    url.searchParams.delete("buyStock");
-    url.searchParams.delete("date");
+    for (const key of ["buyStock", "date", "shares", "price", "fee", "twd"]) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-    const frame = window.requestAnimationFrame(() => {
+    // No cancel on cleanup: the params are already consumed, so a holdings
+    // refresh before this frame must not drop the sheet.
+    window.requestAnimationFrame(() => {
       openTrade(holding, "buy");
       setDate(tradeDate);
-      setSettlementDate(defaultSettlementDate(tradeDate));
+      setSettlementDate(settlementDateFor(holding, tradeDate));
+      if (prefill.shares) {
+        setTradeMode("shares");
+        setShares(prefill.shares);
+      }
+      if (prefill.price) setPrice(prefill.price);
+      if (prefill.fee) setFee(prefill.fee);
+      if (prefill.twd) setActualTwd(prefill.twd);
     });
-    return () => window.cancelAnimationFrame(frame);
     // openTrade only reads current props; run once when holdings are available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdings]);
@@ -621,7 +725,9 @@ export function StockPortfolioPanel({
   const usdModeReadOnly = isUs && action === "buy" && tradeMode === "usd";
 
   // One-line summary: "扣款 $4,747（手續費 $1 · 12/17 交割）".
-  const summaryLabel = action === "buy" ? "扣款" : "入帳";
+  const summaryLabel = usAwaiting
+    ? action === "buy" ? "圈存／預估扣款" : "預估入帳"
+    : action === "buy" ? "扣款" : "入帳";
   const summaryParts = [
     action !== "dividend" && feeValue > 0
       ? `手續費 ${isUs ? formatUsd(feeValue) : formatMoney(feeValue, currency)}`
@@ -633,7 +739,9 @@ export function StockPortfolioPanel({
   ].filter(Boolean);
   const settlementLine = sourceTransactionId
     ? "已從定期定額移入股票資產，這次補記不會重複扣款。"
-    : action === "dividend" || isUs || settlementDate <= today
+    : usAwaiting
+      ? `先從可用金額預留；${shortDate(settlementDate)} ${selectedBankName} 扣款後，按「確認實扣」輸入實際金額。`
+      : action === "dividend" || isUs || settlementDate <= today
       ? `儲存後直接${action === "buy" ? `從 ${selectedBankName} 扣款` : `入帳到 ${selectedBankName}`}`
       : settlementCopy(action, settlementDate, selectedBankName);
 
@@ -708,6 +816,76 @@ export function StockPortfolioPanel({
           })}
         </section>
       ) : null}
+
+      {usPendingTrades.length > 0 ? (
+        <section className="space-y-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-3" aria-label="圈存中">
+          <div>
+            <h3 className="text-xs font-semibold text-[#92400E]">圈存中 · 等銀行扣款</h3>
+            <p className="mt-0.5 text-[10px] leading-relaxed text-[#475569]">股數已記入持股；金額先從可用預留。扣款後按「確認實扣」，存款才會扣實際金額。</p>
+          </div>
+          {usPendingTrades.map((trade) => {
+            const holding = holdings.find((row) => row.id === trade.holding_id);
+            const due = trade.settlement_date ?? trade.trade_date;
+            const nativeNet = (trade.native_amount ?? trade.shares * trade.price) + (trade.native_fee ?? trade.fee);
+            return (
+              <div key={trade.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-white px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[var(--ink)]">
+                    {holding?.ticker || holding?.name} {trade.action === "sell" ? "賣出" : "買進"} {formatShares(trade.shares)}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] tabular-nums text-[var(--muted)]">
+                    {formatUsd(roundMoney(nativeNet))} · 預估 {formatMoney(trade.total_amount, currency)} · {shortDate(due)} {due <= today ? "已到扣款日" : "扣款"}
+                  </p>
+                </div>
+                <button type="button" className={softBlue} onClick={() => openConfirm(trade)}>確認實扣</button>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+
+      <BottomSheet
+        open={Boolean(confirmTrade)}
+        onClose={() => setConfirmTrade(null)}
+        title="確認實際扣款"
+        description="輸入銀行存摺或通知上的台幣金額，App 會用它算出實際匯率。"
+      >
+        {confirmTrade ? (
+          <form onSubmit={(event) => void submitConfirm(event)} className="space-y-3">
+            <div className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">
+              <p>
+                {holdings.find((row) => row.id === confirmTrade.holding_id)?.ticker ?? "股票"}{" "}
+                {formatShares(confirmTrade.shares)} · {formatUsd(roundMoney((confirmTrade.native_amount ?? 0) + (confirmTrade.native_fee ?? 0)))}
+              </p>
+              <p className="mt-0.5">圈存／預估 {formatMoney(confirmTrade.total_amount, currency)} · 從 {bankNameOf(confirmTrade.bank_holding_id || defaultBankId)} 扣款</p>
+            </div>
+            <label className={`block ${labelClass}`}>
+              實際{confirmTrade.action === "sell" ? "入帳" : "扣款"}台幣（TWD）
+              <input
+                autoFocus
+                required
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="any"
+                placeholder={String(confirmTrade.total_amount)}
+                value={confirmTwd}
+                onChange={(event) => setConfirmTwd(event.target.value)}
+                className={`${fieldClass} mt-1`}
+              />
+            </label>
+            {Number(confirmTwd) > 0 ? (
+              <p className="text-[11px] tabular-nums text-[var(--muted)]">
+                實際匯率約 {(Number(confirmTwd) / Math.max(0.000001, (confirmTrade.native_amount ?? 0) + (confirmTrade.native_fee ?? 0))).toFixed(4)}
+              </p>
+            ) : null}
+            {confirmError ? <p className="text-xs text-[#DC2626]">{confirmError}</p> : null}
+            <button type="submit" disabled={busy} className={`${softBlue} w-full min-h-11 text-sm`}>
+              {busy ? "…" : "確認並扣款"}
+            </button>
+          </form>
+        ) : null}
+      </BottomSheet>
 
       {pendingMovements.length > 0 || unfundedPending.length > 0 ? (
         <section className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#F0F7FF] p-3" aria-label="待交割">
@@ -858,7 +1036,7 @@ export function StockPortfolioPanel({
                     type="number"
                     inputMode={isUs ? "decimal" : "numeric"}
                     min={isUs ? "0.00001" : "1"}
-                    step={isUs ? "0.00001" : "1"}
+                    step={isUs ? "any" : "1"}
                     value={usdModeReadOnly ? numericShares || "" : shares}
                     readOnly={usdModeReadOnly}
                     onChange={(event) => setShares(event.target.value)}
@@ -872,7 +1050,7 @@ export function StockPortfolioPanel({
                     type="number"
                     inputMode="decimal"
                     min="0.01"
-                    step="0.01"
+                    step={isUs ? "any" : "0.01"}
                     value={price}
                     onChange={(event) => setPrice(event.target.value)}
                     className={`${fieldClass} mt-1`}
@@ -898,10 +1076,29 @@ export function StockPortfolioPanel({
               </div>
             ) : null}
 
+            {isUs && action !== "dividend" && !sourceTransactionId ? (
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="台幣扣款狀態">
+                {([[true, "還沒扣款（圈存中）"], [false, "已扣款"]] as const).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={usPending === value}
+                    onClick={() => setUsPending(value)}
+                    className={`min-h-10 rounded-xl text-xs transition ${usPending === value ? tabSelected : tabUnselected}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {isUs ? (
               <div className="space-y-1">
                 <label className={`block ${labelClass}`}>
-                  實際{action === "sell" || action === "dividend" ? "入帳" : "扣款"}台幣金額（TWD）
+                  {usAwaiting
+                    ? `圈存／預估台幣（TWD）`
+                    : `實際${action === "sell" || action === "dividend" ? "入帳" : "扣款"}台幣金額（TWD）`}
                   <input
                     required
                     type="number"
@@ -918,8 +1115,14 @@ export function StockPortfolioPanel({
                     帶入參考匯率試算 {formatMoney(estimatedTwd, currency)}
                   </button>
                 ) : null}
+                {usAwaiting ? (
+                  <p className="text-[11px] leading-relaxed text-[var(--muted)]">
+                    填銀行 App 的圈存金額，或券商「庫存」的台幣總成本。扣款後再按「確認實扣」改成實際金額。
+                  </p>
+                ) : null}
               </div>
             ) : null}
+
 
             <label className={`block ${labelClass}`}>
               {action === "dividend" ? "入帳日期" : "成交日期"}
@@ -930,11 +1133,24 @@ export function StockPortfolioPanel({
                 value={date}
                 onChange={(event) => {
                   setDate(event.target.value);
-                  setSettlementDate(defaultSettlementDate(event.target.value));
+                  setSettlementDate(settlementDateFor(tradeHolding, event.target.value));
                 }}
                 className={`${fieldClass} mt-1`}
               />
             </label>
+
+            {usAwaiting ? (
+              <label className={`block ${labelClass}`}>
+                扣款日（銀行撥扣日）
+                <input
+                  required
+                  type="date"
+                  value={settlementDate}
+                  onChange={(event) => setSettlementDate(event.target.value)}
+                  className={`${fieldClass} mt-1`}
+                />
+              </label>
+            ) : null}
 
             <div className="rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)]">
               <p>

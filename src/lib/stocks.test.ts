@@ -14,6 +14,7 @@ import {
   summarizeStockPortfolio,
   pendingStockCashNet,
   dueStockSettlements,
+  awaitsTwdConfirmation,
   summarizeStockStatement,
   summarizeStockPeriod,
   taiwanStockGrossAmount,
@@ -346,3 +347,34 @@ assert.equal(statement.taxes, 4);
   assert.equal(none.tradeCount, 0);
   assert.equal(none.tickers.length, 1);
 }
+
+// FIFO cost matches the broker's 庫存成本 (國泰 12/2026 statement):
+// 0050 buys 12/08 50 股 4,561 · 12/09 55 股 4,981 · 12/11 55 股 4,747 + 4,764; 12/11 sell 55 股 +4,769.
+// FIFO sells the 12/08 lot + 5 股 of 12/09 → remaining cost 14,040 (+ 0056 4,635 = 18,675).
+{
+  const base = { ...trades[0], settlement_status: "settled" as const, fee: 0, tax: 0 };
+  const fifoTrades: StockTrade[] = [
+    { ...base, id: "f1", trade_date: "2026-12-08", shares: 50, price: 91.2, total_amount: 4561 },
+    { ...base, id: "f2", trade_date: "2026-12-09", shares: 55, price: 90.5, total_amount: 4981 },
+    // Recorded before the buys on the same day: buys still go first.
+    { ...base, id: "f5", trade_date: "2026-12-11", action: "sell", shares: 55, price: 86.8, total_amount: 4769, updated_at: "2026-12-11T00:00:00Z" },
+    { ...base, id: "f3", trade_date: "2026-12-11", shares: 55, price: 86.3, total_amount: 4747, updated_at: "2026-12-11T01:00:00Z" },
+    { ...base, id: "f4", trade_date: "2026-12-11", shares: 55, price: 86.6, total_amount: 4764, updated_at: "2026-12-11T02:00:00Z" },
+  ];
+  const fifo = recomputeStockPosition({ ...stock, market_price: 84.9 }, fifoTrades);
+  assert.equal(fifo.shares, 160);
+  assert.ok(Math.abs(fifo.costBasis - 14040) <= 1, `FIFO cost ${fifo.costBasis}`); // broker rounds per lot
+  assert.equal(Math.round(fifo.realizedCapitalPnl), 4769 - Math.round(4561 + (4981 * 5) / 55));
+  assert.ok(Math.abs(fifo.costBasis + 4635 - 18675) <= 1);
+}
+
+// 複委託 trades wait for the real TWD amount: never auto-settled.
+{
+  const usPending: StockTrade = { ...sameDayBuy, id: "voo", holding_id: "us1" };
+  const dueIds = dueStockSettlements([sameDayBuy, usPending], "2026-12-15", new Set(["us1"])).map((t) => t.id);
+  assert.deepEqual(dueIds, ["same-day-buy"]);
+  assert.equal(awaitsTwdConfirmation(usPending, usStock), true);
+  assert.equal(awaitsTwdConfirmation({ ...usPending, settlement_status: "settled" }, usStock), false);
+  assert.equal(awaitsTwdConfirmation(sameDayBuy, stock), false);
+}
+console.log("stocks FIFO + US confirmation tests passed");

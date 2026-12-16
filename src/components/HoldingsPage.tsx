@@ -847,7 +847,7 @@ export function HoldingsPage() {
               </div>
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">待交割股票淨額</span>
+                  <span className="text-[var(--muted)]">待交割／圈存股票</span>
                   <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#15803D]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
                 </div>
               ) : null}

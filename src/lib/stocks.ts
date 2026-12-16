@@ -163,8 +163,42 @@ export interface StockPosition {
   pendingSellAmount: number;
 }
 
+/** Same-day order: buys first, so a same-day sell never runs short of shares. */
+const ACTION_ORDER: Record<StockTradeAction, number> = { buy: 0, sell: 1, dividend: 2 };
+
+interface CostLot {
+  shares: number;
+  cost: number;
+  native: number;
+}
+
 /**
- * Recompute shares, weighted-average cost basis, market value, and realized/unrealized P&L
+ * Remove `sellShares` from the oldest lots first (先進先出, as Taiwan brokers
+ * report 庫存成本 and 已實現損益). Returns the TWD and native cost taken out.
+ */
+function consumeFifo(lots: CostLot[], sellShares: number): { cost: number; native: number } {
+  let remaining = sellShares;
+  let cost = 0;
+  let native = 0;
+  while (remaining > 0.000001 && lots.length > 0) {
+    const lot = lots[0];
+    const take = Math.min(lot.shares, remaining);
+    const ratio = lot.shares > 0 ? take / lot.shares : 0;
+    const lotCost = lot.cost * ratio;
+    const lotNative = lot.native * ratio;
+    cost += lotCost;
+    native += lotNative;
+    lot.shares = roundShares(lot.shares - take);
+    lot.cost -= lotCost;
+    lot.native -= lotNative;
+    remaining = roundShares(remaining - take);
+    if (lot.shares <= 0.000001) lots.shift();
+  }
+  return { cost, native };
+}
+
+/**
+ * Recompute shares, FIFO cost basis, market value, and realized/unrealized P&L
  * from chronological StockTrade rows for a single stock Holding.
  */
 export function recomputeStockPosition(
@@ -178,10 +212,12 @@ export function recomputeStockPosition(
     .sort(
       (a, b) =>
         a.trade_date.localeCompare(b.trade_date) ||
+        ACTION_ORDER[a.action] - ACTION_ORDER[b.action] ||
         a.updated_at.localeCompare(b.updated_at) ||
         a.id.localeCompare(b.id),
     );
 
+  const lots: CostLot[] = [];
   let shares = 0;
   let costBasis = 0;
   let nativeCostBasis = 0;
@@ -199,26 +235,27 @@ export function recomputeStockPosition(
     totalTaxes = roundMoney(totalTaxes + tax);
 
     if (t.action === "buy") {
-      shares = roundShares(shares + Math.max(0, t.shares));
-      costBasis = roundMoney(costBasis + Math.max(0, t.total_amount));
-      nativeCostBasis = roundNative(
-        nativeCostBasis + Math.max(0, t.native_amount ?? t.shares * t.price) + Math.max(0, t.native_fee ?? t.fee),
-      );
+      const lotShares = Math.max(0, t.shares);
+      const lotCost = Math.max(0, t.total_amount);
+      const lotNative =
+        Math.max(0, t.native_amount ?? t.shares * t.price) + Math.max(0, t.native_fee ?? t.fee);
+      if (lotShares > 0) lots.push({ shares: lotShares, cost: lotCost, native: lotNative });
+      shares = roundShares(shares + lotShares);
+      costBasis = roundMoney(costBasis + lotCost);
+      nativeCostBasis = roundNative(nativeCostBasis + lotNative);
       if (t.settlement_status === "pending") {
         pendingBuyAmount = roundMoney(pendingBuyAmount + t.total_amount);
       }
     } else if (t.action === "sell") {
       const sellShares = Math.min(shares, Math.max(0, t.shares));
-      const avgBefore = shares > 0 ? costBasis / shares : 0;
-      const soldCost = roundMoney(avgBefore * sellShares);
-      const avgNativeBefore = shares > 0 ? nativeCostBasis / shares : 0;
-      const soldNativeCost = roundNative(avgNativeBefore * sellShares);
+      const sold = consumeFifo(lots, sellShares);
+      const soldCost = roundMoney(sold.cost);
       realizedCapitalPnl = roundMoney(
         realizedCapitalPnl + (t.total_amount - soldCost),
       );
       shares = roundShares(Math.max(0, shares - sellShares));
       costBasis = shares <= 0 ? 0 : roundMoney(Math.max(0, costBasis - soldCost));
-      nativeCostBasis = shares <= 0 ? 0 : roundNative(Math.max(0, nativeCostBasis - soldNativeCost));
+      nativeCostBasis = shares <= 0 ? 0 : roundNative(Math.max(0, nativeCostBasis - sold.native));
       if (t.settlement_status === "pending") {
         pendingSellAmount = roundMoney(pendingSellAmount + t.total_amount);
       }
@@ -445,6 +482,7 @@ export function settlementHint(
 export function dueStockSettlements(
   trades: readonly StockTrade[],
   today: string,
+  usHoldingIds: ReadonlySet<string> = new Set(),
 ): StockTrade[] {
   return trades.filter(
     (trade) =>
@@ -452,7 +490,26 @@ export function dueStockSettlements(
       trade.action !== "dividend" &&
       trade.settlement_status === "pending" &&
       (trade.settlement_date ?? trade.trade_date) <= today &&
-      Boolean(trade.bank_holding_id || trade.source_tx_id),
+      Boolean(trade.bank_holding_id || trade.source_tx_id) &&
+      // 複委託: the bank only reveals the real TWD amount at settlement, so the
+      // user confirms it (確認實扣) instead of settling on an estimate.
+      !usHoldingIds.has(trade.holding_id),
+  );
+}
+
+/**
+ * A US trade recorded before the bank deducted TWD: total_amount is only the
+ * 圈存／預估 amount until the user confirms the real figure.
+ */
+export function awaitsTwdConfirmation(
+  trade: Pick<StockTrade, "action" | "settlement_status" | "deleted_at">,
+  holding: Pick<Holding, "market"> | undefined,
+): boolean {
+  return (
+    !trade.deleted_at &&
+    trade.action !== "dividend" &&
+    trade.settlement_status === "pending" &&
+    holding?.market === "US"
   );
 }
 
