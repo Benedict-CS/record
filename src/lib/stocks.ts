@@ -662,6 +662,10 @@ export interface StockPeriodTicker {
   boughtShares: number;
   soldShares: number;
   dividendAmount: number;
+  /** Average price of this period's buys: 台股 Σfloor(shares×price)/shares (fees excluded), US in USD incl. fee. */
+  periodAvgBuyPrice: number;
+  /** Realized capital gain/loss from this period's sells (FIFO, TWD). */
+  periodRealized: number;
 }
 
 export interface StockPeriodSummary {
@@ -678,6 +682,8 @@ export interface StockPeriodSummary {
   netInvested: number;
   totalCostBasis: number;
   tradeCount: number;
+  /** Realized capital gain/loss from sells in the period (FIFO, TWD, dividends excluded). */
+  realizedPnl: number;
 }
 
 /**
@@ -699,7 +705,7 @@ export function summarizeStockPeriod(
       (!period.endExclusive || trade.trade_date < period.endExclusive) &&
       (!period.through || trade.trade_date <= period.through),
   );
-  const byHolding = new Map<string, { bought: number; sold: number; dividends: number }>();
+  const byHolding = new Map<string, { bought: number; sold: number; dividends: number; buyValue: number }>();
   let buyAmount = 0;
   let sellAmount = 0;
   let dividendAmount = 0;
@@ -710,7 +716,7 @@ export function summarizeStockPeriod(
   const stockIds = new Set(portfolio.positions.map((p) => p.holding.id));
   for (const trade of inPeriod) {
     if (!stockIds.has(trade.holding_id)) continue;
-    const row = byHolding.get(trade.holding_id) ?? { bought: 0, sold: 0, dividends: 0 };
+    const row = byHolding.get(trade.holding_id) ?? { bought: 0, sold: 0, dividends: 0, buyValue: 0 };
     if (trade.action === "dividend") {
       dividendAmount += trade.total_amount;
       dividendCount += 1;
@@ -723,6 +729,10 @@ export function summarizeStockPeriod(
         buyAmount += trade.total_amount;
         buyCount += 1;
         row.bought += trade.shares;
+        const isUs = portfolio.positions.find((p) => p.holding.id === trade.holding_id)?.holding.market === "US";
+        row.buyValue += isUs
+          ? Math.max(0, trade.native_amount ?? trade.shares * trade.price) + Math.max(0, trade.native_fee ?? trade.fee)
+          : Math.floor(Math.max(0, trade.shares) * Math.max(0, trade.price) + 1e-9);
       } else {
         sellAmount += trade.total_amount;
         sellCount += 1;
@@ -731,6 +741,22 @@ export function summarizeStockPeriod(
     }
     byHolding.set(trade.holding_id, row);
   }
+
+  // Realized in the period = realized through its end − realized before its start.
+  const beforeStart = (t: StockTrade) => !t.deleted_at && Boolean(period.start) && t.trade_date < (period.start as string);
+  const throughEnd = (t: StockTrade) =>
+    !t.deleted_at &&
+    (!period.endExclusive || t.trade_date < period.endExclusive) &&
+    (!period.through || t.trade_date <= period.through);
+  const periodRealizedOf = (holding: Holding) => {
+    const own = trades.filter((t) => t.holding_id === holding.id);
+    const end = recomputeStockPosition(holding, own.filter(throughEnd), usdTwdRate).realizedCapitalPnl;
+    const start = period.start
+      ? recomputeStockPosition(holding, own.filter(beforeStart), usdTwdRate).realizedCapitalPnl
+      : 0;
+    return roundMoney(end - start);
+  };
+  let realizedPnl = 0;
 
   const totalCostBasis = portfolio.totalCostBasis;
   const tickers = portfolio.positions
@@ -741,6 +767,13 @@ export function summarizeStockPeriod(
         ? p.holding.name.replace(p.holding.ticker, "").trim()
         : "";
       const activity = byHolding.get(p.holding.id);
+      const periodRealized = (activity?.sold ?? 0) > 0 ? periodRealizedOf(p.holding) : 0;
+      realizedPnl += periodRealized;
+      const bought = activity?.bought ?? 0;
+      const periodAvgBuyPrice = bought > 0
+        ? Math.round(((activity?.buyValue ?? 0) / bought) * (p.holding.market === "US" ? 1_000_000 : 100)) /
+          (p.holding.market === "US" ? 1_000_000 : 100)
+        : 0;
       return {
         holding: p.holding,
         symbol,
@@ -754,6 +787,8 @@ export function summarizeStockPeriod(
         boughtShares: roundShares(activity?.bought ?? 0),
         soldShares: roundShares(activity?.sold ?? 0),
         dividendAmount: roundMoney(activity?.dividends ?? 0),
+        periodAvgBuyPrice,
+        periodRealized,
       };
     })
     .sort((a, b) => b.costBasis - a.costBasis || a.symbol.localeCompare(b.symbol));
@@ -770,5 +805,6 @@ export function summarizeStockPeriod(
     netInvested: roundMoney(buyAmount - sellAmount - dividendAmount),
     totalCostBasis,
     tradeCount: buyCount + sellCount + dividendCount,
+    realizedPnl: roundMoney(realizedPnl),
   };
 }

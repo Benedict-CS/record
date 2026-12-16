@@ -417,4 +417,26 @@ assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
   assert.equal(p50.avgTradePrice, 86.93);
   assert.equal(p50.realizedCapitalPnl, -244);
 }
+// 年度／期間總結: realized and average buy price for the period.
+{
+  const base = { ...trades[0], settlement_status: "settled" as const, fee: 1, tax: 0 };
+  const etf: Holding = { ...stock, id: "p50", ticker: "0050", market_price: 86.5 };
+  const rows: StockTrade[] = [
+    { ...base, id: "p1", holding_id: "p50", trade_date: "2026-12-08", shares: 50, price: 91.2, total_amount: 4561 },
+    { ...base, id: "p2", holding_id: "p50", trade_date: "2026-12-09", shares: 55, price: 90.55, total_amount: 4981 },
+    { ...base, id: "p3", holding_id: "p50", trade_date: "2026-12-11", shares: 55, price: 86.3, total_amount: 4747 },
+    { ...base, id: "p4", holding_id: "p50", trade_date: "2026-12-11", shares: 55, price: 86.6, total_amount: 4764 },
+    { ...base, id: "p5", holding_id: "p50", trade_date: "2026-12-11", action: "sell", shares: 55, price: 86.8, total_amount: 4769 },
+    { ...base, id: "p6", holding_id: "p50", trade_date: "2026-12-16", shares: 55, price: 84.65, total_amount: 4656 },
+  ];
+  const year = summarizeStockPeriod([etf], rows, { start: "2026-01-01", endExclusive: "2027-01-01" });
+  assert.equal(year.realizedPnl, -244);
+  const t = year.tickers[0];
+  assert.equal(t.periodRealized, -244);
+  assert.equal(t.boughtShares, 270);
+  assert.equal(t.periodAvgBuyPrice, 87.79); // (4560+4980+4746+4763+4655)=23,704 / 270
+  // A later year with no sells: nothing realized in it.
+  const next = summarizeStockPeriod([etf], rows, { start: "2027-01-01", endExclusive: "2028-01-01" });
+  assert.equal(next.realizedPnl, 0);
+}
 console.log("stocks FIFO + US confirmation tests passed");

@@ -112,6 +112,17 @@ export function StockReportCard({
               <Stat label="賣出" count={summary.sellCount} value={formatMoney(summary.sellAmount, currency)} />
               <Stat label="股利" count={summary.dividendCount} value={formatMoney(summary.dividendAmount, currency)} />
               <Stat label="手續費＋稅" value={formatMoney(summary.feesAndTaxes, currency)} />
+              {summary.sellCount > 0 || summary.realizedPnl !== 0 ? (
+                // 已實現 = sells in this period, FIFO like the broker (dividends shown above).
+                <Stat label="已實現損益" value={signed(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
+              ) : null}
+              {summary.dividendAmount > 0 || summary.realizedPnl !== 0 ? (
+                <Stat
+                  label="已實現＋股利"
+                  value={signed(summary.realizedPnl + summary.dividendAmount, currency)}
+                  tone={pnlTone(summary.realizedPnl + summary.dividendAmount)}
+                />
+              ) : null}
             </dl>
           </div>
 
@@ -151,9 +162,12 @@ export function StockReportCard({
                 {orderedTickers.map((row) => {
                   const index = tickers.indexOf(row);
                   const period = [
-                    row.boughtShares > 0 ? `買 ${shareCount(row.boughtShares)}` : "",
+                    row.boughtShares > 0
+                      ? `買 ${shareCount(row.boughtShares)}${row.periodAvgBuyPrice > 0 ? `（均 ${row.market === "US" ? `${formatStockPrice(row.periodAvgBuyPrice, "USD")} USD` : formatStockPrice(row.periodAvgBuyPrice)}）` : ""}`
+                      : "",
                     row.soldShares > 0 ? `賣 ${shareCount(row.soldShares)}` : "",
                     row.dividendAmount > 0 ? `股利 ${formatMoney(row.dividendAmount, currency)}` : "",
+                    row.periodRealized !== 0 ? `已實現 ${signed(row.periodRealized, currency)}` : "",
                   ].filter(Boolean).join(" · ");
                   return (
                     <li key={row.holding.id} className="py-2">
@@ -220,14 +234,14 @@ export function StockReportCard({
   );
 }
 
-function Stat({ label, value, count }: { label: string; value: string; count?: number }) {
+function Stat({ label, value, count, tone }: { label: string; value: string; count?: number; tone?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-[var(--muted)]">
         {label}
         {count ? <span className="ml-1 tabular-nums">{count} 筆</span> : null}
       </dt>
-      <dd className="mt-0.5 truncate font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
+      <dd className={`mt-0.5 truncate font-semibold tabular-nums ${tone ?? "text-[var(--ink)]"}`}>{value}</dd>
     </div>
   );
 }
