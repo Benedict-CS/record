@@ -40,10 +40,16 @@ export const TW_0050_SCHEDULE = {
 } as const;
 
 export const US_VOO_SCHEDULE = {
-  day: 15,
+  /** 國泰美股定期定額 buy day from 2027-01 on (月初資金較多). */
+  day: 5,
   usd: 600,
   reserveTwd: 21000,
 } as const;
+
+/** The first VOO buy (2026-12) was on the 15th; every month after is the 5th. */
+export function vooScheduleDay(year: number, month: number): number {
+  return year * 100 + month <= 202612 ? 15 : US_VOO_SCHEDULE.day;
+}
 
 export const INVESTMENT_START_MONTH = "2026-12";
 export const INVESTMENT_START_DATE = "2026-12-08";

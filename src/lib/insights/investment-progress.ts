@@ -6,7 +6,7 @@ import {
   INVESTMENT_START_DATE,
   monthlyTaiwanStockTradingDay,
   TW_0050_SCHEDULE,
-  US_VOO_SCHEDULE,
+  vooScheduleDay,
 } from "@/lib/taiwan-business-day";
 import type { Holding, StockTrade } from "@/lib/types";
 
@@ -105,7 +105,7 @@ export function monthlyInvestmentProgress(input: {
   const vooHoldings = findVooHoldings(holdings);
   if (vooHoldings.length > 0) {
     const ids = new Set(vooHoldings.map((holding) => holding.id));
-    const date = monthlyUsBuyDate(year, month, US_VOO_SCHEDULE.day);
+    const date = monthlyUsBuyDate(year, month, vooScheduleDay(year, month));
     const recorded = buys.some((trade) => ids.has(trade.holding_id));
     if (recorded || date >= INVESTMENT_START_DATE) {
       voo = { holdingId: vooHoldings[0].id, date, recorded };

@@ -6,6 +6,7 @@ import {
   monthlyTaiwanStockTradingDay,
   TW_0050_SCHEDULE,
   US_VOO_SCHEDULE,
+  vooScheduleDay,
 } from "@/lib/taiwan-business-day";
 
 export type StockBuyReminder = {
@@ -81,7 +82,7 @@ export function dueStockBuyReminders(input: {
 
   const vooHoldings = findVooHoldings(holdings);
   const vooIds = new Set(vooHoldings.map((holding) => holding.id));
-  const vooDate = monthlyUsBuyDate(year, month, US_VOO_SCHEDULE.day);
+  const vooDate = monthlyUsBuyDate(year, month, vooScheduleDay(year, month));
   if (
     vooHoldings.length > 0 &&
     today >= vooDate &&

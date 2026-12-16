@@ -63,11 +63,25 @@ export function StockReportCard({
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
   const valuedById = new Map(valued.map((item) => [item.id, item]));
-  const valuedCost = valued.reduce((sum, item) => sum + item.cost, 0);
-  const valuedValue = valued.reduce((sum, item) => sum + item.value, 0);
-  const valuedPnl = valuedValue - valuedCost;
-  const allValued = valued.length > 0 && valued.length === tickers.filter((row) => row.currentShares > 0).length;
   const quoteDate = valued[0]?.quote.date;
+
+  // 台股 / 美股 subtotals plus the overall total, so the split is easy to read.
+  const marketOf = (row: (typeof tickers)[number]) => (row.market === "US" ? "US" : "TW");
+  const totalCost = tickers.reduce((sum, row) => sum + row.costBasis, 0);
+  const groupSummary = (rows: typeof tickers, label: string) => {
+    const owned = rows.filter((row) => row.currentShares > 0 || row.costBasis > 0);
+    const cost = owned.reduce((sum, row) => sum + row.costBasis, 0);
+    const priced = owned.every((row) => valuedById.has(row.holding.id));
+    const value = priced ? owned.reduce((sum, row) => sum + (valuedById.get(row.holding.id)?.value ?? 0), 0) : null;
+    return { label, count: owned.length, cost, share: totalCost > 0 ? cost / totalCost : 0, value, pnl: value === null ? null : value - cost };
+  };
+  const twRows = tickers.filter((row) => marketOf(row) === "TW");
+  const usRows = tickers.filter((row) => marketOf(row) === "US");
+  const marketRows = [groupSummary(twRows, "台股"), groupSummary(usRows, "美股")].filter((row) => row.count > 0);
+  const overall = groupSummary(tickers, "全部");
+  const showMarkets = marketRows.length > 1;
+  // List 台股 first, then 美股 (each keeps its weight order).
+  const orderedTickers = [...twRows, ...usRows];
   const colorOf = (index: number) => ALLOCATION_COLORS[index % ALLOCATION_COLORS.length];
   const held = tickers.filter((row) => row.costBasis > 0);
 
@@ -106,16 +120,40 @@ export function StockReportCard({
                   投入成本 {formatMoney(summary.totalCostBasis, currency)}
                 </span>
               </div>
-              {valued.length > 0 ? (
-                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[var(--paper)] px-3 py-2 tabular-nums">
-                  <span className="text-[11px] text-[var(--muted)]">
-                    {allValued ? "" : "已報價"}現值{quoteDate ? `（${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤）` : ""}{" "}
-                    <span className="text-sm font-semibold text-[var(--ink)]">{formatMoney(valuedValue, currency)}</span>
-                  </span>
-                  <span className={`text-sm font-semibold ${pnlTone(valuedPnl)}`}>
-                    {signed(valuedPnl, currency)}
-                    <span className="ml-1 text-[11px] font-medium">{valuedCost > 0 ? pct((valuedPnl / valuedCost) * 100) : ""}</span>
-                  </span>
+              {valued.length > 0 || showMarkets ? (
+                <div className="mt-2 overflow-hidden rounded-xl bg-[var(--paper)] text-[11px] tabular-nums">
+                  <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] gap-x-2 px-3 pt-2 text-[10px] text-[var(--muted)]">
+                    <span />
+                    <span className="text-right">成本（占比）</span>
+                    <span className="text-right">現值</span>
+                    <span className="text-right">損益</span>
+                  </div>
+                  {[...(showMarkets ? marketRows : []), overall].map((row) => (
+                    <div
+                      key={row.label}
+                      className={`grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-baseline gap-x-2 px-3 py-1.5 ${row.label === "全部" ? "border-t border-[var(--line)] font-semibold" : ""}`}
+                    >
+                      <span className="text-[var(--ink)]">{row.label}</span>
+                      <span className="text-right text-[var(--ink)]">
+                        {formatMoney(row.cost, currency)}
+                        {row.label !== "全部" ? <span className="ml-0.5 font-normal text-[var(--muted)]">{Math.round(row.share * 100)}%</span> : null}
+                      </span>
+                      <span className="text-right text-[var(--ink)]">{row.value === null ? "—" : formatMoney(row.value, currency)}</span>
+                      <span className={`text-right ${row.pnl === null ? "text-[var(--muted)]" : pnlTone(row.pnl)}`}>
+                        {row.pnl === null ? "—" : (
+                          <>
+                            {signed(row.pnl, currency)}
+                            <span className="ml-0.5 font-normal">{row.cost > 0 ? pct((row.pnl / row.cost) * 100) : ""}</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                  {quoteDate ? (
+                    <p className="px-3 pb-2 text-[10px] text-[var(--muted)]">
+                      現值用 {Number(quoteDate.slice(5, 7))}/{Number(quoteDate.slice(8, 10))} 收盤價{usRows.length > 0 ? "，美股以參考匯率換算" : ""}
+                    </p>
+                  ) : <div className="pb-1.5" />}
                 </div>
               ) : null}
               {held.length > 1 ? (
@@ -124,19 +162,20 @@ export function StockReportCard({
                   role="img"
                   aria-label={held.map((row) => `${row.symbol} ${(row.weight * 100).toFixed(0)}%`).join("、")}
                 >
-                  {tickers.map((row, index) =>
+                  {orderedTickers.map((row) =>
                     row.weight > 0 ? (
                       <span
                         key={row.holding.id}
                         className="h-full border-r-2 border-[var(--surface)] last:border-r-0"
-                        style={{ width: `${row.weight * 100}%`, backgroundColor: colorOf(index) }}
+                        style={{ width: `${row.weight * 100}%`, backgroundColor: colorOf(tickers.indexOf(row)) }}
                       />
                     ) : null,
                   )}
                 </div>
               ) : null}
               <ul className="mt-2 divide-y divide-[var(--line)]">
-                {tickers.map((row, index) => {
+                {orderedTickers.map((row) => {
+                  const index = tickers.indexOf(row);
                   const period = [
                     row.boughtShares > 0 ? `買 ${shareCount(row.boughtShares)}` : "",
                     row.soldShares > 0 ? `賣 ${shareCount(row.soldShares)}` : "",

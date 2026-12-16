@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { dueStockBuyReminders, stockBuyHref } from "./stock-reminders";
+import { vooScheduleDay } from "./taiwan-business-day";
 import type { Holding, StockTrade } from "./types";
 
 const base = {
@@ -37,3 +38,16 @@ assert.equal(stockBuyHref("h0050", "2026-12-16"), "/holdings?buyStock=h0050&date
 assert.equal(stockBuyHref(null, "2026-12-16"), "/holdings");
 
 console.log("stock-reminders tests passed");
+
+// VOO moved to the 5th from 2027-01 (only 2026-12 was on the 15th).
+{
+
+  assert.equal(vooScheduleDay(2026, 12), 15);
+  assert.equal(vooScheduleDay(2027, 1), 5);
+  const janVoo = { ...voo };
+  const jan = dueStockBuyReminders({ holdings: [janVoo], trades: [], today: "2027-01-05" });
+  assert.equal(jan[0]?.date, "2027-01-05");
+  assert.equal(jan[0]?.title, "今天是 VOO 定期定額日");
+  assert.equal(dueStockBuyReminders({ holdings: [janVoo], trades: [], today: "2027-01-04" }).length, 0);
+  console.log("voo schedule tests passed");
+}

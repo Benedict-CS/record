@@ -46,6 +46,7 @@ import {
   nextTaiwanCalendarDay,
   TW_0050_SCHEDULE,
   US_VOO_SCHEDULE,
+  vooScheduleDay,
 } from "@/lib/taiwan-business-day";
 import type { Transaction } from "@/lib/types";
 
@@ -184,7 +185,7 @@ export function CalendarPage() {
       });
     }
 
-    const vooDate = monthlyUsBuyDate(year, month, US_VOO_SCHEDULE.day);
+    const vooDate = monthlyUsBuyDate(year, month, vooScheduleDay(year, month));
     const vooHoldingIds = new Set(holdings
       .filter((holding) => holding.kind === "stock" && holding.market === "US" && (holding.ticker?.toUpperCase() === "VOO" || holding.name.toUpperCase().includes("VOO")))
       .map((holding) => holding.id));
@@ -197,7 +198,7 @@ export function CalendarPage() {
       kind: "us-stock",
       title: `VOO 定期定額${vooBought ? " · 已記錄" : "提醒"}`,
       href: stockBuyHref([...vooHoldingIds][0], vooDate),
-      detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}${vooDate.endsWith(`-${String(US_VOO_SCHEDULE.day).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
+      detail: `US$${US_VOO_SCHEDULE.usd} · 交割戶預留 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}${vooDate.endsWith(`-${String(vooScheduleDay(year, month)).padStart(2, "0")}`) ? "" : " · 休市順延"}`,
       completed: vooBought,
     });
     const uniqueRows = new Map<string, CalendarReminder>();
