@@ -101,6 +101,8 @@ function TradeRow({
       ? `${formatShares(trade.shares)} × ${formatStockPrice(trade.price, tradeCurrency)}${tradeCurrency === "USD" ? " USD" : ""}`
       : "現金股利",
     pending ? `${shortDate(trade.settlement_date ?? trade.trade_date)} ${estimate ? "扣款" : "交割"}` : "",
+    // Actual USD/TWD of each 複委託 deduction, so months can be compared.
+    tradeCurrency === "USD" && !estimate && trade.fx_rate ? `匯率 ${trade.fx_rate.toFixed(2)}` : "",
     trade.funded_by_dividend ? "股息再投入" : "",
   ].filter(Boolean).join(" · ");
   return (
