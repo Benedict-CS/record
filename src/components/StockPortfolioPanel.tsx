@@ -274,6 +274,8 @@ export function StockPortfolioPanel({
     ? actualTwdValue / usNetNative
     : usdTwdRate;
   const estimatedTwd = isUs && effectiveFx > 0 ? Math.round(usNetNative * effectiveFx) : 0;
+  // 國泰複委託台幣交割：圈存 = (申購金額 + 手續費) × 美元參考匯率 × 1.05
+  const holdEstimateTwd = isUs && usdTwdRate > 0 ? Math.round(usNetNative * usdTwdRate * 1.05) : 0;
   const tradeTotal = isUs
     ? actualTwdValue || estimatedTwd
     : action === "dividend"
@@ -1164,7 +1166,11 @@ export function StockPortfolioPanel({
                     className={`${fieldClass} mt-1`}
                   />
                 </label>
-                {estimatedTwd > 0 && !actualTwd ? (
+                {usAwaiting && holdEstimateTwd > 0 && !actualTwd ? (
+                  <button type="button" className="min-h-9 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(String(holdEstimateTwd))}>
+                    帶入圈存試算 {formatMoney(holdEstimateTwd, currency)}（匯率 × 1.05）
+                  </button>
+                ) : !usAwaiting && estimatedTwd > 0 && !actualTwd ? (
                   <button type="button" className="min-h-9 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(estimatedTwd.toFixed(2))}>
                     帶入參考匯率試算 {formatMoney(estimatedTwd, currency)}
                   </button>
