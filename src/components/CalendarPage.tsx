@@ -349,13 +349,22 @@ export function CalendarPage() {
   }
 
   const selectedReminders = remindersByDate.get(selectedDate) ?? [];
-  // 資金準備 follows the VOO buy day (12/15 in 2026-12, then the 5th), so the
-  // money is in the bank before the 圈存.
-  const reserveDateOf = (y: number, m: number) => monthlyUsBuyDate(y, m, vooScheduleDay(y, m));
-  const monthReserveDate = reserveDateOf(year, month);
-  const selectedIsReserveDay =
-    selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH &&
-    selectedDate === reserveDateOf(Number(selectedDate.slice(0, 4)), Number(selectedDate.slice(5, 7)));
+  // 資金準備: rent is set aside on the 15th; VOO money on the VOO buy day
+  // (12/15 in 2026-12, then the 5th) so it is in the bank before the 圈存.
+  const RENT_RESERVE_DAY = 15;
+  const vooReserveDateOf = (y: number, m: number) => monthlyUsBuyDate(y, m, vooScheduleDay(y, m));
+  const rentReserveDateOf = (y: number, m: number) =>
+    `${y}-${String(m).padStart(2, "0")}-${String(RENT_RESERVE_DAY).padStart(2, "0")}`;
+  const monthVooReserveDate = vooReserveDateOf(year, month);
+  const monthRentReserveDate = rentReserveDateOf(year, month);
+  const selectedYear = Number(selectedDate.slice(0, 4));
+  const selectedMonth = Number(selectedDate.slice(5, 7));
+  const inInvestmentPeriod = selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH;
+  const selectedRentReserve = inInvestmentPeriod && selectedDate === rentReserveDateOf(selectedYear, selectedMonth);
+  const selectedVooReserve = inInvestmentPeriod && selectedDate === vooReserveDateOf(selectedYear, selectedMonth);
+  const selectedIsReserveDay = selectedRentReserve || selectedVooReserve;
+  const selectedReserveTotal =
+    (selectedRentReserve ? rentReserveTwd : 0) + (selectedVooReserve ? US_VOO_SCHEDULE.reserveTwd : 0);
 
   return (
     <AppShell title="日曆">
@@ -448,14 +457,20 @@ export function CalendarPage() {
                 const dayReminders = remindersByDate.get(dateKey) ?? [];
                 const isToday = dateKey === today;
                 const isSelected = dateKey === selectedDate;
-                const isReserveReminderDay = dateKey === monthReserveDate && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
+                const isRentReserveDay = dateKey === monthRentReserveDate;
+                const isVooReserveDay = dateKey === monthVooReserveDate;
+                const isReserveReminderDay = (isRentReserveDay || isVooReserveDay) && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
                 // Amounts stay in the accessible name only; the cell itself shows markers.
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
                 for (const reminder of dayReminders) {
                   labelParts.push(`${reminder.title}${reminder.completed ? "（已完成）" : ""}，${reminder.detail}`);
                 }
-                if (isReserveReminderDay) labelParts.push("房租與 VOO 資金準備提醒");
+                if (isReserveReminderDay) {
+                  labelParts.push(
+                    isRentReserveDay && isVooReserveDay ? "房租與 VOO 資金準備提醒" : isRentReserveDay ? "房租資金準備提醒" : "VOO 資金準備提醒",
+                  );
+                }
                 if (bucket && bucket.expense > 0) {
                   labelParts.push(`實際花掉 ${formatMoney(bucket.expense, currency)}`);
                 }
@@ -588,12 +603,15 @@ export function CalendarPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-[#08785C]">資金準備（房租＋VOO）</h3>
+                          <h3 className="text-sm font-semibold text-[#08785C]">
+                            資金準備（{[selectedRentReserve ? "房租" : "", selectedVooReserve ? "VOO" : ""].filter(Boolean).join("＋")}）
+                          </h3>
                           <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--ink)]">
-                            {formatMoney(rentReserveTwd + US_VOO_SCHEDULE.reserveTwd, currency)}
+                            {formatMoney(selectedReserveTotal, currency)}
                           </span>
                         </div>
                         <div className="mt-2 space-y-1.5 border-t border-[#CFE1D7] pt-2 text-xs text-[var(--muted)]">
+                          {selectedRentReserve ? (
                           <label className="flex items-center justify-between gap-2">
                             <span>房租預留（可調整）</span>
                             <span className="inline-flex items-center gap-1">
@@ -619,11 +637,16 @@ export function CalendarPage() {
                               <span>元</span>
                             </span>
                           </label>
-                          <p className="flex justify-between gap-2">
-                            <span>VOO 定期定額 US${US_VOO_SCHEDULE.usd}</span>
-                            <span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span>
-                          </p>
-                          <p className="leading-relaxed">美金實際扣款依匯率與手續費變動，VOO 預留可當緩衝。</p>
+                          ) : null}
+                          {selectedVooReserve ? (
+                            <>
+                              <p className="flex justify-between gap-2">
+                                <span>VOO 定期定額 US${US_VOO_SCHEDULE.usd}</span>
+                                <span className="tabular-nums">預留 {formatMoney(US_VOO_SCHEDULE.reserveTwd, currency)}</span>
+                              </p>
+                              <p className="leading-relaxed">美金實際扣款依匯率與手續費變動，VOO 預留可當緩衝。</p>
+                            </>
+                          ) : null}
                         </div>
                       </div>
                     </div>

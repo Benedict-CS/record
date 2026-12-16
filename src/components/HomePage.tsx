@@ -10,7 +10,6 @@ import { StockBuyReminderCard } from "@/components/StockBuyReminderCard";
 import { BackupNudge } from "@/components/BackupNudge";
 import { useBook } from "@/components/BookProvider";
 import { MonthSummary } from "@/components/MonthSummary";
-import { QuickTemplateBar } from "@/components/QuickTemplateBar";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionList } from "@/components/TransactionList";
@@ -382,15 +381,6 @@ export function HomePage() {
         title={addDate ? `記一筆 · ${formatDayHeading(addDate)}` : "記一筆"}
         description="記一筆支出、收入或扣住"
       >
-        {/* 一鍵複用 lives here, not on Home: one tap while adding, less clutter. */}
-        <div className="mb-3 empty:hidden">
-          <QuickTemplateBar
-            onApplied={(template) => {
-              closeAddSheet();
-              show(`已記一筆：${template.name}`, { variant: "success" });
-            }}
-          />
-        </div>
         <TransactionForm
           key={`${addOpen ? "open" : "closed"}-${addDate ?? "today"}`}
           bare

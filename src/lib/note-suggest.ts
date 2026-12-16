@@ -152,8 +152,8 @@ export type SuggestNotesOptions = {
  * Without a query: the most used notes for the selected type + category
  * (or the type alone when there is no category).
  *
- * Within a match tier, score = frequency + recency + a boost when the note
- * was used with the selected type/category.
+ * Within a match tier, score = recency (strongest) + frequency that fades
+ * with age + a boost when the note was used with the selected type/category.
  */
 export function suggestNotes(
   index: NoteIndex,
@@ -184,8 +184,11 @@ export function suggestNotes(
     }
 
     const contextCount = tc ? sameTc : sameType;
-    const freq = 10 * Math.log2(1 + (query ? entry.count : contextCount));
-    const recency = 15 * Math.exp(-daysBetween(entry.lastDate, today) / 45);
+    // Favour the current routine: recent use counts most, and how often a
+    // note was used fades once it has not been used for months.
+    const age = daysBetween(entry.lastDate, today);
+    const freq = 6 * Math.log2(1 + (query ? entry.count : contextCount)) * Math.exp(-age / 120);
+    const recency = 40 * Math.exp(-age / 30);
     let context = 0;
     if (sameTc > 0) context += 20 + 4 * Math.log2(1 + sameTc);
     if (type) context += sameType > 0 ? 6 : -12;

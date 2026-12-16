@@ -81,11 +81,21 @@ export function MorePage() {
       title: "帳號與系統",
       items: [
         {
+          href: "/notifications",
+          title: "通知",
+          description: "早上股票與卡費提醒、晚上記帳提醒",
+        },
+        {
+          href: "/backup",
+          title: "備份",
+          description: "下載完整備份、從備份還原、匯出 CSV",
+        },
+        {
           href: "/settings",
           title: user ? "帳號設定" : "登入設定",
           description: user
-            ? `已登入 ${accountLabel(user)} · 密碼修改、雲端同步與備份`
-            : "開啟跨裝置雲端同步與備份",
+            ? `已登入 ${accountLabel(user)} · 密碼修改、雲端同步`
+            : "開啟跨裝置雲端同步",
           badge: syncBadge?.label,
           badgeColor: syncBadge?.color,
         },

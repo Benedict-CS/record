@@ -85,7 +85,7 @@ const emptyBike = suggestNotes(index, { type: "expense", categoryId: "bike" });
 assert(emptyBike.length === 1 && emptyBike[0].note === "加油", "empty query: only this category's notes");
 
 const emptyFood = suggestNotes(index, { type: "expense", categoryId: "food", limit: 2 });
-assert(emptyFood[0]?.note === "家樂福" && emptyFood.length === 2, "empty query ranks frequent first, honours limit");
+assert(emptyFood[0]?.note === "加油站咖啡" && emptyFood.length === 2, "empty query: recent routine beats notes unused for a year");
 
 const incomeQuery = suggestNotes(index, { query: "加", type: "income" });
 assert(incomeQuery.length === 2, "other-type notes still match a query");
