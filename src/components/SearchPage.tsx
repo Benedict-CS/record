@@ -622,10 +622,11 @@ export function SearchPage() {
                   onClick={() => setSort(option.id)}
                   aria-pressed={sort === option.id}
                   className={[
-                    "min-h-11 rounded-xl border px-2 text-xs font-medium transition",
+                    "min-h-11 rounded-xl px-2 text-xs transition",
+                    // Same selected style as every other segmented control.
                     sort === option.id
-                      ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
-                      : "border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]",
+                      ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
+                      : "border border-[#E2E8F0] bg-white/80 font-medium text-[#556377] hover:text-[#1E293B]",
                   ].join(" ")}
                 >
                   {option.label}

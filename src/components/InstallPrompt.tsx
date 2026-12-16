@@ -122,7 +122,7 @@ export function InstallPrompt() {
         <button
           type="button"
           onClick={install}
-          className="shrink-0 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--surface)] transition active:scale-[0.98]"
+          className="shrink-0 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98]"
         >
           加入
         </button>

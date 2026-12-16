@@ -15,7 +15,7 @@ import { listBooks } from "@/lib/db/crud";
 import { postDueRecurring } from "@/lib/db/recurring-post";
 import { settleDueStockTrades } from "@/lib/db/stock-trades";
 import { todayLocal } from "@/lib/format";
-import { runSync, subscribeSyncStatus } from "@/lib/sync/engine";
+import { runSync, subscribeSyncStatus, whenInitialSyncSettled } from "@/lib/sync/engine";
 import { withTabLock } from "@/lib/sync/tab-lock";
 import { getOwnerId, readActiveBookId, writeActiveBookId } from "@/lib/db/owner";
 import { ensureSeedData } from "@/lib/db/seed";
@@ -155,6 +155,9 @@ export function BookProvider({ children }: { children: ReactNode }) {
       running = true;
       lastStartedAt = Date.now();
       try {
+        // Never post or settle on stale local data: wait for the first pull.
+        await whenInitialSyncSettled();
+        if (cancelled) return;
         do {
           again = false;
           const [posted, settled] = await Promise.allSettled([

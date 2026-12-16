@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { updateStockMarketPrice } from "@/lib/db/stock-trades";
 import type { StockQuote } from "@/lib/quotes/finnhub";
-import { runSync } from "@/lib/sync/engine";
+import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
 /** End-of-day / delayed data: refetching more often only burns requests. */
@@ -54,7 +54,7 @@ function useMarketQuotes(storageKey: string, endpoint: string, param: string, co
     void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { quotes?: StockQuote[] } | null) => {
-        if (cancelled || !body?.quotes) return;
+        if (cancelled || !body?.quotes || body.quotes.length === 0) return;
         writeStored(storageKey, { fetchedAt: Date.now(), codes, quotes: body.quotes });
         setQuotes(body.quotes);
       })
@@ -96,6 +96,8 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
     });
     if (stale.length === 0) return;
     void (async () => {
+      // Price writes touch the whole holding row: only after the first pull.
+      await whenInitialSyncSettled();
       for (const holding of stale) {
         const quote = byCode.get(String(holding.ticker).toUpperCase());
         if (quote) await updateStockMarketPrice(holding.id, quote.close).catch(() => {});

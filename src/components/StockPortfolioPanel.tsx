@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
+import { InvestmentProgressCard } from "@/components/insights/InvestmentProgressCard";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useInvestTransactions, useStockTrades } from "@/lib/hooks/useLedgerData";
@@ -40,7 +41,7 @@ import { roundMoney } from "@/lib/calculator";
 import { usSettlementDate } from "@/lib/us-market-day";
 import { groupStockSettlementTrades } from "@/lib/stock-settlement-movements";
 import { useToast } from "@/components/ToastProvider";
-import { runSync } from "@/lib/sync/engine";
+import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { TwQuote } from "@/lib/quotes/twse";
 import type { Holding, StockTrade, StockTradeAction } from "@/lib/types";
 
@@ -188,7 +189,8 @@ export function StockPortfolioPanel({
   // Stored cost fields follow the FIFO method (matches the broker's 庫存成本).
   useEffect(() => {
     if (!bookId) return;
-    void resyncStockHoldings(bookId)
+    void whenInitialSyncSettled()
+      .then(() => resyncStockHoldings(bookId))
       .then((changed) => {
         if (changed > 0) void runSync();
       })
@@ -500,7 +502,11 @@ export function StockPortfolioPanel({
     setConfirmError("");
     try {
       await confirmUsStockTrade(confirmTrade.id, value, confirmTrade.bank_holding_id || defaultBankId || undefined);
-      const nativeNet = (confirmTrade.native_amount ?? 0) + (confirmTrade.native_fee ?? 0);
+      const nativeAmount = confirmTrade.native_amount ?? 0;
+      const nativeFee = confirmTrade.native_fee ?? 0;
+      const nativeNet = confirmTrade.action === "buy"
+        ? nativeAmount + nativeFee
+        : Math.max(0, nativeAmount - nativeFee - (confirmTrade.native_tax ?? 0));
       // The latest actual deduction is the best USD/TWD for valuing US holdings.
       if (bookId && nativeNet > 0) await updateStockUsdTwdRate(bookId, value / nativeNet);
       void runSync();
@@ -724,7 +730,8 @@ export function StockPortfolioPanel({
         if (editingTrade.settlement_status === "settled" && due > now) {
           // Settlement moved into the future: hand the trade back to auto-settlement.
           await unsettleStockTrade(editingTrade.id);
-        } else if (editingTrade.settlement_status === "pending" && due <= now) {
+        } else if (editingTrade.settlement_status === "pending" && due <= now && !editingIsUs) {
+          // US 圈存 trades settle only through 確認實扣 with the real amount.
           const fundedAlready = Boolean(editingTrade.bank_holding_id || editingTrade.source_tx_id);
           if (fundedAlready || defaultBankId) {
             await settleStockTrade(editingTrade.id, fundedAlready ? undefined : defaultBankId);
@@ -803,6 +810,7 @@ export function StockPortfolioPanel({
 
   return (
     <div className="space-y-3">
+      <InvestmentProgressCard holdings={holdings} trades={trades} />
       <ul className={`grid grid-cols-1 gap-2 ${summary.positions.length > 1 ? "md:grid-cols-2" : ""}`}>
         {summary.positions.map((position) => {
           const holding = position.holding;
@@ -960,7 +968,7 @@ export function StockPortfolioPanel({
             ) : null}
             {confirmError ? <p className="text-xs text-[#DC2626]">{confirmError}</p> : null}
             <button type="submit" disabled={busy} className={`${softBlue} w-full min-h-11 text-sm`}>
-              {busy ? "…" : "確認並扣款"}
+              {busy ? "…" : "確認實扣"}
             </button>
           </form>
         ) : null}

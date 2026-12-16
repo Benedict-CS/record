@@ -8,8 +8,8 @@ function authorized(request: Request) {
   const header = request.headers.get("authorization");
   // Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. No query-string
   // secret: URLs end up in access logs.
-  if (secret) return header === `Bearer ${secret}`;
-  return request.headers.get("x-vercel-cron") === "1" && !secret;
+  // No secret configured means no access: the x-vercel-cron header is spoofable.
+  return Boolean(secret) && header === `Bearer ${secret}`;
 }
 
 export async function GET(request: Request) {

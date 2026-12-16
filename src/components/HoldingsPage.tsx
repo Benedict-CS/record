@@ -251,6 +251,12 @@ function PayCreditCardSheet({
       setError("請選擇繳款日期");
       return;
     }
+    if (date > todayLocal()) {
+      // The bank balance moves now; a future date would also keep the bill
+      // "unpaid" until then, reserving the same money twice.
+      setError("繳款日期不能是未來；預約扣款請等扣款當天再記");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -283,7 +289,7 @@ function PayCreditCardSheet({
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
         <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs leading-relaxed text-[#92400E]">
-          還沒被銀行扣款？請改用「更新卡費」。
+          還沒被銀行扣款？請改用「校正卡費」。
         </p>
         <label className="block">
           <span className="mb-1 block text-xs text-[var(--muted)]">
@@ -407,6 +413,7 @@ function PayCreditCardSheet({
             </span>
             <input
               type="date"
+              max={todayLocal()}
               value={date}
               onChange={(event) => {
                 setDate(event.target.value);
@@ -540,8 +547,8 @@ function SetCreditDebtSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="更新卡費"
-      description="照銀行 App 的數字填，不會扣掉銀行存款"
+      title="校正卡費"
+      description="照銀行帳單校正，不會扣存款"
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
         <label className="block">
@@ -903,7 +910,7 @@ export function HoldingsPage() {
               </div>
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">待交割／圈存股票</span>
+                  <span className="text-[var(--muted)]">股票待交割</span>
                   <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#15803D]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
                 </div>
               ) : null}
@@ -921,7 +928,7 @@ export function HoldingsPage() {
               ) : null}
               <CardStatementDetail summary={creditSummary} currency={currency} />
               <div className="grid grid-cols-2 gap-2 pt-1">
-                <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">更新卡費</button>
+                <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">校正卡費</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>
               </div>
               {summary.monthly > 0 || summary.yearly > 0 ? (
@@ -1050,7 +1057,7 @@ export function HoldingsPage() {
                               {formatMoney(availableAmount, currency)}
                             </span>
                             <span className="block text-[11px] text-[var(--muted)]">
-                              已扣卡費（含下期累積）與待交割
+                              已預留待繳卡費、下期卡費與待交割
                             </span>
                             <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
                               帳戶餘額 {formatMoney(holding.amount, currency)}

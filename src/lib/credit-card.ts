@@ -177,18 +177,51 @@ function cardSides(
   return { closed, open };
 }
 
-/** The hand-entered 未出帳 as one virtual charge on its as-of date. */
+/** A virtual card charge: `amount` dated `asOf`. */
 export interface ManualUnbilled {
   amount: number;
   asOf: string;
 }
 
+/** The stored bank 未出帳 total and the day it was read. */
 export function manualUnbilledOf(
   account: Partial<Pick<Account, "card_unbilled_amount" | "card_unbilled_as_of">>,
 ): ManualUnbilled | null {
   const amount = roundMoney(Number(account.card_unbilled_amount ?? 0));
   const asOf = account.card_unbilled_as_of ?? null;
   return amount > 0 && asOf ? { amount, asOf } : null;
+}
+
+function dayAfter(iso: string) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The bank's 未出帳 total becomes one virtual charge for the part not already
+ * recorded on the card. Recomputed every time, so a charge back-entered
+ * later (dated within that cycle up to the read day) is not counted twice.
+ * Read on the closing day itself, it belongs to the next statement.
+ */
+export function manualUnbilledCharge(
+  accountId: string,
+  stored: ManualUnbilled | null,
+  transactions: readonly CreditTxLike[],
+): ManualUnbilled | null {
+  if (!stored) return null;
+  const closing = lastStatementDate(stored.asOf);
+  let recorded = 0;
+  for (const tx of transactions) {
+    if (tx.deleted_at || isBorrowedPending(tx)) continue;
+    if (!tx.date || tx.date <= closing || tx.date > stored.asOf) continue;
+    const { delta, payment } = cardDelta(tx, accountId);
+    if (payment || delta === 0) continue;
+    recorded = roundMoney(recorded + delta);
+  }
+  const amount = roundMoney(Math.max(0, stored.amount + recorded));
+  if (amount <= 0) return null;
+  return { amount, asOf: stored.asOf > closing ? stored.asOf : dayAfter(closing) };
 }
 
 function withManualUnbilled(
@@ -301,7 +334,11 @@ export function creditCardDebtSummary<
   const rows = accounts
     .filter((account) => !account.deleted_at && account.type === "credit")
     .map((account) => {
-      const rows = withManualUnbilled(account.id, transactions, manualUnbilledOf(account));
+      const rows = withManualUnbilled(
+        account.id,
+        transactions,
+        manualUnbilledCharge(account.id, manualUnbilledOf(account), transactions),
+      );
       const sides = cardSides(account.id, rows, closingDate, asOf ?? null);
       const closed = roundMoney((account.opening_balance ?? 0) + sides.closed);
       const balance = normalizeZero(roundMoney(closed + sides.open));

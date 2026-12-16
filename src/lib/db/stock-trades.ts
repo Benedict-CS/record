@@ -8,6 +8,7 @@ import {
   computeTradeTotal,
   defaultSettlementDate,
   dueStockSettlements,
+  findOversoldSell,
   recomputeStockPosition,
   roundPrice,
   roundStockPrice,
@@ -271,7 +272,10 @@ export async function createStockTrade(
 
     await db.stock_trades.add(trade);
     await syncStockHoldingFromTrades(trade.holding_id, {
-      unpricedContributionHint: before.unpricedContribution,
+      // A DCA fill-in turns that much unpriced contribution into shares.
+      unpricedContributionHint: trade.source_tx_id
+        ? Math.max(0, before.unpricedContribution - trade.total_amount)
+        : before.unpricedContribution,
     });
   });
 
@@ -393,6 +397,13 @@ export async function confirmUsStockTrade(
     if (!bankId && !trade.source_tx_id) {
       throw new Error("請先選擇要扣款／入帳的銀行存款");
     }
+    const holdingBefore = await db.holdings.get(trade.holding_id);
+    const bookBefore = holdingBefore ? await db.books.get(holdingBefore.book_id) : undefined;
+    const rowsBefore = await db.stock_trades.where("holding_id").equals(trade.holding_id).filter((row) => !row.deleted_at).toArray();
+    // Measured before total_amount changes, or the estimate gap reads as unpriced cash.
+    const unpricedBefore = holdingBefore
+      ? recomputeStockPosition(holdingBefore, rowsBefore, bookBefore?.stock_usd_twd_rate ?? 0).unpricedContribution
+      : 0;
     const nativeAmount = Math.max(0, trade.native_amount ?? trade.shares * trade.price);
     const nativeFee = Math.max(0, trade.native_fee ?? trade.fee);
     const nativeTax = Math.max(0, trade.native_tax ?? trade.tax);
@@ -408,12 +419,8 @@ export async function confirmUsStockTrade(
       ...touchMeta(),
     });
     await settleStockTrade(tradeId, bankId ?? undefined);
-    const holding = await db.holdings.get(trade.holding_id);
-    if (holding) {
-      const rows = await db.stock_trades.where("holding_id").equals(holding.id).filter((row) => !row.deleted_at).toArray();
-      const book = await db.books.get(holding.book_id);
-      const before = recomputeStockPosition(holding, rows, book?.stock_usd_twd_rate ?? 0);
-      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: before.unpricedContribution });
+    if (holdingBefore) {
+      await syncStockHoldingFromTrades(holdingBefore.id, { unpricedContributionHint: unpricedBefore });
     }
   });
 }
@@ -565,6 +572,13 @@ export async function updateStockTradeFeeAndPrice(
       !existing.source_tx_id
         ? bankDeltaForTrade(nextTrade)
         : 0;
+    const nextTradeDate = patch.trade_date && isIsoDate(patch.trade_date) ? patch.trade_date : existing.trade_date;
+    const oversold = findOversoldSell(
+      oldTrades.map((row) => (row.id === existing.id ? { ...row, shares, trade_date: nextTradeDate } : row)),
+    );
+    if (oversold) {
+      throw new Error(`這樣改會讓 ${oversold.trade_date} 的賣出超過當時持股，請先調整那筆賣出`);
+    }
     const diff = roundMoney(newDelta - oldDelta);
     if (diff !== 0 && existing.bank_holding_id) {
       await applyBankDelta(existing.book_id, existing.bank_holding_id, diff);
@@ -594,7 +608,11 @@ export async function updateStockTradeFeeAndPrice(
           : existing.settlement_date,
       ...touchMeta(),
     });
-    await syncStockHoldingFromTrades(existing.holding_id, { unpricedContributionHint: unpricedContribution });
+    // A DCA fill-in's amount is converted contribution: keep the remainder unpriced.
+    const hint = existing.source_tx_id
+      ? Math.max(0, unpricedContribution - (nextTotal - existing.total_amount))
+      : unpricedContribution;
+    await syncStockHoldingFromTrades(existing.holding_id, { unpricedContributionHint: hint });
   });
 }
 
@@ -609,7 +627,15 @@ export async function softDeleteStockTrade(tradeId: string): Promise<void> {
     const existingHolding = await db.holdings.get(existing.holding_id);
     const existingBook = existingHolding ? await db.books.get(existingHolding.book_id) : undefined;
     const oldTrades = await db.stock_trades.where("holding_id").equals(existing.holding_id).filter((row) => !row.deleted_at).toArray();
-    const unpricedContribution = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
+    const priorUnpriced = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
+    // Deleting a DCA fill-in turns its shares back into unpriced contribution.
+    const unpricedContribution = existing.source_tx_id ? priorUnpriced + existing.total_amount : priorUnpriced;
+    if (existing.action === "buy") {
+      const oversold = findOversoldSell(oldTrades.filter((row) => row.id !== existing.id));
+      if (oversold) {
+        throw new Error(`刪掉這筆買進會讓 ${oversold.trade_date} 的賣出超過持股，請先刪除或修改那筆賣出`);
+      }
+    }
     if (
       affectsAvailableCash(existing) &&
       existing.bank_holding_id &&

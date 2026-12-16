@@ -258,7 +258,7 @@ export function PwaUpdatePrompt() {
           type="button"
           onClick={handleApplyUpdate}
           disabled={applying}
-          className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white shadow-sm transition active:scale-[0.98] disabled:opacity-70"
+          className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-70"
         >
           {applying
             ? updateReady

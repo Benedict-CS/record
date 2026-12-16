@@ -6,6 +6,7 @@ import {
   nextStatementDate,
   openingBalanceForTargetDebt,
   recordedNextCycleDebt,
+  manualUnbilledCharge,
   statementDueDate,
 } from "./credit-card";
 import type { Account, Transaction } from "./types";
@@ -416,4 +417,32 @@ assert(lastStatementDate("2026-12-30", 31) === "2026-11-30", "12/30 -> last clos
   assert(recordedNextCycleDebt("cc-1", withRow, "2026-12-16") === 89, "recorded next-cycle rows");
 }
 
+// 16. 未出帳 read on the closing day (the 8th) belongs to the NEXT statement.
+{
+  const card = (opening: number) => ({
+    id: "cc-1", type: "credit" as const, opening_balance: opening, deleted_at: null,
+    card_unbilled_amount: 3000, card_unbilled_as_of: "2026-12-08",
+  });
+  const charge = manualUnbilledCharge("cc-1", { amount: 3000, asOf: "2026-12-08" }, []);
+  assert(charge?.asOf === "2026-12-09", `closing-day read dated next day, got ${charge?.asOf}`);
+  const opening = openingBalanceForTargetDebt("cc-1", 0, [], "2026-12-08", charge);
+  const s8 = creditCardDebtSummary([card(opening)], [], "2026-12-08");
+  assert(s8.totalUnpaidDebt === 0 && s8.nextCycleAccrued === 3000, `12/8 entry: 待繳 0 / 下期 3000, got ${s8.totalUnpaidDebt}/${s8.nextCycleAccrued}`);
+  const jan = creditCardDebtSummary([card(opening)], [], "2027-01-09");
+  assert(jan.totalUnpaidDebt === 3000, "rolls into 待繳 at the next closing");
+}
+
+// 17. A charge back-entered later (dated before the read day) is not counted twice.
+{
+  const later = [makeTx({ type: "expense", amount: 500, account_id: "cc-1", date: "2026-12-14" })];
+  const card = {
+    id: "cc-1", type: "credit" as const, opening_balance: 0, deleted_at: null,
+    card_unbilled_amount: 3000, card_unbilled_as_of: "2026-12-16",
+  };
+  const sum = creditCardDebtSummary([card], later, "2026-12-20");
+  assert(sum.nextCycleAccrued === 3000, `bank total stays 3000, got ${sum.nextCycleAccrued}`);
+  // A charge after the read day is new spending on top.
+  const after = [...later, makeTx({ type: "expense", amount: 200, account_id: "cc-1", date: "2026-12-18" })];
+  assert(creditCardDebtSummary([card], after, "2026-12-20").nextCycleAccrued === 3200, "post-read charge adds");
+}
 console.log("credit card tests ok");

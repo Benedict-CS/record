@@ -119,7 +119,7 @@ function OpenItemList() {
     show(
       rows.length > 1
         ? `已報銷 ${rows.length} 筆，款項已加入${reimbHolding.name}`
-        : `已報銷，款項已加入${reimbHolding.name}`,
+        : `已收到報銷，存入${reimbHolding.name}`,
       { variant: "success" },
     );
   }

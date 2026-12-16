@@ -85,7 +85,7 @@ export function ReminderNudge() {
       className="flex items-start gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3"
     >
       <span
-        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-base leading-none text-[var(--surface)]"
+        className="mt-0.5 flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F] text-sm font-bold leading-none text-white"
         aria-hidden
       >
         !
@@ -100,7 +100,7 @@ export function ReminderNudge() {
           <button
             type="button"
             onClick={openQuickAdd}
-            className="inline-flex min-h-11 items-center rounded-xl bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--surface)] active:scale-[0.98]"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3 text-sm font-semibold active:scale-[0.98]"
           >
             現在記一筆
           </button>

@@ -92,7 +92,7 @@ export function SimpleSummary({
       {showSplit ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line)]/60 px-1 pt-2 text-[11px] text-[var(--muted)]">
           <span>
-            自己出：
+            自付：
             <strong className="font-semibold tabular-nums text-[var(--ink)]">
               {formatMoney(kept, currency)}
             </strong>
@@ -107,7 +107,7 @@ export function SimpleSummary({
           ) : null}
           {summary.borrowedPending > 0 ? (
             <span className="text-rose-700">
-              待還他人：
+              我欠別人：
               <strong className="font-semibold tabular-nums">
                 {formatMoney(summary.borrowedPending, currency)}
               </strong>

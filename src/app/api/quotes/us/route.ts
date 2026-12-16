@@ -9,8 +9,11 @@ export const runtime = "nodejs";
  * for 30 minutes, far inside Finnhub's free 60 calls/minute.
  */
 export async function GET(request: Request) {
-  const symbols = normaliseUsSymbols(new URL(request.url).searchParams.get("symbols"));
-  if (symbols.length === 0) {
+  const url = new URL(request.url);
+  const raw = url.searchParams.get("symbols") ?? "";
+  const symbols = normaliseUsSymbols(raw);
+  // Exact sorted form only: cache-busting variants would each spend Finnhub calls.
+  if (symbols.length === 0 || [...url.searchParams.keys()].some((key) => key !== "symbols") || raw !== [...symbols].sort().join(",")) {
     return Response.json({ error: "symbols required" }, { status: 400 });
   }
   const key = process.env.FINNHUB_API_KEY;
@@ -34,8 +37,12 @@ export async function GET(request: Request) {
       // Skip this symbol; the others can still be priced.
     }
   }
+  // A partial answer (rate limit, timeout) is not cached for 30 minutes.
+  const cache = quotes.length === symbols.length
+    ? "public, s-maxage=1800, stale-while-revalidate=3600"
+    : "no-store";
   return Response.json(
     { quotes, source: "Finnhub", fetchedAt: new Date().toISOString() },
-    { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },
+    { headers: { "Cache-Control": cache } },
   );
 }

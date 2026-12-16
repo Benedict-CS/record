@@ -11,11 +11,11 @@ import {
 } from "@/lib/day-order";
 import { roundMoney } from "@/lib/calculator";
 import {
-  creditCardDebtSummaryFromBalances,
+  creditCardDebtSummary,
   lastStatementDate,
+  manualUnbilledCharge,
   manualUnbilledOf,
   openingBalanceForTargetDebt,
-  recordedNextCycleDebt,
   type ManualUnbilled,
 } from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
@@ -1023,34 +1023,32 @@ export async function setCreditCardPendingDebt(
     .filter((row) => !row.deleted_at)
     .toArray();
   const closing = lastStatementDate(asOf);
-  let unbilled: ManualUnbilled | null;
+  // Stored as the bank's 未出帳 total; the summary derives the virtual charge.
+  let stored: ManualUnbilled | null;
   if (nextCycleTotal !== undefined) {
     const safeNext = roundMoney(nextCycleTotal);
     if (!Number.isFinite(safeNext) || safeNext < 0) {
       throw new Error("下期累積金額不能小於 0");
     }
-    // Only the part not already recorded as card rows is entered by hand.
-    const manual = roundMoney(
-      Math.max(0, safeNext - recordedNextCycleDebt(creditAccountId, transactions, asOf)),
-    );
-    unbilled = manual > 0 ? { amount: manual, asOf } : null;
+    stored = safeNext > 0 ? { amount: safeNext, asOf } : null;
   } else {
     // A stored 未出帳 that has since been billed is now part of 待繳, which
     // this call sets directly: drop it so it is not counted twice.
-    const stored = manualUnbilledOf(creditAccount);
-    unbilled = stored && stored.asOf > closing ? stored : null;
+    const previous = manualUnbilledOf(creditAccount);
+    const charge = manualUnbilledCharge(creditAccountId, previous, transactions);
+    stored = previous && charge && charge.asOf > closing ? previous : null;
   }
   const nextOpening = openingBalanceForTargetDebt(
     creditAccountId,
     safeDebt,
     transactions,
     asOf,
-    unbilled,
+    manualUnbilledCharge(creditAccountId, stored, transactions),
   );
   await updateAccount(creditAccountId, {
     opening_balance: nextOpening,
-    card_unbilled_amount: unbilled?.amount ?? null,
-    card_unbilled_as_of: unbilled?.asOf ?? null,
+    card_unbilled_amount: stored?.amount ?? null,
+    card_unbilled_as_of: stored?.asOf ?? null,
   });
 }
 
@@ -2106,10 +2104,12 @@ export async function listInvestTransactions(
 export async function bookTotals(
   bookId: string,
 ): Promise<{ total: number; accounts: number; holdings: number; held: number }> {
-  const [balances, holdings, held] = await Promise.all([
+  const [balances, holdings, held, accountRows, cardRows] = await Promise.all([
     accountBalances(bookId),
     listHoldings(bookId),
     outstandingHeldTotal(bookId),
+    listAccounts(bookId),
+    listCreditCardTransactions(bookId),
   ]);
   const accounts = roundMoney(
     balances.reduce((sum, item) => sum + item.balance, 0),
@@ -2117,8 +2117,9 @@ export async function bookTotals(
   const holdingSum = roundMoney(
     holdings.reduce((sum, item) => sum + item.amount, 0),
   );
-  // All card debt (closed statement + next cycle), not just 待繳.
-  const creditDebt = creditCardDebtSummaryFromBalances(balances).totalDebt;
+  // All card debt (closed statement + next cycle, incl. hand-entered 未出帳),
+  // the same figure the 存款 page reserves.
+  const creditDebt = creditCardDebtSummary(accountRows, cardRows, todayLocal()).totalDebt;
   return {
     accounts,
     holdings: holdingSum,

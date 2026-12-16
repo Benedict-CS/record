@@ -10,8 +10,12 @@ export const runtime = "nodejs";
  * so the CDN shares one answer for 6 hours.
  */
 export async function GET(request: Request) {
-  const codes = normaliseTwCodes(new URL(request.url).searchParams.get("codes"));
-  if (codes.length === 0) {
+  const url = new URL(request.url);
+  const raw = url.searchParams.get("codes") ?? "";
+  const codes = normaliseTwCodes(raw);
+  // Only the exact sorted form the app sends: a random extra parameter or
+  // order would miss the CDN cache and hit the upstream on every request.
+  if (codes.length === 0 || [...url.searchParams.keys()].some((key) => key !== "codes") || raw !== [...codes].sort().join(",")) {
     return Response.json({ error: "codes required" }, { status: 400 });
   }
   try {

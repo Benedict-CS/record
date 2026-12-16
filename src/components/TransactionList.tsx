@@ -334,7 +334,7 @@ export function TransactionList({
     try {
       await markReimbursementReceived(tx.id);
       void runSync();
-      show(isLegacyReceived ? `已補入${dest}` : `已報銷，款項已加入${dest}`, { variant: "success" });
+      show(isLegacyReceived ? `已補入${dest}` : `已收到報銷，存入${dest}`, { variant: "success" });
     } catch (err) {
       show(err instanceof Error ? err.message : "報銷入帳失敗", { variant: "error" });
     }

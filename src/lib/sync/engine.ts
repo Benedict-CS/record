@@ -101,9 +101,40 @@ export function subscribeSyncStatus(listener: Listener) {
   };
 }
 
+let initialSyncSettled = false;
+const settledWaiters = new Set<() => void>();
+
+/**
+ * True once this session's first sync attempt finished (synced, failed,
+ * offline or signed out). Automatic writers (recurring posts, settlements,
+ * quote prices) wait for it so they never act on stale local data and then
+ * overwrite newer cloud rows with a fresh timestamp.
+ */
+export function isInitialSyncSettled() {
+  return initialSyncSettled;
+}
+
+/** Resolves when the first sync settles, or after `timeoutMs` at the latest. */
+export function whenInitialSyncSettled(timeoutMs = 20_000): Promise<void> {
+  if (initialSyncSettled) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      settledWaiters.delete(done);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    settledWaiters.add(done);
+  });
+}
+
 function setStatus(status: SyncUiStatus, message?: string) {
   currentStatus = status;
   currentMessage = message;
+  if (!initialSyncSettled && status !== "syncing") {
+    initialSyncSettled = true;
+    settledWaiters.forEach((resolve) => resolve());
+  }
   listeners.forEach((listener) => listener(status, message));
 }
 
@@ -422,11 +453,15 @@ async function mergeRemoteBooks(remoteRows: CloudBook[]) {
   const toPut: CloudBook[] = [];
   for (let i = 0; i < remoteRows.length; i += 1) {
     const row = remoteRows[i];
+    const local = locals[i];
+    // A column the server has not added yet must not wipe the local value.
+    const hasRate = Object.prototype.hasOwnProperty.call(row, "stock_usd_twd_rate");
     const remote = {
       ...row,
-      stock_usd_twd_rate: row.stock_usd_twd_rate == null ? null : Number(row.stock_usd_twd_rate),
+      stock_usd_twd_rate: hasRate
+        ? row.stock_usd_twd_rate == null ? null : Number(row.stock_usd_twd_rate)
+        : local?.stock_usd_twd_rate ?? null,
     };
-    const local = locals[i];
     if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(remote);
@@ -445,11 +480,19 @@ async function mergeRemoteAccounts(remoteRows: CloudAccount[]) {
   const toPut: Array<CloudAccount & { opening_balance: number }> = [];
   for (let i = 0; i < remoteRows.length; i += 1) {
     const remote = remoteRows[i];
+    const local = locals[i];
+    // Until migration 030 runs, the server omits these: keep the local value.
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(remote, key);
     const normalised = {
       ...remote,
       opening_balance: Number(remote.opening_balance ?? 0),
+      card_unbilled_amount: has("card_unbilled_amount")
+        ? remote.card_unbilled_amount == null ? null : Number(remote.card_unbilled_amount)
+        : local?.card_unbilled_amount ?? null,
+      card_unbilled_as_of: has("card_unbilled_as_of")
+        ? remote.card_unbilled_as_of ?? null
+        : local?.card_unbilled_as_of ?? null,
     };
-    const local = locals[i];
     if (local?.sync_status === "pending") continue;
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
       toPut.push(normalised);

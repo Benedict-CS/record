@@ -113,7 +113,10 @@ export function CalendarPage() {
     const debitDate = nextTaiwanCalendarDay(dueDate);
     const paymentByCard = new Map<string, number>();
     for (const tx of transactions) {
-      if (isCreditCardPayment(tx, accounts) && tx.transfer_account_id && tx.date <= debitDate) {
+      // Only payments after this month's closing pay this month's bill; an
+      // early-month payment settles last month's statement.
+      const closing = `${monthPrefix}${String(CREDIT_CARD_CYCLE.statementDay).padStart(2, "0")}`;
+      if (isCreditCardPayment(tx, accounts) && tx.transfer_account_id && tx.date > closing && tx.date <= debitDate) {
         paymentByCard.set(tx.transfer_account_id, (paymentByCard.get(tx.transfer_account_id) ?? 0) + tx.amount);
       }
     }

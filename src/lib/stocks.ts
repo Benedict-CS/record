@@ -198,6 +198,33 @@ function consumeFifo(lots: CostLot[], sellShares: number): { cost: number; nativ
 }
 
 /**
+ * First sell that would exceed the shares held at that point (same order as
+ * recomputeStockPosition), or null. Edits and deletes must not create one:
+ * the position math would clamp it and overstate 已實現損益.
+ */
+export function findOversoldSell(trades: readonly StockTrade[]): StockTrade | null {
+  const ordered = trades
+    .filter((t) => !t.deleted_at)
+    .slice()
+    .sort(
+      (a, b) =>
+        a.trade_date.localeCompare(b.trade_date) ||
+        ACTION_ORDER[a.action] - ACTION_ORDER[b.action] ||
+        a.updated_at.localeCompare(b.updated_at) ||
+        a.id.localeCompare(b.id),
+    );
+  let shares = 0;
+  for (const t of ordered) {
+    if (t.action === "buy") shares = roundShares(shares + Math.max(0, t.shares));
+    else if (t.action === "sell") {
+      if (t.shares > shares + 0.000001) return t;
+      shares = roundShares(shares - Math.max(0, t.shares));
+    }
+  }
+  return null;
+}
+
+/**
  * Recompute shares, FIFO cost basis, market value, and realized/unrealized P&L
  * from chronological StockTrade rows for a single stock Holding.
  */

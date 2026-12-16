@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useBook } from "@/components/BookProvider";
 import { formatMoney, formatMonthDay } from "@/lib/format";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
@@ -32,11 +32,14 @@ export function CardStatementCheckCard({
   dueDate,
   unpaid,
   hasCards,
+  fallback = null,
 }: {
   statementDate: string | null;
   dueDate: string | null;
   unpaid: number;
   hasCards: boolean;
+  /** Shown instead when there is nothing to check (e.g. the 待繳卡費 pill). */
+  fallback?: ReactNode;
 }) {
   const { bookId, book } = useBook();
   const today = useTodayLocal();
@@ -47,10 +50,11 @@ export function CardStatementCheckCard({
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  if (!hasCards || !bookId || !statementDate || !dueDate || done === null) return null;
+  if (!hasCards || !bookId || !statementDate || !dueDate || done === null) return <>{fallback}</>;
   const key = `${bookId}_${statementDate}`;
   const age = daysBetween(statementDate, today);
-  if (done.includes(key) || age < 0 || age > ASK_DAYS || today > dueDate) return null;
+  // Nothing left to compare once the bill is paid (the pill shows the next bill).
+  if (unpaid <= 0 || done.includes(key) || age < 0 || age > ASK_DAYS || today > dueDate) return <>{fallback}</>;
 
   function confirmSame() {
     const next = [...new Set([...(done ?? []), key])].slice(-24);
@@ -64,7 +68,7 @@ export function CardStatementCheckCard({
 
   return (
     <section
-      className="flex items-center gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-3"
+      className="flex items-center gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-3 sm:col-span-2"
       aria-label="卡費帳單核對"
     >
       <span className="flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-[#D97706]" aria-hidden>
@@ -78,7 +82,7 @@ export function CardStatementCheckCard({
           {formatMonthDay(statementDate)} 卡費帳單核對
         </p>
         <p className="mt-0.5 text-[11px] leading-relaxed text-[#475569]">
-          App 記錄應繳 {formatMoney(unpaid, book?.currency)}（{formatMonthDay(dueDate)} 截止），和銀行帳單一樣嗎？
+          App 記錄待繳卡費 {formatMoney(unpaid, book?.currency)}（{formatMonthDay(dueDate)} 截止），和銀行帳單一樣嗎？
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-stretch gap-1 md:flex-row md:items-center">

@@ -7,7 +7,6 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { PendingHomeLink } from "@/components/PendingList";
 import { UpcomingRecurring } from "@/components/UpcomingRecurring";
 import { StockBuyReminderCard } from "@/components/StockBuyReminderCard";
-import { InvestmentProgressCard } from "@/components/insights/InvestmentProgressCard";
 import { BackupNudge } from "@/components/BackupNudge";
 import { useBook } from "@/components/BookProvider";
 import { MonthSummary } from "@/components/MonthSummary";
@@ -40,6 +39,7 @@ import type { Transaction } from "@/lib/types";
 import { statementDueDate } from "@/lib/credit-card";
 import { CardStatementCheckCard } from "@/components/CardStatementCheckCard";
 import { DividendNoticeCard } from "@/components/DividendNoticeCard";
+import { whenInitialSyncSettled } from "@/lib/sync/engine";
 
 export function HomePage() {
   const ready = useSeedReady();
@@ -127,7 +127,7 @@ export function HomePage() {
   // Ensure due recurring transactions are posted whenever user lands on home
   useEffect(() => {
     if (!ready || !bookId) return;
-    void postDueRecurring(bookId);
+    void whenInitialSyncSettled().then(() => postDueRecurring(bookId));
   }, [ready, bookId]);
 
   // If this month is empty, open the latest month that still has data
@@ -256,7 +256,13 @@ export function HomePage() {
           />
           <div className="grid grid-cols-1 gap-2 empty:hidden sm:grid-cols-2">
             <PendingHomeLink />
-            {creditSummary.totalUnpaidDebt > 0 ? (
+            {/* During the bill-check window the check card replaces the 卡費 pill. */}
+            <CardStatementCheckCard
+              statementDate={creditSummary.statementDate}
+              dueDate={creditSummary.dueDate}
+              unpaid={creditSummary.totalUnpaidDebt}
+              hasCards={creditSummary.accounts.length > 0}
+              fallback={creditSummary.totalUnpaidDebt > 0 ? (
               <Link
                 href="/holdings"
                 className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3 transition hover:bg-[#FEF3C7] active:scale-[0.99]"
@@ -284,16 +290,10 @@ export function HomePage() {
                 </span>
               </Link>
             ) : null}
+            />
           </div>
-          <CardStatementCheckCard
-            statementDate={creditSummary.statementDate}
-            dueDate={creditSummary.dueDate}
-            unpaid={creditSummary.totalUnpaidDebt}
-            hasCards={creditSummary.accounts.length > 0}
-          />
           <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
           <DividendNoticeCard holdings={holdings} trades={stockTrades} />
-          <InvestmentProgressCard holdings={holdings} trades={stockTrades} />
           <BackupNudge />
           <UpcomingRecurring />
           <section className="space-y-2">
@@ -380,7 +380,7 @@ export function HomePage() {
         open={addOpen}
         onClose={closeAddSheet}
         title={addDate ? `記一筆 · ${formatDayHeading(addDate)}` : "記一筆"}
-        description="記一筆支出、收入或押金"
+        description="記一筆支出、收入或扣住"
       >
         {/* 一鍵複用 lives here, not on Home: one tap while adding, less clutter. */}
         <div className="mb-3 empty:hidden">

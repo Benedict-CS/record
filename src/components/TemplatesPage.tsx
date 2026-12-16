@@ -407,7 +407,7 @@ export function TemplatesPage() {
         <div className="space-y-3">
           {templates.length > 0 ? (
             <p className="text-xs leading-relaxed text-[var(--muted)]">
-              把常記的一筆（例如早餐、加油）存成範本，首頁一鍵記帳。每月自動扣款請用『每月固定』。
+              把常記的一筆（例如早餐、加油）存成範本，按 ＋ 記一筆時一鍵套用。每月自動扣款請用『每月固定』。
             </p>
           ) : null}
 
@@ -466,7 +466,7 @@ export function TemplatesPage() {
                 還沒有範本
               </p>
               <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-                把常記的一筆（例如早餐、加油）存成範本，首頁一鍵記帳。每月自動扣款請用『每月固定』。
+                把常記的一筆（例如早餐、加油）存成範本，按 ＋ 記一筆時一鍵套用。每月自動扣款請用『每月固定』。
               </p>
             </div>
           ) : (

@@ -9,7 +9,7 @@ import { useAccounts, useRecurringRules } from "@/lib/hooks/useLedgerData";
 import { nextUpcomingCharge, upcomingChargeLabel } from "@/lib/recurring";
 import { postDueRecurring } from "@/lib/db/recurring-post";
 import { db } from "@/lib/db/schema";
-import { runSync } from "@/lib/sync/engine";
+import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { RecurringRule } from "@/lib/types";
 
 export function UpcomingRecurring() {
@@ -52,7 +52,8 @@ export function UpcomingRecurring() {
     const hasDue = upcoming.some(({ next }) => next.daysUntil <= 0);
     if (!hasDue) return;
     let cancelled = false;
-    void postDueRecurring(bookId, today)
+    void whenInitialSyncSettled()
+      .then(() => (cancelled ? 0 : postDueRecurring(bookId, today)))
       .then((count) => {
         if (!cancelled && count > 0) void runSync();
       })
@@ -114,7 +115,7 @@ export function UpcomingRecurring() {
   return (
     <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-semibold text-[var(--ink)]">固定收支</p>
+        <p className="text-xs font-semibold text-[var(--ink)]">每月固定</p>
         <Link
           href="/recurring"
           className="min-h-9 inline-flex items-center text-[11px] font-medium text-[var(--accent)] hover:underline active:scale-95"

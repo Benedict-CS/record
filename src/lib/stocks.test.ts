@@ -15,6 +15,7 @@ import {
   pendingStockCashNet,
   dueStockSettlements,
   awaitsTwdConfirmation,
+  findOversoldSell,
   summarizeStockStatement,
   summarizeStockPeriod,
   taiwanStockGrossAmount,
@@ -376,5 +377,15 @@ assert.equal(statement.taxes, 4);
   assert.equal(awaitsTwdConfirmation(usPending, usStock), true);
   assert.equal(awaitsTwdConfirmation({ ...usPending, settlement_status: "settled" }, usStock), false);
   assert.equal(awaitsTwdConfirmation(sameDayBuy, stock), false);
+}
+// Edits/deletes must not leave a sell larger than the shares held then.
+{
+  const base = { ...trades[0], settlement_status: "settled" as const };
+  const buy: StockTrade = { ...base, id: "ob-buy", trade_date: "2026-12-01", shares: 10, total_amount: 1000 };
+  const sell: StockTrade = { ...base, id: "ob-sell", action: "sell", trade_date: "2026-12-05", shares: 10, total_amount: 1500 };
+  assert.equal(findOversoldSell([buy, sell]), null);
+  assert.equal(findOversoldSell([sell])?.id, "ob-sell"); // buy deleted
+  assert.equal(findOversoldSell([{ ...buy, shares: 5 }, sell])?.id, "ob-sell"); // buy shrunk
+  assert.equal(findOversoldSell([{ ...buy, trade_date: "2026-12-06" }, sell])?.id, "ob-sell"); // buy moved after sell
 }
 console.log("stocks FIFO + US confirmation tests passed");
