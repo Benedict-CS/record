@@ -3,6 +3,7 @@ import { reminderShouldNotifyAt } from "@/lib/reminder";
 import { reminderNotificationCopy } from "@/lib/reminder-copy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { zonedClock } from "@/lib/zoned-clock";
+import { morningDigestLines } from "@/lib/push/digest";
 
 export type ReminderCronResult = {
   checked: number;
@@ -210,4 +211,101 @@ async function budgetUsedPctFor(
     if (max == null || pct > max) max = pct;
   }
   return max;
+}
+
+const num = (value: unknown) => (value == null ? value : Number(value));
+
+/**
+ * Morning push (≈08:30 Taipei): one notification listing what to act on
+ * today — 0050 buy day, VOO deposit / 確認實扣, card bill and due date.
+ * Sent only to users with reminders on and a push device; quiet days send
+ * nothing. Reads only stock rows and card-related rows per user.
+ */
+export async function runDigestCron(now = new Date()): Promise<ReminderCronResult> {
+  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0 };
+  const admin = createAdminClient();
+  if (!admin) return { ...empty, reason: "no-admin" };
+  if (!configureVapid()) return { ...empty, reason: "no-vapid" };
+
+  const { data: prefs, error } = await admin
+    .from("reminder_prefs")
+    .select("user_id, timezone")
+    .eq("enabled", true);
+  if (error) return { ...empty, reason: error.message };
+  const result = { ...empty, checked: prefs?.length ?? 0 };
+
+  for (const pref of (prefs ?? []) as { user_id: string; timezone: string }[]) {
+    const { data: devices } = await admin
+      .from("push_subscriptions")
+      .select("user_id, endpoint, p256dh, auth")
+      .eq("user_id", pref.user_id);
+    if (!devices?.length) {
+      result.skipped += 1;
+      continue;
+    }
+    const today = zonedClock(now, pref.timezone || "Asia/Taipei").dateKey;
+    const [books, holdings, trades, accounts] = await Promise.all([
+      admin.from("books").select("id, name, deleted_at").eq("user_id", pref.user_id).is("deleted_at", null),
+      admin.from("holdings").select("*").eq("user_id", pref.user_id).eq("kind", "stock").is("deleted_at", null),
+      admin.from("stock_trades").select("*").eq("user_id", pref.user_id).is("deleted_at", null),
+      admin.from("accounts").select("*").eq("user_id", pref.user_id).eq("type", "credit").is("deleted_at", null),
+    ]);
+    const creditIds = (accounts.data ?? []).map((row) => row.id as string);
+    let cardRows: Record<string, unknown>[] = [];
+    if (creditIds.length > 0) {
+      const list = creditIds.join(",");
+      const { data } = await admin
+        .from("transactions")
+        .select("id, book_id, type, amount, account_id, transfer_account_id, date, deleted_at, borrowed_from, borrowed_settled")
+        .eq("user_id", pref.user_id)
+        .is("deleted_at", null)
+        .or(`account_id.in.(${list}),transfer_account_id.in.(${list})`);
+      cardRows = data ?? [];
+    }
+    const lines = morningDigestLines({
+      today,
+      books: (books.data ?? []) as never,
+      holdings: (holdings.data ?? []).map((row) => ({ ...row, shares: num(row.shares), market_price: num(row.market_price) })) as never,
+      trades: (trades.data ?? []).map((row) => ({
+        ...row,
+        shares: num(row.shares),
+        price: num(row.price),
+        total_amount: num(row.total_amount),
+      })) as never,
+      accounts: (accounts.data ?? []).map((row) => ({
+        ...row,
+        opening_balance: Number(row.opening_balance ?? 0),
+        card_unbilled_amount: num(row.card_unbilled_amount),
+      })) as never,
+      cardTransactions: cardRows.map((row) => ({ ...row, amount: Number(row.amount) })) as never,
+    });
+    if (lines.length === 0) {
+      result.skipped += 1;
+      continue;
+    }
+
+    let delivered = 0;
+    for (const device of devices as SubRow[]) {
+      try {
+        await webPush.sendNotification(
+          { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
+          JSON.stringify({
+            title: lines.length === 1 ? "記帳本提醒" : `記帳本：今天 ${lines.length} 件事`,
+            body: lines.map((line) => `・${line}`).join("\n"),
+            url: "/",
+          }),
+        );
+        delivered += 1;
+      } catch (error) {
+        const status = (error as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) {
+          await admin.from("push_subscriptions").delete().eq("endpoint", device.endpoint);
+          result.gone += 1;
+        }
+      }
+    }
+    if (delivered > 0) result.sent += 1;
+    else result.skipped += 1;
+  }
+  return result;
 }

@@ -6,6 +6,7 @@ import { accountLabel } from "@/lib/account-name";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { BackupPanel } from "@/components/BackupPanel";
+import { NotificationPanel } from "@/components/NotificationPanel";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 
@@ -151,6 +152,7 @@ export function SettingsPage() {
           </section>
         ) : null}
 
+        <NotificationPanel />
         <BackupPanel />
       </div>
     </AppShell>
