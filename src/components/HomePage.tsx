@@ -37,6 +37,7 @@ import {
   useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import type { Transaction } from "@/lib/types";
+import { statementDueDate } from "@/lib/credit-card";
 
 export function HomePage() {
   const ready = useSeedReady();
@@ -263,6 +264,20 @@ export function HomePage() {
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[#B45309]">
                   {formatMoney(creditSummary.totalUnpaidDebt, book?.currency)}
+                  <span aria-hidden>›</span>
+                </span>
+              </Link>
+            ) : creditSummary.nextCycleAccrued > 0 && creditSummary.nextStatementDate ? (
+              // This bill is paid: point at the next one instead of showing nothing.
+              <Link
+                href="/holdings"
+                className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 transition hover:bg-white active:scale-[0.99]"
+              >
+                <span className="truncate text-xs font-medium text-[var(--muted)]">
+                  下期卡費（{formatMonthDay(statementDueDate(creditSummary.nextStatementDate))} 截止）累積中
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-[var(--ink)]">
+                  {formatMoney(creditSummary.nextCycleAccrued, book?.currency)}
                   <span aria-hidden>›</span>
                 </span>
               </Link>
