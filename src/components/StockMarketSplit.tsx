@@ -38,9 +38,36 @@ export function StockMarketSplit({
   note?: string;
 }) {
   if (rows.length === 0) return null;
+  // Market split by current value (like the broker's 台 / 海外股 bar).
+  const marketRows = rows.length > 1 ? rows.slice(0, -1) : [];
+  const valueTotal = marketRows.reduce((sum, row) => sum + (row.value ?? 0), 0);
+  const showBar = marketRows.length > 1 && marketRows.every((row) => row.value !== null) && valueTotal > 0;
+  const barColors = ["#2F7FB5", "#3FA37A", "#B7791F"];
   const grid = "grid grid-cols-[2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-baseline gap-x-2 px-3";
   return (
     <div className="overflow-hidden rounded-xl bg-[var(--paper)] text-[11px] tabular-nums">
+      {showBar ? (
+        <div className="px-3 pt-2.5">
+          <div className="flex h-2 overflow-hidden rounded-full bg-white" role="img" aria-label={marketRows.map((row) => `${row.label} ${(((row.value ?? 0) / valueTotal) * 100).toFixed(1)}%`).join("、")}>
+            {marketRows.map((row, index) => (
+              <span
+                key={row.label}
+                className="h-full border-r-2 border-[var(--paper)] last:border-r-0"
+                style={{ width: `${((row.value ?? 0) / valueTotal) * 100}%`, backgroundColor: barColors[index % barColors.length] }}
+              />
+            ))}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[var(--muted)]">
+            {marketRows.map((row, index) => (
+              <span key={row.label} className="inline-flex items-center gap-1">
+                <span aria-hidden className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: barColors[index % barColors.length] }} />
+                {row.label} {(((row.value ?? 0) / valueTotal) * 100).toFixed(1)}%
+              </span>
+            ))}
+            <span>（依現值）</span>
+          </div>
+        </div>
+      ) : null}
       <div className={`${grid} pt-2 text-[10px] text-[var(--muted)]`}>
         <span />
         <span className="text-right">成本（占比）</span>

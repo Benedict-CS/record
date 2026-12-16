@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { updateStockMarketPrice } from "@/lib/db/stock-trades";
+import { db } from "@/lib/db/schema";
+import { updateStockMarketPrice, updateStockUsdTwdRate } from "@/lib/db/stock-trades";
 import type { StockQuote } from "@/lib/quotes/finnhub";
 import { latestTwCloseDate, latestUsCloseDate, shouldRefetchQuotes } from "@/lib/quotes/market-close";
 import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
@@ -116,6 +117,41 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
       void runSync();
     })();
   }, [byCode, stocks]);
+
+  // Value US holdings at the market USD/TWD (like the broker's 昨收匯率);
+  // each real deduction keeps its own rate on the trade. At most twice a day.
+  const usBookId = stocks.find((h) => h.market === "US")?.book_id ?? null;
+  useEffect(() => {
+    if (!usBookId) return;
+    const key = "record_fx_usdtwd_v1";
+    let stored: { fetchedAt: number } | null = null;
+    try {
+      stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
+    } catch {
+      stored = null;
+    }
+    if (stored && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) return;
+    let cancelled = false;
+    void fetch("/api/fx/usdtwd")
+      .then((response) => (response.ok ? response.json() : null))
+      .then(async (body: { rate?: number } | null) => {
+        if (cancelled || !body?.rate) return;
+        try {
+          window.localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), rate: body.rate }));
+        } catch {
+          // Storage blocked: refetch next time.
+        }
+        await whenInitialSyncSettled();
+        const book = await db.books.get(usBookId);
+        if (!book || Math.abs((book.stock_usd_twd_rate ?? 0) - body.rate) < 0.005) return;
+        await updateStockUsdTwdRate(usBookId, body.rate);
+        void runSync();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [usBookId]);
 
   return byCode;
 }

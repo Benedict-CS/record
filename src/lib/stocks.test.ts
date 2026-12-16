@@ -400,4 +400,21 @@ assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
   assert.equal(pos.netUnrealizedPnl, -120);
   assert.equal(pos.marketValue, 18597.5); // gross kept for net worth
 }
+// 國泰 成交均價 (fees excluded): 0050 lots still held after the 12/11 sell.
+{
+  const base = { ...trades[0], settlement_status: "settled" as const, fee: 1, tax: 0 };
+  const lots: StockTrade[] = [
+    { ...base, id: "a1", trade_date: "2026-12-08", shares: 50, price: 91.2, total_amount: 4561 },
+    { ...base, id: "a2", trade_date: "2026-12-09", shares: 55, price: 90.55, total_amount: 4981 },
+    { ...base, id: "a3", trade_date: "2026-12-11", shares: 55, price: 86.3, total_amount: 4747 },
+    { ...base, id: "a4", trade_date: "2026-12-11", shares: 55, price: 86.6, total_amount: 4764 },
+    { ...base, id: "a5", trade_date: "2026-12-11", action: "sell", shares: 55, price: 86.8, total_amount: 4769 },
+    { ...base, id: "a6", trade_date: "2026-12-16", shares: 55, price: 84.65, total_amount: 4656 },
+  ];
+  const p50 = recomputeStockPosition({ ...stock, ticker: "0050", market_price: 86.5 }, lots);
+  assert.equal(p50.shares, 215);
+  assert.equal(p50.costBasis, 18696);
+  assert.equal(p50.avgTradePrice, 86.93);
+  assert.equal(p50.realizedCapitalPnl, -244);
+}
 console.log("stocks FIFO + US confirmation tests passed");

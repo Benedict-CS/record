@@ -178,6 +178,11 @@ export interface StockPosition {
   netMarketValue: number;
   /** netMarketValue − costBasis (unpriced contributions excluded). */
   netUnrealizedPnl: number;
+  /**
+   * 台股 成交均價 like the broker: Σ floor(shares × price) of the lots still
+   * held ÷ shares, fees excluded (0 for US, which keeps avgCost incl. fee).
+   */
+  avgTradePrice: number;
   totalFees: number;
   totalTaxes: number;
   pendingBuyAmount: number;
@@ -369,6 +374,10 @@ export function recomputeStockPosition(
     : tradedMarketValue;
   const netMarketValue = roundMoney(netTraded + unpricedContribution);
   const netUnrealizedPnl = roundMoney(netTraded - costBasis);
+  const heldTradeValue = lots.reduce((sum, lot) => sum + Math.floor(lot.shares * lot.price + 1e-9), 0);
+  const avgTradePrice = market === "TW" && shares > 0 && hasTrades
+    ? Math.round((heldTradeValue / shares) * 100) / 100
+    : 0;
   const unrealizedPnl = roundMoney(tradedMarketValue - costBasis);
   const unrealizedPct = costBasis > 0 ? (unrealizedPnl / costBasis) * 100 : 0;
   const realizedPnl = roundMoney(realizedCapitalPnl + dividendsTotal);
@@ -398,6 +407,7 @@ export function recomputeStockPosition(
     totalReturnPct,
     netMarketValue,
     netUnrealizedPnl,
+    avgTradePrice,
     totalFees,
     totalTaxes,
     pendingBuyAmount,
@@ -737,7 +747,8 @@ export function summarizeStockPeriod(
         label: stripped,
         market: p.holding.market === "US" ? "US" : "TW",
         currentShares: p.shares,
-        avgCost: p.avgCost,
+        // 台股 shows the broker's 成交均價 (fees excluded); US keeps cost incl. fee.
+        avgCost: p.avgTradePrice > 0 ? p.avgTradePrice : p.avgCost,
         costBasis: p.costBasis,
         weight: totalCostBasis > 0 ? p.costBasis / totalCostBasis : 0,
         boughtShares: roundShares(activity?.bought ?? 0),

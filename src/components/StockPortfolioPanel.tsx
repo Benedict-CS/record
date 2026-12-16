@@ -878,9 +878,19 @@ export function StockPortfolioPanel({
                   <span className="mt-1 block text-xs tabular-nums text-[var(--muted)]">
                     {formatShares(position.shares)}
                     {position.shares > 0 && position.avgCost > 0
-                      ? ` · 均價 ${holding.market === "US" ? `${formatStockPrice(position.avgCost, "USD")} USD` : formatStockPrice(position.avgCost, currency)}`
+                      ? ` · 均價 ${holding.market === "US" ? `${formatStockPrice(position.avgCost, "USD")} USD` : formatStockPrice(position.avgTradePrice || position.avgCost, currency)}`
                       : ""}
                   </span>
+                  {Math.abs(position.realizedPnl) >= 0.5 ? (
+                    // 已實現 (sells, FIFO like the broker) + dividends received.
+                    <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
+                      已實現{" "}
+                      <span className={position.realizedPnl > 0 ? "text-[#DC2626]" : "text-[#15803D]"}>
+                        {position.realizedPnl > 0 ? "+" : MINUS}{formatMoney(Math.abs(position.realizedPnl), currency)}
+                      </span>
+                      {position.dividendsTotal > 0 ? `（含股利 ${formatMoney(position.dividendsTotal, currency)}）` : ""}
+                    </span>
+                  ) : null}
                 </button>
                 <div className="shrink-0 text-right">
                   <p className="text-[10px] text-[var(--muted)]">投入成本</p>
