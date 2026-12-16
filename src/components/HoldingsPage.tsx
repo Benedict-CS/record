@@ -53,6 +53,7 @@ import {
 } from "@/lib/hooks/useLedgerData";
 import { pendingStockCashNet, summarizeStockPortfolio } from "@/lib/stocks";
 import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
+import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
   Account,
@@ -635,6 +636,7 @@ export function HoldingsPage() {
     () => holdingsInterestSummary(holdings),
     [holdings],
   );
+  const twQuotes = useTwQuotes(holdings);
   const stockSummary = useMemo(
     () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
     [holdings, stockTrades, book?.stock_usd_twd_rate],
@@ -835,6 +837,16 @@ export function HoldingsPage() {
                 {formatMoney(stockSummary.totalCostBasis, currency)}
               </p>
               <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">股票成本 · {stockSummary.positions.length} 檔</p>
+              {twQuotes.size > 0 && stockSummary.totalCostBasis > 0 ? (
+                // 台股慣例：漲紅跌綠 (matches the broker app).
+                <p className="mt-0.5 text-[11px] leading-snug tabular-nums text-[var(--muted)]">
+                  現值 {formatMoney(stockSummary.totalMarketValue, currency)} ·{" "}
+                  <span className={stockSummary.unrealizedPnl > 0 ? "text-[#DC2626]" : stockSummary.unrealizedPnl < 0 ? "text-[#15803D]" : ""}>
+                    {stockSummary.unrealizedPnl > 0 ? "+" : stockSummary.unrealizedPnl < 0 ? MINUS : ""}
+                    {formatMoney(Math.abs(stockSummary.unrealizedPnl), currency)}{" "}<span className="whitespace-nowrap">({stockSummary.unrealizedPct < 0 ? MINUS : ""}{Math.abs(stockSummary.unrealizedPct).toFixed(1)}%)</span>
+                  </span>
+                </p>
+              ) : null}
             </section>
           </div>
 
@@ -923,6 +935,7 @@ export function HoldingsPage() {
           {kindFilter === "all" ? null : kindFilter === "stock" ? (
             <StockPortfolioPanel
               holdings={visible}
+              quotes={twQuotes}
               onEditHolding={openEdit}
               bankHoldings={savingsHoldings}
             />

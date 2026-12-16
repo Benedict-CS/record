@@ -41,6 +41,7 @@ import { roundMoney } from "@/lib/calculator";
 import { groupStockSettlementTrades } from "@/lib/stock-settlement-movements";
 import { useToast } from "@/components/ToastProvider";
 import { runSync } from "@/lib/sync/engine";
+import type { TwQuote } from "@/lib/quotes/twse";
 import type { Holding, StockTrade, StockTradeAction } from "@/lib/types";
 
 const fieldClass = "min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm tabular-nums text-[var(--ink)]";
@@ -137,10 +138,13 @@ export function StockPortfolioPanel({
   holdings,
   bankHoldings,
   onEditHolding,
+  quotes,
 }: {
   holdings: Holding[];
   bankHoldings: Holding[];
   onEditHolding?: (holding: Holding) => void;
+  /** Latest TWSE closes by ticker (台股 only). */
+  quotes?: ReadonlyMap<string, TwQuote>;
 }) {
   const { bookId, book } = useBook();
   const trades = useStockTrades();
@@ -807,6 +811,29 @@ export function StockPortfolioPanel({
                   <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(position.costBasis, currency)}</p>
                 </div>
               </div>
+              {(() => {
+                const quote = holding.ticker ? quotes?.get(holding.ticker.toUpperCase()) : undefined;
+                if (!quote || position.shares <= 0) return null;
+                // 台股慣例：漲紅跌綠 (same colours as the broker app).
+                const tone = (value: number) => (value > 0 ? "text-[#DC2626]" : value < 0 ? "text-[#15803D]" : "text-[var(--muted)]");
+                const sign = (value: number) => (value > 0 ? "+" : value < 0 ? MINUS : "");
+                return (
+                  <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[var(--paper)] px-2.5 py-1.5 text-[11px] tabular-nums">
+                    <span className="text-[var(--muted)]">
+                      {shortDate(quote.date)} 收盤 <span className="font-semibold text-[var(--ink)]">{quote.close.toFixed(2)}</span>{" "}
+                      <span className={tone(quote.change)}>
+                        {quote.change > 0 ? "▲" : quote.change < 0 ? "▼" : ""}{Math.abs(quote.change).toFixed(2)}（{Math.abs(quote.changePct).toFixed(2)}%）
+                      </span>
+                    </span>
+                    <span className="text-[var(--muted)]">
+                      現值 <span className="font-semibold text-[var(--ink)]">{formatMoney(position.marketValue, currency)}</span>{" "}
+                      <span className={`font-semibold ${tone(position.unrealizedPnl)}`}>
+                        {sign(position.unrealizedPnl)}{formatMoney(Math.abs(position.unrealizedPnl), currency)}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })()}
               <div className="mt-2.5 grid grid-cols-3 gap-1.5">
                 <button type="button" className={softBlue} onClick={() => openTrade(holding, "buy")}>買進</button>
                 <button type="button" className={softRose} onClick={() => openTrade(holding, "sell")}>賣出</button>
