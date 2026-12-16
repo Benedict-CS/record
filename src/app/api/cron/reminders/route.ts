@@ -16,7 +16,9 @@ export async function GET(request: Request) {
   if (!authorized(request)) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
-  const result = await runReminderCron();
+  // ?slot=20|21|22: one daily job per evening time the user can pick.
+  const slot = Number(new URL(request.url).searchParams.get("slot"));
+  const result = await runReminderCron(new Date(), [20, 21, 22].includes(slot) ? slot : undefined);
   const status = result.reason === "no-admin" || result.reason === "no-vapid" ? 503 : 200;
   return Response.json(result, { status });
 }

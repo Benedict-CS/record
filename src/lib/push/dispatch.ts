@@ -43,6 +43,8 @@ function configureVapid() {
 
 export async function runReminderCron(
   now = new Date(),
+  /** Taipei hour of this run (20/21/22): only users who picked that time. */
+  slotHour?: number,
 ): Promise<ReminderCronResult> {
   const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0 };
   const admin = createAdminClient();
@@ -54,7 +56,10 @@ export async function runReminderCron(
     .select("user_id, enabled, time, timezone, notified_on, dismissed_on")
     .eq("enabled", true);
   if (prefError) return { ...empty, reason: prefError.message };
-  const rows = (prefs ?? []) as PrefRow[];
+  // The free plan's daily job can drift ±1h, so match the picked hour, not minutes.
+  const rows = ((prefs ?? []) as PrefRow[]).filter(
+    (pref) => slotHour === undefined || Number(String(pref.time).slice(0, 2)) === slotHour,
+  );
   if (rows.length === 0) return empty;
 
   const { data: subs } = await admin
@@ -78,7 +83,7 @@ export async function runReminderCron(
       notifiedOn: pref.notified_on,
       dismissedOn: pref.dismissed_on,
       dateKey: clock.dateKey,
-      minutes: clock.minutes,
+      minutes: slotHour === undefined ? clock.minutes : 24 * 60,
     });
     if (!due) {
       result.skipped += 1;
@@ -227,14 +232,22 @@ export async function runDigestCron(now = new Date()): Promise<ReminderCronResul
   if (!admin) return { ...empty, reason: "no-admin" };
   if (!configureVapid()) return { ...empty, reason: "no-vapid" };
 
-  const { data: prefs, error } = await admin
-    .from("reminder_prefs")
-    .select("user_id, timezone")
-    .eq("enabled", true);
+  // select("*"): works before migration 031 adds the digest column.
+  const { data: prefRows, error } = await admin.from("reminder_prefs").select("*");
   if (error) return { ...empty, reason: error.message };
-  const result = { ...empty, checked: prefs?.length ?? 0 };
+  type DigestPref = { user_id: string; timezone: string; enabled: boolean; digest?: { stocks?: boolean; voo?: boolean; cards?: boolean } | null };
+  const prefs = ((prefRows ?? []) as DigestPref[])
+    .map((row) => ({
+      ...row,
+      // No digest column yet: the old single switch meant every topic.
+      options: row.digest
+        ? { stocks: row.digest.stocks === true, voo: row.digest.voo === true, cards: row.digest.cards === true }
+        : { stocks: row.enabled, voo: row.enabled, cards: row.enabled },
+    }))
+    .filter((row) => row.options.stocks || row.options.voo || row.options.cards);
+  const result = { ...empty, checked: prefs.length };
 
-  for (const pref of (prefs ?? []) as { user_id: string; timezone: string }[]) {
+  for (const pref of prefs) {
     const { data: devices } = await admin
       .from("push_subscriptions")
       .select("user_id, endpoint, p256dh, auth")
@@ -278,6 +291,7 @@ export async function runDigestCron(now = new Date()): Promise<ReminderCronResul
         card_unbilled_amount: num(row.card_unbilled_amount),
       })) as never,
       cardTransactions: cardRows.map((row) => ({ ...row, amount: Number(row.amount) })) as never,
+      options: pref.options,
     });
     if (lines.length === 0) {
       result.skipped += 1;

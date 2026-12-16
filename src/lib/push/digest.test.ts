@@ -27,4 +27,9 @@ assert.ok(morningDigestLines({ ...base, trades: [pending], today: "2027-01-07" }
 // A quiet day → nothing.
 assert.deepEqual(morningDigestLines({ ...base, holdings: [], accounts: [], today: "2027-01-13" }), []);
 
+// Topic switches: cards off hides the bill line; stocks off hides 0050.
+assert.ok(!morningDigestLines({ ...base, today: "2027-01-09", options: { stocks: true, voo: true, cards: false } }).some((l) => l.startsWith("卡費")));
+const onlyVoo = morningDigestLines({ ...base, today: "2027-01-06", options: { stocks: false, voo: true, cards: true } });
+assert.ok(!onlyVoo.includes("今天是 0050 買進日") && onlyVoo.includes("本月 VOO 還沒記錄"));
+
 console.log("morning digest tests passed");

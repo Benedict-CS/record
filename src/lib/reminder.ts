@@ -38,11 +38,41 @@ export const REMINDER_OPEN_URL = "/#quick-add";
 /** 24h local wall-clock time used when the user has never picked one. */
 export const DEFAULT_REMINDER_TIME = "21:00";
 
+/** Morning push topics (≈08:30). */
+export type DigestOptions = {
+  /** 0050 buy days. */
+  stocks: boolean;
+  /** VOO deposit the day before, VOO not recorded, 確認實扣. */
+  voo: boolean;
+  /** Card bill closed (9th) and due in 2 days / today. */
+  cards: boolean;
+};
+
+export const DIGEST_ALL: DigestOptions = { stocks: true, voo: true, cards: true };
+export const DIGEST_NONE: DigestOptions = { stocks: false, voo: false, cards: false };
+
 export type ReminderSettings = {
+  /** Evening 「今天記了沒」 reminder. */
   enabled: boolean;
   /** Local wall-clock time in 24h "HH:MM" form. */
   time: string;
+  /** Morning topics; absent on settings saved before topics existed. */
+  digest?: DigestOptions;
 };
+
+export function normalizeDigest(value: unknown, fallback: DigestOptions = DIGEST_NONE): DigestOptions {
+  if (!value || typeof value !== "object") return { ...fallback };
+  const record = value as Record<string, unknown>;
+  return {
+    stocks: record.stocks === true,
+    voo: record.voo === true,
+    cards: record.cards === true,
+  };
+}
+
+export function anyDigest(options: DigestOptions | undefined): boolean {
+  return Boolean(options && (options.stocks || options.voo || options.cards));
+}
 
 /** Compact snapshot the service worker can read without Dexie. */
 export type ReminderClock = {
@@ -58,6 +88,7 @@ export type NotificationOutcome = NotificationPermission | "unsupported";
 const DEFAULT_SETTINGS: ReminderSettings = {
   enabled: false,
   time: DEFAULT_REMINDER_TIME,
+  digest: { ...DIGEST_NONE },
 };
 
 const EMPTY_CLOCK: ReminderClock = {
@@ -218,6 +249,8 @@ export function getReminderSettings(): ReminderSettings {
     return {
       enabled: parsed.enabled === true,
       time: normalizeReminderTime(parsed.time),
+      // Settings from the single-switch version: on meant every topic on.
+      digest: normalizeDigest(parsed.digest, parsed.enabled === true ? DIGEST_ALL : DIGEST_NONE),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -229,13 +262,14 @@ export function setReminderSettings(next: ReminderSettings): ReminderSettings {
   const normalized: ReminderSettings = {
     enabled: next.enabled === true,
     time: normalizeReminderTime(next.time),
+    digest: normalizeDigest(next.digest),
   };
   writeKey(SETTINGS_KEY, JSON.stringify(normalized));
   emitSettings();
   void publishReminderClock();
   void registerDailyReminderSync();
   void syncReminderToCloud();
-  if (normalized.enabled) void syncPushSubscription();
+  if (normalized.enabled || anyDigest(normalized.digest)) void syncPushSubscription();
   return normalized;
 }
 

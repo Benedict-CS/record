@@ -9,6 +9,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 export type ReminderCloudSnap = {
   enabled: boolean;
   time: string;
+  digest?: { stocks: boolean; voo: boolean; cards: boolean };
   timeZone: string;
   notifiedOn: string | null;
   dismissedOn: string | null;
@@ -50,7 +51,7 @@ export async function upsertReminderPrefs(snap: ReminderCloudSnap): Promise<bool
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return false;
-    const { error } = await supabase.from("reminder_prefs").upsert({
+    const row = {
       user_id: user.id,
       enabled: snap.enabled,
       time: snap.time,
@@ -58,7 +59,14 @@ export async function upsertReminderPrefs(snap: ReminderCloudSnap): Promise<bool
       notified_on: snap.notifiedOn,
       dismissed_on: snap.dismissedOn,
       updated_at: new Date().toISOString(),
-    });
+    };
+    let { error } = await supabase
+      .from("reminder_prefs")
+      .upsert((snap.digest ? { ...row, digest: snap.digest } : row) as typeof row);
+    // Before migration 031 the digest column does not exist: save the rest.
+    if (error && snap.digest && (error.code === "PGRST204" || /digest/.test(error.message ?? ""))) {
+      ({ error } = await supabase.from("reminder_prefs").upsert(row));
+    }
     if (error && !missingRelation(error)) {
       console.warn("reminder_prefs upsert", error.message);
       return false;

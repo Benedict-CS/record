@@ -40,8 +40,11 @@ export function morningDigestLines(input: {
   trades: readonly StockTrade[];
   accounts: readonly Account[];
   cardTransactions: readonly Transaction[];
+  /** Which topics the user wants; all on when omitted. */
+  options?: { stocks: boolean; voo: boolean; cards: boolean };
 }): string[] {
   const { today, books, holdings, trades, accounts, cardTransactions } = input;
+  const options = input.options ?? { stocks: true, voo: true, cards: true };
   const lines: string[] = [];
   const liveBooks = books.filter((book) => !book.deleted_at);
 
@@ -51,11 +54,11 @@ export function morningDigestLines(input: {
 
     // 0050 buy day / VOO not recorded yet this month.
     for (const reminder of dueStockBuyReminders({ holdings: bookHoldings, trades: bookTrades, today })) {
-      lines.push(reminder.title);
+      if (reminder.kind === "tw-stock" ? options.stocks : options.voo) lines.push(reminder.title);
     }
 
     // The day before a VOO buy: make sure the money is in the bank for the 圈存.
-    if (findVooHoldings(bookHoldings).length > 0 && nextVooDate(today) === addDays(today, 1)) {
+    if (options.voo && findVooHoldings(bookHoldings).length > 0 && nextVooDate(today) === addDays(today, 1)) {
       lines.push(`明天 VOO 定期定額，國泰活存先留約 ${formatMoney(US_VOO_SCHEDULE.reserveTwd, "TWD")}`);
     }
 
@@ -65,13 +68,13 @@ export function morningDigestLines(input: {
       (t) => usIds.has(t.holding_id) && t.action !== "dividend" && t.settlement_status === "pending" &&
         (t.settlement_date ?? t.trade_date) <= today,
     );
-    if (unconfirmed.length > 0) {
+    if (options.voo && unconfirmed.length > 0) {
       lines.push("美股已到扣款日：看存摺金額，按「確認實扣」");
     }
 
     // Credit cards: bill closed yesterday, or due in 2 days / today.
     const bookAccounts = accounts.filter((a) => a.book_id === book.id && !a.deleted_at && a.type === "credit");
-    if (bookAccounts.length > 0) {
+    if (options.cards && bookAccounts.length > 0) {
       const ids = new Set(bookAccounts.map((a) => a.id));
       const rows = cardTransactions.filter(
         (t) => t.book_id === book.id && (ids.has(t.account_id) || (t.transfer_account_id != null && ids.has(t.transfer_account_id))),
