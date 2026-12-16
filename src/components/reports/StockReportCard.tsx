@@ -3,7 +3,7 @@
 import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
 import { StockMarketSplit, marketSplitRows } from "@/components/StockMarketSplit";
 import type { TwQuote } from "@/lib/quotes/twse";
-import { formatShares, formatStockPrice, type StockPeriodSummary } from "@/lib/stocks";
+import { formatShares, formatStockPrice, isEtfTicker, netTaiwanValue, type StockPeriodSummary } from "@/lib/stocks";
 
 /** 台股慣例：漲紅跌綠 (same as the broker app). */
 function pnlTone(value: number) {
@@ -59,7 +59,11 @@ export function StockReportCard({
     .map((row) => {
       const quote = quoteOf(row);
       if (!quote) return null;
-      const value = Math.round(row.currentShares * quote.close * (row.market === "US" ? usdTwdRate : 1));
+      const gross = row.currentShares * quote.close * (row.market === "US" ? usdTwdRate : 1);
+      // 台股 like the broker's 庫存: after estimated selling fee and tax.
+      const value = row.market === "US"
+        ? Math.round(gross)
+        : netTaiwanValue(gross, isEtfTicker(row.holding.ticker || row.holding.name));
       return { id: row.holding.id, quote, value, pnl: value - row.costBasis, cost: row.costBasis };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -123,7 +127,7 @@ export function StockReportCard({
                 <StockMarketSplit
                   rows={splitRows}
                   currency={currency}
-                  note={quoteDate ? `現值用 ${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤價${usRows.length > 0 ? "，美股以參考匯率換算" : ""}` : undefined}
+                  note={quoteDate ? `現值用 ${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤價，台股已扣預估賣出費用${usRows.length > 0 ? "，美股以參考匯率換算" : ""}` : undefined}
                 />
               </div>
               {held.length > 1 ? (

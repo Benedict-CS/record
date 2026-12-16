@@ -105,6 +105,23 @@ export function estimateTaiwanStockFee(
   return Math.max(minFee, raw);
 }
 
+/**
+ * Broker fee discount used for the "if sold today" estimate. Matches 國泰's
+ * 庫存 figures (12/16: 0050 18,597 → fee 3; 0056 4,417 → fee 1).
+ */
+export const TW_SELL_FEE_DISCOUNT = 0.1;
+
+/**
+ * 國泰-style value of a Taiwan holding after the estimated selling cost
+ * (transaction tax + discounted fee, min 1), rounded down like the broker.
+ */
+export function netTaiwanValue(grossValue: number, isEtf: boolean): number {
+  if (!Number.isFinite(grossValue) || grossValue <= 0) return 0;
+  const tax = estimateTaiwanStockTax(grossValue, isEtf);
+  const fee = Math.max(1, Math.round(grossValue * 0.001425 * TW_SELL_FEE_DISCOUNT));
+  return Math.max(0, Math.floor(grossValue - tax - fee));
+}
+
 /** Estimate Taiwan Securities Transaction Tax on sell orders (0.1% ETF, 0.3% stock). */
 export function estimateTaiwanStockTax(
   grossAmount: number,
@@ -157,6 +174,10 @@ export interface StockPosition {
   realizedPnl: number;
   totalReturn: number;
   totalReturnPct: number;
+  /** Value after estimated selling costs (台股, like the broker's 庫存); = marketValue for US. */
+  netMarketValue: number;
+  /** netMarketValue − costBasis (unpriced contributions excluded). */
+  netUnrealizedPnl: number;
   totalFees: number;
   totalTaxes: number;
   pendingBuyAmount: number;
@@ -343,6 +364,11 @@ export function recomputeStockPosition(
     ? roundMoney(Math.max(0, holding.amount - tradedMarketValue))
     : 0;
   const marketValue = roundMoney(tradedMarketValue + unpricedContribution);
+  const netTraded = market === "TW" && shares > 0
+    ? netTaiwanValue(tradedMarketValue, isEtfTicker(holding.ticker || holding.name))
+    : tradedMarketValue;
+  const netMarketValue = roundMoney(netTraded + unpricedContribution);
+  const netUnrealizedPnl = roundMoney(netTraded - costBasis);
   const unrealizedPnl = roundMoney(tradedMarketValue - costBasis);
   const unrealizedPct = costBasis > 0 ? (unrealizedPnl / costBasis) * 100 : 0;
   const realizedPnl = roundMoney(realizedCapitalPnl + dividendsTotal);
@@ -370,6 +396,8 @@ export function recomputeStockPosition(
     realizedPnl,
     totalReturn,
     totalReturnPct,
+    netMarketValue,
+    netUnrealizedPnl,
     totalFees,
     totalTaxes,
     pendingBuyAmount,
@@ -380,6 +408,10 @@ export function recomputeStockPosition(
 export interface StockPortfolioSummary {
   positions: StockPosition[];
   totalMarketValue: number;
+  /** After estimated selling costs (台股), as the broker shows 總現值. */
+  totalNetMarketValue: number;
+  netUnrealizedPnl: number;
+  netUnrealizedPct: number;
   totalCostBasis: number;
   unrealizedPnl: number;
   unrealizedPct: number;
@@ -418,6 +450,9 @@ export function summarizeStockPortfolio(
     positions.reduce((sum, p) => sum + p.dividendsTotal, 0),
   );
   const totalReturn = roundMoney(unrealizedPnl + realizedPnl);
+  const totalNetMarketValue = roundMoney(positions.reduce((sum, p) => sum + p.netMarketValue, 0));
+  const netUnrealizedPnl = roundMoney(positions.reduce((sum, p) => sum + p.netUnrealizedPnl, 0));
+  const netUnrealizedPct = totalCostBasis > 0 ? (netUnrealizedPnl / totalCostBasis) * 100 : 0;
 
   const stockIds = new Set(stocks.map((s) => s.id));
   const pendingTrades = trades
@@ -458,6 +493,9 @@ export function summarizeStockPortfolio(
   return {
     positions,
     totalMarketValue,
+    totalNetMarketValue,
+    netUnrealizedPnl,
+    netUnrealizedPct,
     totalCostBasis,
     unrealizedPnl,
     unrealizedPct,

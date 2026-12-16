@@ -892,9 +892,9 @@ export function HoldingsPage() {
               {twQuotes.size > 0 && stockSummary.totalCostBasis > 0 ? (
                 // 台股慣例：漲紅跌綠 (matches the broker app).
                 <p className="mt-0.5 text-[11px] leading-snug tabular-nums text-[var(--muted)]">
-                  現值 {formatMoney(stockSummary.totalMarketValue, currency)} ·{" "}
-                  <span className={stockSummary.unrealizedPnl > 0 ? "text-[#DC2626]" : stockSummary.unrealizedPnl < 0 ? "text-[#15803D]" : ""}>
-                    <span className="whitespace-nowrap">({stockSummary.unrealizedPct < 0 ? MINUS : stockSummary.unrealizedPct > 0 ? "+" : ""}{Math.abs(stockSummary.unrealizedPct).toFixed(1)}%)</span>
+                  現值 {formatMoney(stockSummary.totalNetMarketValue, currency)} ·{" "}
+                  <span className={stockSummary.netUnrealizedPnl > 0 ? "text-[#DC2626]" : stockSummary.netUnrealizedPnl < 0 ? "text-[#15803D]" : ""}>
+                    <span className="whitespace-nowrap">({stockSummary.netUnrealizedPct < 0 ? MINUS : stockSummary.netUnrealizedPct > 0 ? "+" : ""}{Math.abs(stockSummary.netUnrealizedPct).toFixed(1)}%)</span>
                   </span>
                 </p>
               ) : null}

@@ -16,6 +16,7 @@ import {
   dueStockSettlements,
   awaitsTwdConfirmation,
   findOversoldSell,
+  netTaiwanValue,
   summarizeStockStatement,
   summarizeStockPeriod,
   taiwanStockGrossAmount,
@@ -387,5 +388,16 @@ assert.equal(statement.taxes, 4);
   assert.equal(findOversoldSell([sell])?.id, "ob-sell"); // buy deleted
   assert.equal(findOversoldSell([{ ...buy, shares: 5 }, sell])?.id, "ob-sell"); // buy shrunk
   assert.equal(findOversoldSell([{ ...buy, trade_date: "2026-12-06" }, sell])?.id, "ob-sell"); // buy moved after sell
+}
+// 國泰 庫存 (12/16 close): value after estimated selling costs.
+assert.equal(netTaiwanValue(215 * 86.5, true), 18576); // tax 18, fee 3
+assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
+{
+  const base = { ...trades[0], settlement_status: "settled" as const, fee: 0, tax: 0 };
+  const etf = { ...stock, ticker: "0050", name: "元大台灣50", market_price: 86.5 };
+  const pos = recomputeStockPosition(etf, [{ ...base, id: "n1", shares: 215, total_amount: 18696 }]);
+  assert.equal(pos.netMarketValue, 18576);
+  assert.equal(pos.netUnrealizedPnl, -120);
+  assert.equal(pos.marketValue, 18597.5); // gross kept for net worth
 }
 console.log("stocks FIFO + US confirmation tests passed");

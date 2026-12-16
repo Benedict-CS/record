@@ -840,11 +840,11 @@ export function StockPortfolioPanel({
                 .map((position) => ({
                   market: position.holding.market === "US" ? "US" : "TW",
                   cost: position.costBasis,
-                  value: position.marketValue,
+                  value: position.netMarketValue,
                 })),
             )}
             currency={currency}
-            note={`現值用最新收盤價（每天更新）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
+            note={`現值用最新收盤價，台股已扣預估賣出手續費與交易稅（同國泰庫存）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
           />
         </section>
       ) : null}
@@ -902,9 +902,9 @@ export function StockPortfolioPanel({
                       </span>
                     </span>
                     <span className="text-[var(--muted)]">
-                      現值 <span className="font-semibold text-[var(--ink)]">{formatMoney(position.marketValue, currency)}</span>{" "}
-                      <span className={`font-semibold ${tone(position.unrealizedPnl)}`}>
-                        {sign(position.unrealizedPnl)}{formatMoney(Math.abs(position.unrealizedPnl), currency)}
+                      現值 <span className="font-semibold text-[var(--ink)]">{formatMoney(position.netMarketValue, currency)}</span>{" "}
+                      <span className={`font-semibold ${tone(position.netUnrealizedPnl)}`}>
+                        {sign(position.netUnrealizedPnl)}{formatMoney(Math.abs(position.netUnrealizedPnl), currency)}
                       </span>
                     </span>
                   </div>
