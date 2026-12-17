@@ -365,8 +365,13 @@ export function recomputeStockPosition(
   // Monthly contributions already move into the stock holding before the user
   // fills in the broker's executed shares. Keep that unpriced cash visible
   // until one of those contribution rows is reconciled to an actual trade.
+  // The stored amount for US holdings was written at an older exchange rate, so
+  // compare against the value at both rates: an FX move is not unpriced cash.
+  const tradedAtBuyRate = market === "US" && historicalFx > 0
+    ? roundMoney(shares * currentPrice * historicalFx)
+    : tradedMarketValue;
   const unpricedContribution = hasTrades
-    ? roundMoney(Math.max(0, holding.amount - tradedMarketValue))
+    ? roundMoney(Math.max(0, holding.amount - Math.max(tradedMarketValue, tradedAtBuyRate)))
     : 0;
   const marketValue = roundMoney(tradedMarketValue + unpricedContribution);
   // 國泰 values each buy lot still held on its own (tax + fee, min 1 per lot)

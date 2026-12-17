@@ -197,3 +197,6 @@
 
 ## 2026-12-17 — US value used a stale exchange rate
 - Stored VOO amount (19,768) was still valued at the purchase rate while the book rate was 33.09; the device now re-applies the cached rate to the book even when the 12 h fetch window has not elapsed, and the resync no longer flags 0.93075 vs 0.9308 (Postgres keeps 4 decimals on holdings.shares) as a change.
+
+## 2026-12-17 — US 現值 inflated by stale stored amount
+- netMarketValue added a phantom "unpriced contribution" (stored holding.amount 19,768 written at the buy rate 33.19 vs 19,706 at 33.09). Unpriced cash now ignores the gap explained by FX. The VOO strip also shows the USD value next to the TWD value.

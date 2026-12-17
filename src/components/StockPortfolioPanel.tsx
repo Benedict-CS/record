@@ -912,7 +912,7 @@ export function StockPortfolioPanel({
                       </span>
                     </span>
                     <span className="text-[var(--muted)]">
-                      現值 <span className="font-semibold text-[var(--ink)]">{formatMoney(position.netMarketValue, currency)}</span>{" "}
+                      現值 {holding.market === "US" ? <span>US${(position.shares * position.currentPrice).toFixed(2)} ≈ </span> : null}<span className="font-semibold text-[var(--ink)]">{formatMoney(position.netMarketValue, currency)}</span>{" "}
                       <span className={`font-semibold ${tone(position.netUnrealizedPnl)}`}>
                         {sign(position.netUnrealizedPnl)}{formatMoney(Math.abs(position.netUnrealizedPnl), currency)}
                       </span>
