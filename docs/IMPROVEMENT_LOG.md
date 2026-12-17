@@ -194,3 +194,6 @@
 - 年度／期間投資總結：報表股票卡（選年報表即為全年）多「已實現損益」「已實現＋股利」，每檔顯示期間平均買進價（台股同國泰成交均價算法，美股 USD 含手續費）與期間已實現。以 12 月真實交易驗算：已實現 −244、0050 期間均價 87.79。
 - 台股現值改成「每批分開扣賣出費用再加總」（每批交易稅＋手續費、最低 1 元），同國泰：12/16 0050 18,576、12/17 台股 23,844（0050 19,318 = 4,492 + 3×4,942，0056 4,526）。原本整檔一起算會少 1 元。
 - 盤中報價：台股 9:00–13:30、美股紐約 9:30–16:00 開盤時，存款／報表頁在畫面上時每 5 分鐘抓一次盤中價（台股：證交所即時行情；美股：Finnhub），標示「盤中 HH:MM」，只在記憶體換價、不寫資料庫；收盤後抓一次正式收盤價寫入。背景或關螢幕不抓。伺服器盤中快取 60 秒，上游每分鐘最多 1 次。
+
+## 2026-12-17 — US value used a stale exchange rate
+- Stored VOO amount (19,768) was still valued at the purchase rate while the book rate was 33.09; the device now re-applies the cached rate to the book even when the 12 h fetch window has not elapsed, and the resync no longer flags 0.93075 vs 0.9308 (Postgres keeps 4 decimals on holdings.shares) as a change.

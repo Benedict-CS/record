@@ -447,7 +447,8 @@ export async function resyncStockHoldings(bookId: string): Promise<number> {
       const same =
         Math.abs((holding.cost_basis ?? 0) - pos.costBasis) < 0.01 &&
         Math.abs((holding.realized_pnl ?? 0) - pos.realizedPnl) < 0.01 &&
-        Math.abs((holding.shares ?? 0) - pos.shares) < 0.000001;
+        // holdings.shares keeps 4 decimals in Postgres (trades keep 5): 0.93075 is stored as 0.9308.
+        Math.abs((holding.shares ?? 0) - pos.shares) < 0.0001;
       if (same) continue;
       await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: pos.unpricedContribution });
       changed += 1;

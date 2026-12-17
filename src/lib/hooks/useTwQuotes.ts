@@ -179,28 +179,38 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
   useEffect(() => {
     if (!usBookId) return;
     const key = "record_fx_usdtwd_v1";
-    let stored: { fetchedAt: number } | null = null;
+    let stored: { fetchedAt: number; rate?: number } | null = null;
     try {
       stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
     } catch {
       stored = null;
     }
-    if (stored && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) return;
     let cancelled = false;
+    // Put the rate on the book if this device's copy lacks it (no network).
+    const applyRate = async (rate: number) => {
+      await whenInitialSyncSettled();
+      if (cancelled) return;
+      const book = await db.books.get(usBookId);
+      if (!book || Math.abs((book.stock_usd_twd_rate ?? 0) - rate) < 0.005) return;
+      await updateStockUsdTwdRate(usBookId, rate);
+      void runSync();
+    };
+    if (stored && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) {
+      if (stored.rate && stored.rate > 0) void applyRate(stored.rate).catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
     void fetch("/api/fx/usdtwd")
       .then((response) => (response.ok ? response.json() : null))
       .then(async (body: { rate?: number } | null) => {
         if (cancelled || !body?.rate) return;
+        await applyRate(body.rate);
         try {
           window.localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), rate: body.rate }));
         } catch {
           // Storage blocked: refetch next time.
         }
-        await whenInitialSyncSettled();
-        const book = await db.books.get(usBookId);
-        if (!book || Math.abs((book.stock_usd_twd_rate ?? 0) - body.rate) < 0.005) return;
-        await updateStockUsdTwdRate(usBookId, body.rate);
-        void runSync();
       })
       .catch(() => {});
     return () => {
