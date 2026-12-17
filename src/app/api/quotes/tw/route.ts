@@ -1,7 +1,9 @@
 import {
   normaliseTwCodes,
   parseTwseCsv,
+  parseTwseLive,
   parseTwseRows,
+  twseLiveUrl,
   TWSE_DAY_ALL_CSV_URL,
   TWSE_DAY_ALL_URL,
   type TwQuote,
@@ -43,8 +45,32 @@ export async function GET(request: Request) {
   const codes = normaliseTwCodes(raw);
   // Only the exact sorted form the app sends: a random extra parameter or
   // order would miss the CDN cache and hit the upstream on every request.
-  if (codes.length === 0 || [...url.searchParams.keys()].some((key) => key !== "codes") || raw !== [...codes].sort().join(",")) {
+  const live = url.searchParams.get("live");
+  if (
+    codes.length === 0 ||
+    [...url.searchParams.keys()].some((key) => key !== "codes" && key !== "live") ||
+    (live !== null && live !== "1") ||
+    raw !== [...codes].sort().join(",")
+  ) {
     return Response.json({ error: "codes required" }, { status: 400 });
+  }
+  if (live === "1") {
+    // 盤中: last trades from 證交所即時行情, shared by everyone for 60s.
+    try {
+      const response = await fetch(twseLiveUrl(codes), {
+        cache: "no-store",
+        headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (Record app)" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      const quotes = response.ok ? parseTwseLive(await response.json(), codes) : [];
+      if (quotes.length === 0) return Response.json({ error: "unavailable" }, { status: 502 });
+      return Response.json(
+        { quotes, source: "TWSE-live", fetchedAt: new Date().toISOString() },
+        { headers: { "Cache-Control": quotes.length === codes.length ? "public, s-maxage=60, stale-while-revalidate=60" : "no-store" } },
+      );
+    } catch {
+      return Response.json({ error: "unavailable" }, { status: 502 });
+    }
   }
   let quotes: TwQuote[] = [];
   try {

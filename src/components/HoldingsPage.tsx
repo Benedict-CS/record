@@ -53,7 +53,7 @@ import {
 } from "@/lib/hooks/useLedgerData";
 import { pendingStockCashNet, summarizeStockPortfolio } from "@/lib/stocks";
 import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
-import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
+import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
 import { statementDueDate, type CreditCardAccountDebt } from "@/lib/credit-card";
 import type {
   Account,
@@ -689,9 +689,11 @@ export function HoldingsPage() {
     [holdings],
   );
   const twQuotes = useTwQuotes(holdings);
+  // Latest quotes (盤中 included) priced in memory only.
+  const pricedHoldings = useMemo(() => withQuotePrices(holdings, twQuotes), [holdings, twQuotes]);
   const stockSummary = useMemo(
-    () => summarizeStockPortfolio(holdings, stockTrades, book?.stock_usd_twd_rate ?? 0),
-    [holdings, stockTrades, book?.stock_usd_twd_rate],
+    () => summarizeStockPortfolio(pricedHoldings, stockTrades, book?.stock_usd_twd_rate ?? 0),
+    [pricedHoldings, stockTrades, book?.stock_usd_twd_rate],
   );
   const liquidAssets = useMemo(
     () => holdings.filter((holding) => !holding.deleted_at && (holding.kind === "savings" || holding.kind === "deposit")),
@@ -985,7 +987,7 @@ export function HoldingsPage() {
 
           {kindFilter === "all" ? null : kindFilter === "stock" ? (
             <StockPortfolioPanel
-              holdings={visible}
+              holdings={withQuotePrices(visible, twQuotes)}
               quotes={twQuotes}
               onEditHolding={openEdit}
               bankHoldings={savingsHoldings}

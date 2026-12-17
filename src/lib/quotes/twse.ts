@@ -51,6 +51,47 @@ export interface TwQuote {
   change: number;
   /** Change in percent of the previous close. */
   changePct: number;
+  /** true = intraday price (not the official close); shown, never stored. */
+  live?: boolean;
+  /** Price time "HH:MM" (Taipei for 台股, local exchange time otherwise). */
+  time?: string;
+}
+
+/** 證交所即時行情 (盤中, ~20s delay): last trade per code. */
+export function twseLiveUrl(codes: readonly string[]) {
+  // Ask for both markets; the wrong one just comes back empty.
+  const channels = codes.flatMap((code) => [`tse_${code}.tw`, `otc_${code}.tw`]).join("|");
+  return `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(channels)}&json=1&delay=0`;
+}
+
+/** Parse getStockInfo.jsp: z = last trade ("-" before the first trade), y = previous close. */
+export function parseTwseLive(body: unknown, codes: readonly string[]): TwQuote[] {
+  const list = (body as { msgArray?: unknown[] } | null)?.msgArray;
+  if (!Array.isArray(list)) return [];
+  const wanted = new Set(codes);
+  const quotes: TwQuote[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const m = item as Record<string, unknown>;
+    const code = String(m.c ?? "").trim().toUpperCase();
+    if (!wanted.has(code) || quotes.some((q) => q.code === code)) continue;
+    const last = toNumber(m.z);
+    const previous = toNumber(m.y);
+    const day = String(m.d ?? "");
+    if (!(last > 0) || !/^\d{8}$/.test(day)) continue;
+    const change = previous > 0 ? Math.round((last - previous) * 10000) / 10000 : 0;
+    quotes.push({
+      code,
+      name: String(m.n ?? "").trim(),
+      date: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}`,
+      close: last,
+      change,
+      changePct: previous > 0 ? (change / previous) * 100 : 0,
+      live: true,
+      time: String(m.t ?? "").slice(0, 5),
+    });
+  }
+  return quotes;
 }
 
 /** "1151215" (民國 115 年) → "2026-12-15". */

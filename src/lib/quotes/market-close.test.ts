@@ -28,3 +28,27 @@ assert.equal(shouldRefetchQuotes({ cachedDates: ["2026-12-15"], fetchedAt: now -
 assert.equal(shouldRefetchQuotes({ cachedDates: ["2026-12-15"], fetchedAt: now - 10 * 60 * 1000, expectedDate: "2026-12-16", now }), false);
 
 console.log("market close tests passed");
+
+import { isTwMarketOpen, isUsMarketOpen } from "./market-close";
+import { parseTwseLive } from "./twse";
+{
+  assert.equal(isTwMarketOpen(tpe("2026-12-17T10:00:00")), true);
+  assert.equal(isTwMarketOpen(tpe("2026-12-17T13:34:00")), true);
+  assert.equal(isTwMarketOpen(tpe("2026-12-17T13:40:00")), false);
+  assert.equal(isTwMarketOpen(tpe("2026-12-17T08:59:00")), false);
+  assert.equal(isTwMarketOpen(tpe("2026-12-19T10:00:00")), false); // Saturday
+  // US (EST): Taipei 23:00 = NY 10:00 → open; Taipei 06:00 = NY 17:00 → closed.
+  assert.equal(isUsMarketOpen(tpe("2026-12-17T23:00:00")), true);
+  assert.equal(isUsMarketOpen(tpe("2026-12-18T06:00:00")), false);
+  assert.equal(isUsMarketOpen(tpe("2026-12-25T23:00:00")), false); // Christmas
+
+  // Shape of the real 證交所即時行情 response.
+  const live = parseTwseLive({ msgArray: [
+    { c: "0050", n: "元大台灣50", z: "89.9500", y: "86.5000", d: "20261217", t: "10:35:12" },
+    { c: "0056", n: "元大高股息", z: "-", y: "44.1700", d: "20261217", t: "09:00:00" },
+    { c: "", z: "-" },
+  ] }, ["0050", "0056"]);
+  assert.equal(live.length, 1); // no trade yet for 0056 → keep the previous price
+  assert.deepEqual([live[0].code, live[0].date, live[0].close, live[0].change, live[0].live, live[0].time], ["0050", "2026-12-17", 89.95, 3.45, true, "10:35"]);
+  console.log("market hours + live quote tests passed");
+}

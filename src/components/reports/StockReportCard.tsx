@@ -142,7 +142,7 @@ export function StockReportCard({
                 <StockMarketSplit
                   rows={splitRows}
                   currency={currency}
-                  note={quoteDate ? `現值用 ${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤價，台股已扣預估賣出費用${usRows.length > 0 ? "，美股以參考匯率換算" : ""}` : undefined}
+                  note={quoteDate ? `現值用${valued.some((item) => item.quote.live) ? "盤中最新價" : ` ${Number(quoteDate.slice(5, 7))}/${Number(quoteDate.slice(8, 10))} 收盤價`}，台股已扣預估賣出費用${usRows.length > 0 ? "，美股以參考匯率換算" : ""}` : undefined}
                 />
               </div>
               {held.length > 1 ? (
@@ -212,7 +212,7 @@ export function StockReportCard({
                         return (
                           <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 pl-4 text-[11px] tabular-nums">
                             <span className="text-[var(--muted)]">
-                              收盤 {item.quote.close.toFixed(2)}{" "}
+                              {item.quote.live ? `盤中 ${item.quote.time ?? ""}` : "收盤"} {item.quote.close.toFixed(2)}{" "}
                               <span className={pnlTone(item.quote.change)}>
                                 {item.quote.change > 0 ? "▲" : item.quote.change < 0 ? "▼" : ""}{Math.abs(item.quote.change).toFixed(2)}
                               </span>

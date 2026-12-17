@@ -28,7 +28,7 @@ import {
 import { summarizeDiscounts } from "@/lib/discount";
 import { summarizeStockPeriod } from "@/lib/stocks";
 import { StockReportCard } from "@/components/reports/StockReportCard";
-import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
+import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
 import {
   calendarDateInYear,
   formatMoney,
@@ -200,12 +200,12 @@ export function ReportsPage() {
             ? { start: rangeBounds.start, endExclusive: rangeBounds.endExclusive }
             : {};
     return summarizeStockPeriod(
-      holdings,
+      withQuotePrices(holdings, twQuotes),
       stockTrades,
       { ...bounds, through: today },
       book?.stock_usd_twd_rate ?? 0,
     );
-  }, [book?.stock_usd_twd_rate, holdings, stockTrades, scope, year, month, rangeBounds, today]);
+  }, [book?.stock_usd_twd_rate, holdings, stockTrades, scope, year, month, rangeBounds, today, twQuotes]);
   const expenseBreakdown = useMemo(
     () => categoryBreakdown(activeTransactions, categories, "expense"),
     [activeTransactions, categories],

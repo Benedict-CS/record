@@ -18,10 +18,27 @@ function partsIn(timeZone: string, at: Date) {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(at);
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    hour: Number(get("hour")),
+    minutes: Number(get("hour")) * 60 + Number(get("minute")),
+  };
+}
+
+/** 台股 regular session 09:00–13:30 Taipei on a trading day (+5 min for the closing auction). */
+export function isTwMarketOpen(at: Date = new Date()): boolean {
+  const { date, minutes } = partsIn("Asia/Taipei", at);
+  return isTwTradingDay(date) && minutes >= 9 * 60 && minutes < 13 * 60 + 35;
+}
+
+/** US regular session 09:30–16:00 New York on a trading day. */
+export function isUsMarketOpen(at: Date = new Date()): boolean {
+  const { date, minutes } = partsIn("America/New_York", at);
+  return isUsTradingDay(date) && minutes >= 9 * 60 + 30 && minutes < 16 * 60 + 5;
 }
 
 function previousDay(iso: string) {

@@ -4,7 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { db } from "@/lib/db/schema";
 import { updateStockMarketPrice, updateStockUsdTwdRate } from "@/lib/db/stock-trades";
 import type { StockQuote } from "@/lib/quotes/finnhub";
-import { latestTwCloseDate, latestUsCloseDate, shouldRefetchQuotes } from "@/lib/quotes/market-close";
+import {
+  isTwMarketOpen,
+  isUsMarketOpen,
+  latestTwCloseDate,
+  latestUsCloseDate,
+  shouldRefetchQuotes,
+} from "@/lib/quotes/market-close";
 import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
@@ -32,49 +38,97 @@ function writeStored(key: string, value: StoredQuotes) {
   }
 }
 
-/** Fetch one market's quotes, served from localStorage while fresh. */
+/** While a market is open and the page is visible: one intraday refresh per 5 minutes. */
+const LIVE_REFRESH_MS = 5 * 60 * 1000;
+/** After the bell: how soon to ask again while the official close is not out yet. */
+const CLOSE_RETRY_MS = 10 * 60 * 1000;
+
+/**
+ * One market's quotes. Market open + page visible → intraday price every
+ * 5 minutes (shown only, never stored). Otherwise → the official close, fetched
+ * once it should exist. Nothing runs in the background or while hidden.
+ */
 function useMarketQuotes(
   storageKey: string,
   endpoint: string,
   param: string,
   codes: string,
   latestCloseDate: () => string,
+  isOpen: () => boolean,
 ) {
   const [quotes, setQuotes] = useState<StockQuote[]>([]);
   useEffect(() => {
     if (!codes) return;
     let cancelled = false;
+    let inFlight = false;
+
     const stored = readStored(storageKey);
-    const sameCodes = stored?.codes === codes;
-    // Fetch only once a newer close should exist (after 台股 15:00 / 美股 close),
-    // so a normal day is one request per market, right after the close.
-    const fresh = Boolean(stored && sameCodes) && !shouldRefetchQuotes({
-      cachedDates: stored?.quotes.map((quote) => quote.date) ?? [],
-      fetchedAt: stored?.fetchedAt ?? null,
-      expectedDate: latestCloseDate(),
-    });
-    if (stored && sameCodes) {
+    if (stored && stored.codes === codes) {
       window.requestAnimationFrame(() => {
         if (!cancelled) setQuotes(stored.quotes);
       });
     }
-    if (fresh || (typeof navigator !== "undefined" && navigator.onLine === false)) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { quotes?: StockQuote[] } | null) => {
-        if (cancelled || !body?.quotes || body.quotes.length === 0) return;
-        writeStored(storageKey, { fetchedAt: Date.now(), codes, quotes: body.quotes });
-        setQuotes(body.quotes);
-      })
-      .catch(() => {});
+
+    const tick = () => {
+      if (cancelled || inFlight || document.hidden) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const current = readStored(storageKey);
+      const sameCodes = current?.codes === codes;
+      const cachedLive = sameCodes && Boolean(current?.quotes.some((q) => q.live));
+      const age = current ? Date.now() - current.fetchedAt : Infinity;
+      const open = isOpen();
+      let due: boolean;
+      if (open) {
+        due = !sameCodes || age >= LIVE_REFRESH_MS;
+      } else if (cachedLive) {
+        // The session ended on an intraday price: get the official close.
+        due = age >= CLOSE_RETRY_MS;
+      } else {
+        // Fetch only once a newer close should exist (after 台股 15:00 / 美股 close).
+        due = !sameCodes || shouldRefetchQuotes({
+          cachedDates: current?.quotes.map((quote) => quote.date) ?? [],
+          fetchedAt: current?.fetchedAt ?? null,
+          expectedDate: latestCloseDate(),
+        });
+      }
+      if (!due) return;
+      inFlight = true;
+      void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}${open ? "&live=1" : ""}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((body: { quotes?: StockQuote[] } | null) => {
+          if (cancelled) return;
+          const next = body?.quotes ?? [];
+          const previous = sameCodes ? current?.quotes ?? [] : [];
+          const newest = (list: StockQuote[]) => list.reduce((max, q) => (q.date > max ? q.date : max), "");
+          // A close older than the intraday price we already show is not news yet.
+          if (next.length === 0 || (!open && newest(next) < newest(previous))) {
+            if (current) writeStored(storageKey, { ...current, fetchedAt: Date.now() });
+            return;
+          }
+          // A code with no trade yet this session keeps its previous price.
+          const merged = [...next, ...previous.filter((old) => !next.some((q) => q.code === old.code))];
+          writeStored(storageKey, { fetchedAt: Date.now(), codes, quotes: merged });
+          setQuotes(merged);
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    tick();
+    // Cheap clock check each minute; the network is only used when due.
+    const timer = window.setInterval(tick, 60_000);
+    const onVisible = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [storageKey, endpoint, param, codes, latestCloseDate]);
+  }, [storageKey, endpoint, param, codes, latestCloseDate, isOpen]);
   return quotes;
 }
 
@@ -95,16 +149,17 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
   );
   const twCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market !== "US")), [stocks]);
   const usCodes = useMemo(() => tickerCodes(stocks.filter((h) => h.market === "US")), [stocks]);
-  const tw = useMarketQuotes("record_tw_quotes_v1", "/api/quotes/tw", "codes", twCodes, latestTwCloseDate);
-  const us = useMarketQuotes("record_us_quotes_v1", "/api/quotes/us", "symbols", usCodes, latestUsCloseDate);
+  const tw = useMarketQuotes("record_tw_quotes_v1", "/api/quotes/tw", "codes", twCodes, latestTwCloseDate, isTwMarketOpen);
+  const us = useMarketQuotes("record_us_quotes_v1", "/api/quotes/us", "symbols", usCodes, latestUsCloseDate, isUsMarketOpen);
   const byCode = useMemo(() => new Map([...tw, ...us].map((q) => [q.code.toUpperCase(), q])), [tw, us]);
 
-  // Persist new closes; skipped when the stored price already matches.
+  // Persist official closes only (intraday prices are shown, never stored),
+  // and only when the stored price differs: about one write per stock per day.
   useEffect(() => {
     if (byCode.size === 0) return;
     const stale = stocks.filter((h) => {
       const quote = byCode.get(String(h.ticker).toUpperCase());
-      return quote && Math.abs((h.market_price ?? 0) - quote.close) >= 0.005;
+      return quote && !quote.live && Math.abs((h.market_price ?? 0) - quote.close) >= 0.005;
     });
     if (stale.length === 0) return;
     void (async () => {
@@ -154,4 +209,19 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
   }, [usBookId]);
 
   return byCode;
+}
+
+/**
+ * Holdings with each stock's market_price replaced by its latest quote (in
+ * memory only), so 現值／損益 follow intraday prices without writing them.
+ */
+export function withQuotePrices<T extends Holding>(holdings: readonly T[], quotes: ReadonlyMap<string, StockQuote>): T[] {
+  if (quotes.size === 0) return holdings as T[];
+  return holdings.map((holding) => {
+    if (holding.kind !== "stock" || !holding.ticker) return holding;
+    const quote = quotes.get(holding.ticker.toUpperCase());
+    return quote && quote.close > 0 && quote.close !== holding.market_price
+      ? { ...holding, market_price: quote.close }
+      : holding;
+  });
 }

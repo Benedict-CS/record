@@ -844,7 +844,7 @@ export function StockPortfolioPanel({
                 })),
             )}
             currency={currency}
-            note={`現值用最新收盤價，台股已扣預估賣出手續費與交易稅（同國泰庫存）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
+            note={`現值用最新價（開盤時每 5 分鐘更新，收盤後為收盤價），台股已扣預估賣出手續費與交易稅（同國泰庫存）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
           />
         </section>
       ) : null}
@@ -906,7 +906,7 @@ export function StockPortfolioPanel({
                 return (
                   <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[var(--paper)] px-2.5 py-1.5 text-[11px] tabular-nums">
                     <span className="text-[var(--muted)]">
-                      {shortDate(quote.date)} 收盤 <span className="font-semibold text-[var(--ink)]">{quote.close.toFixed(2)}</span>{" "}
+                      {quote.live ? `盤中 ${quote.time ?? ""}${holding.market === "US" ? "（美東）" : ""}` : `${shortDate(quote.date)} 收盤`} <span className="font-semibold text-[var(--ink)]">{quote.close.toFixed(2)}</span>{" "}
                       <span className={tone(quote.change)}>
                         {quote.change > 0 ? "▲" : quote.change < 0 ? "▼" : ""}{Math.abs(quote.change).toFixed(2)}（{Math.abs(quote.changePct).toFixed(2)}%）
                       </span>

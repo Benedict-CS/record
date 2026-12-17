@@ -1,4 +1,10 @@
 import { FINNHUB_QUOTE_URL, normaliseUsSymbols, parseFinnhubQuote, type StockQuote } from "@/lib/quotes/finnhub";
+import { isUsMarketOpen } from "@/lib/quotes/market-close";
+
+/** Current New York time "HH:MM" for the 盤中 label. */
+function nyTime() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,9 +19,17 @@ export async function GET(request: Request) {
   const raw = url.searchParams.get("symbols") ?? "";
   const symbols = normaliseUsSymbols(raw);
   // Exact sorted form only: cache-busting variants would each spend Finnhub calls.
-  if (symbols.length === 0 || [...url.searchParams.keys()].some((key) => key !== "symbols") || raw !== [...symbols].sort().join(",")) {
+  const live = url.searchParams.get("live");
+  if (
+    symbols.length === 0 ||
+    [...url.searchParams.keys()].some((key) => key !== "symbols" && key !== "live") ||
+    (live !== null && live !== "1") ||
+    raw !== [...symbols].sort().join(",")
+  ) {
     return Response.json({ error: "symbols required" }, { status: 400 });
   }
+  // While New York trades, Finnhub's price is intraday: mark it live, cache 60s.
+  const open = isUsMarketOpen();
   const key = process.env.FINNHUB_API_KEY;
   if (!key) {
     return Response.json({ error: "not configured" }, { status: 503 });
@@ -32,15 +46,19 @@ export async function GET(request: Request) {
       });
       if (!upstream.ok) continue;
       const quote = parseFinnhubQuote(symbol, await upstream.json());
-      if (quote) quotes.push(quote);
+      if (quote) {
+        quotes.push(open ? { ...quote, live: true, time: nyTime() } : quote);
+      }
     } catch {
       // Skip this symbol; the others can still be priced.
     }
   }
   // A partial answer (rate limit, timeout) is not cached for 30 minutes.
-  const cache = quotes.length === symbols.length
-    ? "public, s-maxage=1800, stale-while-revalidate=3600"
-    : "no-store";
+  const cache = quotes.length !== symbols.length
+    ? "no-store"
+    : open
+      ? "public, s-maxage=60, stale-while-revalidate=60"
+      : "public, s-maxage=1800, stale-while-revalidate=3600";
   return Response.json(
     { quotes, source: "Finnhub", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": cache } },
