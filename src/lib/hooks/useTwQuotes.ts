@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { db } from "@/lib/db/schema";
 import { updateStockMarketPrice, updateStockUsdTwdRate } from "@/lib/db/stock-trades";
 import type { StockQuote } from "@/lib/quotes/finnhub";
+import { recordFxRate, valuationRate, type FxHistory } from "@/lib/quotes/fx-history";
 import {
   isTwMarketOpen,
   isUsMarketOpen,
@@ -179,14 +180,14 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
   useEffect(() => {
     if (!usBookId) return;
     const key = "record_fx_usdtwd_v1";
-    let stored: { fetchedAt: number; rate?: number } | null = null;
+    let stored: { fetchedAt: number; date?: string; history?: FxHistory } | null = null;
     try {
       stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
     } catch {
       stored = null;
     }
     let cancelled = false;
-    // Put the rate on the book if this device's copy lacks it (no network).
+    // Put the valuation rate on the book if this device's copy differs (no network).
     const applyRate = async (rate: number) => {
       await whenInitialSyncSettled();
       if (cancelled) return;
@@ -195,22 +196,26 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
       await updateStockUsdTwdRate(usBookId, rate);
       void runSync();
     };
-    if (stored && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) {
-      if (stored.rate && stored.rate > 0) void applyRate(stored.rate).catch(() => {});
+    if (stored?.history && stored.date && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) {
+      const cached = valuationRate(stored.history, stored.date);
+      if (cached) void applyRate(cached).catch(() => {});
       return () => {
         cancelled = true;
       };
     }
     void fetch("/api/fx/usdtwd")
       .then((response) => (response.ok ? response.json() : null))
-      .then(async (body: { rate?: number } | null) => {
+      .then(async (body: { rate?: number; date?: string | null } | null) => {
         if (cancelled || !body?.rate) return;
-        await applyRate(body.rate);
+        const date = body.date ?? new Date().toISOString().slice(0, 10);
+        const history = recordFxRate(stored?.history ?? {}, date, body.rate);
         try {
-          window.localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), rate: body.rate }));
+          window.localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), date, history }));
         } catch {
           // Storage blocked: refetch next time.
         }
+        // 國泰 values at the previous close: use the day before the newest rate.
+        await applyRate(valuationRate(history, date) ?? body.rate);
       })
       .catch(() => {});
     return () => {

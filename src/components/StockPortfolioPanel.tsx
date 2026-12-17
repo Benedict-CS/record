@@ -844,7 +844,7 @@ export function StockPortfolioPanel({
                 })),
             )}
             currency={currency}
-            note={`現值用最新價（開盤時每 5 分鐘更新，收盤後為收盤價），台股已扣預估賣出手續費與交易稅（同國泰庫存）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以匯率 ${usdTwdRate.toFixed(2)} 換算` : ""}`}
+            note={`現值用最新價（開盤時每 5 分鐘更新，收盤後為收盤價），台股已扣預估賣出手續費與交易稅（同國泰庫存）${summary.positions.some((p) => p.holding.market === "US" && p.shares > 0) && usdTwdRate > 0 ? `，美股以前一日匯率 ${usdTwdRate.toFixed(2)} 換算（國泰用昨收匯率）` : ""}`}
           />
         </section>
       ) : null}

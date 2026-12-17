@@ -200,3 +200,6 @@
 
 ## 2026-12-17 — US 現值 inflated by stale stored amount
 - netMarketValue added a phantom "unpriced contribution" (stored holding.amount 19,768 written at the buy rate 33.19 vs 19,706 at 33.09). Unpriced cash now ignores the gap explained by FX. The VOO strip also shows the USD value next to the TWD value.
+
+## 2026-12-17 — US value at the previous day's USD/TWD (國泰 昨收匯率)
+- 國泰: 總預估現值 = 股數 × 最新價 × 昨收匯率. The daily rate fetch now keeps a 10-day history on the device and values US holdings at the entry before the newest one. No extra API calls. Verify against 國泰 from 2026-12-18 on.
