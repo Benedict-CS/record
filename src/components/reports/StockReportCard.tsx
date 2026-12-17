@@ -61,9 +61,13 @@ export function StockReportCard({
       if (!quote) return null;
       const gross = row.currentShares * quote.close * (row.market === "US" ? usdTwdRate : 1);
       // 台股 like the broker's 庫存: after estimated selling fee and tax.
+      // 台股: per-lot value after selling costs (same as the 存款 page); the
+      // stored price is this close once quotes have been saved.
       const value = row.market === "US"
         ? Math.round(gross)
-        : netTaiwanValue(gross, isEtfTicker(row.holding.ticker || row.holding.name));
+        : Math.abs((row.holding.market_price ?? 0) - quote.close) < 0.005 && row.netHeldValue > 0
+          ? row.netHeldValue
+          : netTaiwanValue(gross, isEtfTicker(row.holding.ticker || row.holding.name));
       return { id: row.holding.id, quote, value, pnl: value - row.costBasis, cost: row.costBasis };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);

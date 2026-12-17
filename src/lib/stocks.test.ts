@@ -416,6 +416,13 @@ assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
   assert.equal(p50.costBasis, 18696);
   assert.equal(p50.avgTradePrice, 86.93);
   assert.equal(p50.realizedCapitalPnl, -244);
+  // 國泰 庫存 values each lot separately: 12/16 close 86.5 → 18,576 (−120).
+  assert.equal(p50.netMarketValue, 18576);
+  assert.equal(p50.netUnrealizedPnl, -120);
+  // 12/17 close 89.95 → 4,492 + 3 × 4,942 = 19,318; with 0056 4,526 → 23,844.
+  const p50b = recomputeStockPosition({ ...stock, ticker: "0050", market_price: 89.95 }, lots);
+  assert.equal(p50b.netMarketValue, 19318);
+  assert.equal(p50b.netMarketValue + netTaiwanValue(100 * 45.31, true), 23844);
 }
 // 年度／期間總結: realized and average buy price for the period.
 {

@@ -369,8 +369,13 @@ export function recomputeStockPosition(
     ? roundMoney(Math.max(0, holding.amount - tradedMarketValue))
     : 0;
   const marketValue = roundMoney(tradedMarketValue + unpricedContribution);
+  // 國泰 values each buy lot still held on its own (tax + fee, min 1 per lot)
+  // and adds them up: 12/17 0050 = 4,492 + 3 × 4,942 = 19,318.
+  const isEtf = isEtfTicker(holding.ticker || holding.name);
   const netTraded = market === "TW" && shares > 0
-    ? netTaiwanValue(tradedMarketValue, isEtfTicker(holding.ticker || holding.name))
+    ? hasTrades && lots.length > 0
+      ? lots.reduce((sum, lot) => sum + netTaiwanValue(lot.shares * currentPrice, isEtf), 0)
+      : netTaiwanValue(tradedMarketValue, isEtf)
     : tradedMarketValue;
   const netMarketValue = roundMoney(netTraded + unpricedContribution);
   const netUnrealizedPnl = roundMoney(netTraded - costBasis);
@@ -666,6 +671,8 @@ export interface StockPeriodTicker {
   periodAvgBuyPrice: number;
   /** Realized capital gain/loss from this period's sells (FIFO, TWD). */
   periodRealized: number;
+  /** Value of the shares held after estimated selling costs (per lot, like the broker), TWD. */
+  netHeldValue: number;
 }
 
 export interface StockPeriodSummary {
@@ -782,6 +789,7 @@ export function summarizeStockPeriod(
         currentShares: p.shares,
         // 台股 shows the broker's 成交均價 (fees excluded); US keeps cost incl. fee.
         avgCost: p.avgTradePrice > 0 ? p.avgTradePrice : p.avgCost,
+        netHeldValue: roundMoney(p.netMarketValue - p.unpricedContribution),
         costBasis: p.costBasis,
         weight: totalCostBasis > 0 ? p.costBasis / totalCostBasis : 0,
         boughtShares: roundShares(activity?.bought ?? 0),
