@@ -11,6 +11,7 @@ import {
 } from "@/components/HoldingFormSheet";
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
 import { CardStatementDetail } from "@/components/insights/CardStatementDetail";
+import { CashOutlookCard } from "@/components/CashOutlookCard";
 import { StockPortfolioPanel } from "@/components/StockPortfolioPanel";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/interest";
 import {
   useCreditCardSummaryQuery,
+  useRecurringRules,
   useHoldingsQuery,
   useSeedReady,
   useStockTradesQuery,
@@ -644,6 +646,7 @@ export function HoldingsPage() {
   const holdingsQuery = useHoldingsQuery();
   const stockTradesQuery = useStockTradesQuery();
   const creditSummaryQuery = useCreditCardSummaryQuery();
+  const recurringRules = useRecurringRules();
   const holdings = holdingsQuery.items;
   const stockTrades = stockTradesQuery.items;
   const accounts = creditSummaryQuery.accounts;
@@ -903,6 +906,15 @@ export function HoldingsPage() {
             </section>
           </div>
 
+          <CashOutlookCard
+            available={liquidTotal}
+            rules={recurringRules}
+            today={todayLocal()}
+            horizon={creditSummary.nextStatementDate ? statementDueDate(creditSummary.nextStatementDate) : null}
+            nextCard={creditSummary.nextCycleAccrued}
+            currency={currency}
+          />
+
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <div className="space-y-2">
               <h2 className="text-sm font-semibold text-[var(--ink)]">資產明細</h2>
@@ -924,7 +936,7 @@ export function HoldingsPage() {
               ) : null}
               {creditSummary.nextCycleAccrued > 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">信用卡下期累積{creditSummary.nextStatementDate ? `（${formatMonthDay(creditSummary.nextStatementDate)} 結帳）` : ""}</span>
+                  <span className="text-[var(--muted)]">信用卡下期累積{creditSummary.nextStatementDate ? `（${formatMonthDay(creditSummary.nextStatementDate)} 結帳後才預留）` : ""}</span>
                   <span className="font-semibold tabular-nums text-[var(--ink)]">{MINUS}{formatMoney(creditSummary.nextCycleAccrued, currency)}</span>
                 </div>
               ) : null}

@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safe-storage";
 /**
  * Backup reminder. Everything lives in localStorage on this device:
  *  - when the last full JSON backup was downloaded,
@@ -45,7 +46,7 @@ function isBrowser() {
 function read(key: string): string | null {
   if (!isBrowser()) return null;
   try {
-    return window.localStorage.getItem(key);
+    return safeStorage.get(key);
   } catch {
     return null;
   }
@@ -53,7 +54,7 @@ function read(key: string): string | null {
 
 function write(key: string, value: string) {
   try {
-    window.localStorage.setItem(key, value);
+    safeStorage.set(key, value);
   } catch {
     // Storage blocked: the reminder simply shows again next time.
   }

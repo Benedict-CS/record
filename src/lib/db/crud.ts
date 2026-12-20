@@ -2117,8 +2117,8 @@ export async function bookTotals(
   const holdingSum = roundMoney(
     holdings.reduce((sum, item) => sum + item.amount, 0),
   );
-  // All card debt (closed statement + next cycle, incl. hand-entered 未出帳),
-  // the same figure the 存款 page reserves.
+  // All card debt (closed statement + next cycle, incl. hand-entered 未出帳):
+  // net worth counts every dollar owed, even the part 可用 does not reserve yet.
   const creditDebt = creditCardDebtSummary(accountRows, cardRows, todayLocal()).totalDebt;
   return {
     accounts,

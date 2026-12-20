@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBook } from "@/components/BookProvider";
@@ -31,7 +32,7 @@ function shiftDate(iso: string, days: number) {
 
 function readDismissed(): string[] {
   try {
-    const raw = window.localStorage.getItem(DISMISSED_KEY);
+    const raw = safeStorage.get(DISMISSED_KEY);
     return raw ? (JSON.parse(raw) as string[]) : [];
   } catch {
     return [];
@@ -122,7 +123,7 @@ export function QuickTemplateBar({
     const next = [...new Set([...(dismissed ?? []), key])].slice(-50);
     setDismissed(next);
     try {
-      window.localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+      safeStorage.set(DISMISSED_KEY, JSON.stringify(next));
     } catch {
       // Storage blocked: the suggestion may show again later, which is harmless.
     }

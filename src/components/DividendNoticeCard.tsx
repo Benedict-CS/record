@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney, formatMonthDay } from "@/lib/format";
@@ -24,7 +25,7 @@ interface Store {
 
 function readJson<T>(key: string): T | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = safeStorage.get(key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
@@ -33,7 +34,7 @@ function readJson<T>(key: string): T | null {
 
 function writeJson(key: string, value: unknown) {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    safeStorage.set(key, JSON.stringify(value));
   } catch {
     // Storage blocked: the card simply refetches next time.
   }

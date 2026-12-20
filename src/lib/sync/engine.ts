@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safe-storage";
 import { dedupeSeedDuplicates, ensureOwnerLedger } from "@/lib/db/seed";
 import { todayLocal } from "@/lib/format";
 import {
@@ -338,7 +339,7 @@ async function retireTransfersLocally(userId: string) {
   const flagKey = `ledger_retired_transfers_v1:${userId}`;
   if (
     typeof localStorage !== "undefined" &&
-    localStorage.getItem(flagKey) === "1"
+    safeStorage.get(flagKey) === "1"
   ) {
     return;
   }
@@ -381,7 +382,7 @@ async function retireTransfersLocally(userId: string) {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(flagKey, "1");
+    safeStorage.set(flagKey, "1");
   }
 }
 
@@ -390,7 +391,7 @@ async function purgeEmptyHoldings(userId: string) {
   const flagKey = `ledger_purged_empty_holdings_v1:${userId}`;
   if (
     typeof localStorage !== "undefined" &&
-    localStorage.getItem(flagKey) === "1"
+    safeStorage.get(flagKey) === "1"
   ) {
     return;
   }
@@ -413,7 +414,7 @@ async function purgeEmptyHoldings(userId: string) {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(flagKey, "1");
+    safeStorage.set(flagKey, "1");
   }
 }
 
@@ -422,7 +423,7 @@ async function purgeInventedLocalData(userId: string) {
   // One-shot migration per account — do not re-wipe on every sync.
   const flagKey = `ledger_purged_demo_v1:${userId}`;
   if (typeof localStorage !== "undefined") {
-    if (localStorage.getItem(flagKey) === "1") return;
+    if (safeStorage.get(flagKey) === "1") return;
   }
 
   const stamp = new Date().toISOString();
@@ -443,11 +444,16 @@ async function purgeInventedLocalData(userId: string) {
   }
 
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(flagKey, "1");
+    safeStorage.set(flagKey, "1");
   }
 }
 
-async function mergeRemoteBooks(remoteRows: CloudBook[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteBooks(remoteRows: CloudBook[]) {
+  return db.transaction("rw", db.books, () => mergeRemoteBooksRows(remoteRows));
+}
+
+async function mergeRemoteBooksRows(remoteRows: CloudBook[]) {
   if (!remoteRows.length) return;
   const locals = await db.books.bulkGet(remoteRows.map((row) => row.id));
   const toPut: CloudBook[] = [];
@@ -474,7 +480,12 @@ async function mergeRemoteBooks(remoteRows: CloudBook[]) {
   }
 }
 
-async function mergeRemoteAccounts(remoteRows: CloudAccount[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteAccounts(remoteRows: CloudAccount[]) {
+  return db.transaction("rw", db.accounts, () => mergeRemoteAccountsRows(remoteRows));
+}
+
+async function mergeRemoteAccountsRows(remoteRows: CloudAccount[]) {
   if (!remoteRows.length) return;
   const locals = await db.accounts.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudAccount & { opening_balance: number }> = [];
@@ -505,7 +516,12 @@ async function mergeRemoteAccounts(remoteRows: CloudAccount[]) {
   }
 }
 
-async function mergeRemoteCategories(remoteRows: CloudCategory[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteCategories(remoteRows: CloudCategory[]) {
+  return db.transaction("rw", db.categories, () => mergeRemoteCategoriesRows(remoteRows));
+}
+
+async function mergeRemoteCategoriesRows(remoteRows: CloudCategory[]) {
   if (!remoteRows.length) return;
   const locals = await db.categories.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudCategory & { color: string }> = [];
@@ -528,7 +544,12 @@ async function mergeRemoteCategories(remoteRows: CloudCategory[]) {
   }
 }
 
-async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
+  return db.transaction("rw", db.transactions, () => mergeRemoteTransactionsRows(remoteRows));
+}
+
+async function mergeRemoteTransactionsRows(remoteRows: CloudTransaction[]) {
   if (!remoteRows.length) return;
   const locals = await db.transactions.bulkGet(
     remoteRows.map((row) => row.id),
@@ -736,7 +757,12 @@ async function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
   }
 }
 
-async function mergeRemoteBudgets(remoteRows: CloudBudget[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteBudgets(remoteRows: CloudBudget[]) {
+  return db.transaction("rw", db.budgets, () => mergeRemoteBudgetsRows(remoteRows));
+}
+
+async function mergeRemoteBudgetsRows(remoteRows: CloudBudget[]) {
   if (!remoteRows.length) return;
   const locals = await db.budgets.bulkGet(remoteRows.map((row) => row.id));
   const toPut: CloudBudget[] = [];
@@ -755,7 +781,12 @@ async function mergeRemoteBudgets(remoteRows: CloudBudget[]) {
   }
 }
 
-async function mergeRemoteTemplates(remoteRows: CloudTemplate[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteTemplates(remoteRows: CloudTemplate[]) {
+  return db.transaction("rw", db.templates, () => mergeRemoteTemplatesRows(remoteRows));
+}
+
+async function mergeRemoteTemplatesRows(remoteRows: CloudTemplate[]) {
   if (!remoteRows.length) return;
   const locals = await db.templates.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudTemplate & { sync_status: SyncStatus }> = [];
@@ -798,7 +829,12 @@ function isMissingRelation(error: unknown) {
   );
 }
 
-async function mergeRemoteRecurring(remoteRows: CloudRecurringRule[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteRecurring(remoteRows: CloudRecurringRule[]) {
+  return db.transaction("rw", db.recurring_rules, () => mergeRemoteRecurringRows(remoteRows));
+}
+
+async function mergeRemoteRecurringRows(remoteRows: CloudRecurringRule[]) {
   if (!remoteRows.length) return;
   const locals = await db.recurring_rules.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudRecurringRule & { sync_status: "pending" | "synced" }> = [];
@@ -864,7 +900,12 @@ async function mergeRemoteRecurring(remoteRows: CloudRecurringRule[]) {
   }
 }
 
-async function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
+  return db.transaction("rw", db.holdings, () => mergeRemoteHoldingsRows(remoteRows));
+}
+
+async function mergeRemoteHoldingsRows(remoteRows: CloudHolding[]) {
   if (!remoteRows.length) return;
   const locals = await db.holdings.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudHolding & { sync_status: SyncStatus }> = [];
@@ -929,7 +970,12 @@ async function mergeRemoteHoldings(remoteRows: CloudHolding[]) {
   }
 }
 
-async function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
+/** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
+function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
+  return db.transaction("rw", db.stock_trades, () => mergeRemoteStockTradesRows(remoteRows));
+}
+
+async function mergeRemoteStockTradesRows(remoteRows: CloudStockTrade[]) {
   if (!remoteRows.length) return;
   const locals = await db.stock_trades.bulkGet(remoteRows.map((row) => row.id));
   const toPut: Array<CloudStockTrade & { sync_status: SyncStatus }> = [];
@@ -991,7 +1037,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   // Later syncs only fetch rows newer than last_pulled_at (much faster).
   const storageFlag =
     typeof localStorage !== "undefined" &&
-    localStorage.getItem("ledger_force_full_pull") === "1";
+    safeStorage.get("ledger_force_full_pull") === "1";
   // Once a day the pull is full even when the cursor is current: rows keep
   // their edit-time updated_at on upload, so an edit made offline long ago and
   // uploaded later sits before every other device's incremental window. See
@@ -1008,9 +1054,9 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   if (
     full &&
     typeof localStorage !== "undefined" &&
-    localStorage.getItem("ledger_force_full_pull") === "1"
+    safeStorage.get("ledger_force_full_pull") === "1"
   ) {
-    localStorage.removeItem("ledger_force_full_pull");
+    safeStorage.remove("ledger_force_full_pull");
   }
 
   // Overlap so rows stamped near last_pulled_at (clock skew, uploads that
@@ -1049,7 +1095,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   const stockBootFlag = `ledger_pulled_stock_trades_v1:${userId}`;
   const needStockBootstrap =
     typeof localStorage !== "undefined" &&
-    localStorage.getItem(stockBootFlag) !== "1";
+    safeStorage.get(stockBootFlag) !== "1";
 
   // Parallel network pulls across all tables; merge stays sequential by dependency order.
   const [
@@ -1093,7 +1139,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   if (stockTradesResult) {
     await mergeRemoteStockTrades(stockTradesResult as CloudStockTrade[]);
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(stockBootFlag, "1");
+      safeStorage.set(stockBootFlag, "1");
     }
   }
 
@@ -1297,9 +1343,13 @@ async function pushPending(
       if (!original.length) continue;
       let payload: Record<string, unknown>[] = original;
       let strippedValue = false;
+      let storedIds: Set<string> | null = null;
       for (let attempt = 0; attempt < 16; attempt += 1) {
-        const { error } = await supabase.from(table).upsert(payload);
+        // Ask for the ids back: a row the server skipped (a newer copy already
+        // exists there) is simply absent from the answer.
+        const { data, error } = await supabase.from(table).upsert(payload).select("id");
         if (!error) {
+          storedIds = new Set(((data ?? []) as Array<{ id: string }>).map((row) => String(row.id)));
           payload = [];
           break;
         }
@@ -1321,6 +1371,12 @@ async function pushPending(
         throw Object.assign(new Error("同步時略過的欄位仍無法上傳"), {
           __table: table,
         });
+      }
+      if (storedIds && original.some((row) => !storedIds.has(String(row.id)))) {
+        // Lost a race to a newer cloud row: the next pull must be full so the
+        // newer copy replaces this one (these rows stop being pending below).
+        staleSkipped = true;
+        await db.sync_state.update(syncStateKey(userId), { last_full_pull_at: null });
       }
       if (strippedValue) {
         schemaGap = "column";
@@ -1501,7 +1557,7 @@ let lastAutoSyncAt = 0;
 function needsMaintenance(forceFull: boolean): boolean {
   if (forceFull) return true;
   if (typeof localStorage === "undefined") return true;
-  const last = localStorage.getItem(MAINTENANCE_KEY);
+  const last = safeStorage.get(MAINTENANCE_KEY);
   if (!last) return true;
   return Date.now() - Date.parse(last) > MAINTENANCE_INTERVAL_MS;
 }
@@ -1667,7 +1723,7 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
     const priorState = await db.sync_state.get(syncStateKey(user.id));
     const forceFlag =
       typeof localStorage !== "undefined" &&
-      localStorage.getItem("ledger_force_full_pull") === "1";
+      safeStorage.get("ledger_force_full_pull") === "1";
     if (
       !forceFull &&
       !forceFlag &&
@@ -1708,7 +1764,7 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
       await purgeInventedLocalData(user.id);
       await purgeEmptyHoldings(user.id);
       if (typeof localStorage !== "undefined") {
-        localStorage.setItem(MAINTENANCE_KEY, new Date().toISOString());
+        safeStorage.set(MAINTENANCE_KEY, new Date().toISOString());
       }
     }
 

@@ -104,6 +104,28 @@ export function StockReportCard({
       {summary.tradeCount === 0 ? (
         <p className="mt-2 text-xs text-[var(--muted)]">{scopeWord}沒有股票交易</p>
       ) : (
+        <>
+          {(() => {
+            // One line answering 「這段時間股票總共賺／賠多少」.
+            const unrealized = valued.reduce((sum, item) => sum + item.pnl, 0);
+            const hasUnrealized = valued.length > 0;
+            if (summary.realizedPnl === 0 && summary.dividendAmount === 0 && !hasUnrealized) return null;
+            const total = summary.realizedPnl + summary.dividendAmount + (hasUnrealized ? unrealized : 0);
+            return (
+              <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[11px] text-[var(--muted)]">{scopeWord}股票總損益</span>
+                  <span className={`text-xl font-semibold tabular-nums ${pnlTone(total)}`}>{signed(total, currency)}</span>
+                </div>
+                <dl className="mt-1.5 grid grid-cols-3 gap-x-2 text-[11px]">
+                  <Stat label="已實現" value={signed(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
+                  <Stat label="股利" value={signed(summary.dividendAmount, currency)} tone={pnlTone(summary.dividendAmount)} />
+                  <Stat label="持股未實現" value={hasUnrealized ? signed(unrealized, currency) : "—"} tone={hasUnrealized ? pnlTone(unrealized) : undefined} />
+                </dl>
+                <p className="mt-1 text-[10px] text-[var(--muted)]">已實現與股利為{scopeWord}內；持股未實現是目前全部持股（賣出費用已扣）</p>
+              </div>
+            );
+          })()}
         <div className="mt-3 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-6">
           <div>
             <p className="text-[11px] text-[var(--muted)]">{scopeWord}淨投入</p>
@@ -233,6 +255,7 @@ export function StockReportCard({
             </div>
           ) : null}
         </div>
+        </>
       )}
     </section>
   );

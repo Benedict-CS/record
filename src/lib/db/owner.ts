@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safe-storage";
 /**
  * Which ledger this browser tab is looking at.
  * null = this device's logged-out ledger. A user id = that account only.
@@ -10,7 +11,7 @@ let ownerId: string | null = readStoredOwner();
 
 function readStoredOwner(): string | null {
   if (typeof localStorage === "undefined") return null;
-  const stored = localStorage.getItem(OWNER_KEY);
+  const stored = safeStorage.get(OWNER_KEY);
   return stored && stored.length > 0 ? stored : null;
 }
 
@@ -31,8 +32,8 @@ export function setOwnerId(next: string | null) {
   if (ownerId === normalised) return;
   ownerId = normalised;
   if (typeof localStorage !== "undefined") {
-    if (normalised) localStorage.setItem(OWNER_KEY, normalised);
-    else localStorage.removeItem(OWNER_KEY);
+    if (normalised) safeStorage.set(OWNER_KEY, normalised);
+    else safeStorage.remove(OWNER_KEY);
   }
   if (typeof window !== "undefined") {
     window.dispatchEvent(
@@ -48,12 +49,12 @@ export function activeBookStorageKey(owner: string | null = ownerId) {
 export function readActiveBookId(owner: string | null = ownerId): string | null {
   if (typeof localStorage === "undefined") return null;
   return (
-    localStorage.getItem(activeBookStorageKey(owner)) ??
-    localStorage.getItem(LEGACY_BOOK_KEY)
+    safeStorage.get(activeBookStorageKey(owner)) ??
+    safeStorage.get(LEGACY_BOOK_KEY)
   );
 }
 
 export function writeActiveBookId(bookId: string, owner: string | null = ownerId) {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(activeBookStorageKey(owner), bookId);
+  safeStorage.set(activeBookStorageKey(owner), bookId);
 }

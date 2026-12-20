@@ -8,6 +8,7 @@
  * ship without the Notification API (iOS Safari in a tab).
  */
 
+import { safeStorage } from "@/lib/safe-storage";
 import {
   fetchReminderDates,
   syncPushSubscription,
@@ -106,7 +107,7 @@ function isBrowser() {
 function readKey(key: string): string | null {
   if (!isBrowser()) return null;
   try {
-    return window.localStorage.getItem(key);
+    return safeStorage.get(key);
   } catch {
     // Private mode or blocked storage: behave as if nothing was stored.
     return null;
@@ -116,7 +117,7 @@ function readKey(key: string): string | null {
 function writeKey(key: string, value: string) {
   if (!isBrowser()) return;
   try {
-    window.localStorage.setItem(key, value);
+    safeStorage.set(key, value);
   } catch {
     // Nothing to recover: the setting simply does not persist this session.
   }

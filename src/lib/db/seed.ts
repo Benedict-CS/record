@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safe-storage";
 import { getClientId } from "@/lib/client-id";
 import { sameOwner } from "@/lib/db/owner";
 import { sortCategories } from "@/lib/category-order";
@@ -265,9 +266,9 @@ export async function dedupeSeedDuplicates() {
       await db.books.update(extra.book.id, mark);
       if (
         typeof localStorage !== "undefined" &&
-        localStorage.getItem("ledger_active_book_id") === extra.book.id
+        safeStorage.get("ledger_active_book_id") === extra.book.id
       ) {
-        localStorage.setItem("ledger_active_book_id", keep.id);
+        safeStorage.set("ledger_active_book_id", keep.id);
       }
     }
   }
@@ -458,12 +459,12 @@ const REPAIR_FLAG = "ledger_seed_repairs_v4";
 
 function repairsDone(ownerId: string | null): boolean {
   if (typeof localStorage === "undefined") return true;
-  return localStorage.getItem(`${REPAIR_FLAG}:${ownerId ?? "local"}`) === "1";
+  return safeStorage.get(`${REPAIR_FLAG}:${ownerId ?? "local"}`) === "1";
 }
 
 function markRepairsDone(ownerId: string | null) {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(`${REPAIR_FLAG}:${ownerId ?? "local"}`, "1");
+  safeStorage.set(`${REPAIR_FLAG}:${ownerId ?? "local"}`, "1");
 }
 
 /**

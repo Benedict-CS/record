@@ -206,3 +206,9 @@
 
 ## 2026-12-20 — 可用餘額 no longer reserves next cycle's card spending
 - 可用 = 帳戶餘額 − 待繳卡費 (closed, unpaid) − 待交割. 下期累積 is reserved only after the statement closes (1/8) and becomes 待繳, since salary arrives before the 1/24 due date.
+
+## 2026-12-20 — outlook card, period stock P&L, sync hardening
+- 存款 page: 「到 {下期卡費扣款日} 之前」card (cash-outlook.ts): 可用 + scheduled 固定收入 − scheduled 固定支出／定期投資 − 下期卡費 already accrued. Unspent money is not guessed.
+- Reports: 股票投資 card leads with 「{期間}股票總損益」= 已實現 + 股利 + 持股未實現.
+- Sync: each remote merge now reads, compares and writes in one Dexie transaction (a local edit can no longer slip in between and be overwritten); uploads ask for ids back so a row the server skipped (newer cloud copy) forces a full pull instead of staying silently stale; all localStorage access goes through safe-storage.ts (never throws, client id also kept in memory).
+- Copy: 資產明細 says 下期卡費 is reserved after the statement closes; net worth still counts all card debt.

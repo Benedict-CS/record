@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useSyncExternalStore } from "react";
 
 const CHANGE_EVENT = "ledger-last-category";
@@ -21,7 +22,7 @@ export function lastCategoryStorageKey(kind: "expense" | "income") {
 
 export function rememberCategory(kind: "expense" | "income", id: string) {
   try {
-    localStorage.setItem(lastCategoryStorageKey(kind), id);
+    safeStorage.set(lastCategoryStorageKey(kind), id);
     window.dispatchEvent(new Event(CHANGE_EVENT));
   } catch {
     // Private mode still records the current entry; the next one just starts blank.
@@ -42,7 +43,7 @@ export function useRememberedCategory(kind: "expense" | "income" | "hold") {
     () => {
       if (!key) return "";
       try {
-        return localStorage.getItem(key) ?? "";
+        return safeStorage.get(key) ?? "";
       } catch {
         return "";
       }

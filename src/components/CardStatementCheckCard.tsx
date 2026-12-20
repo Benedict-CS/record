@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useBook } from "@/components/BookProvider";
@@ -16,7 +17,7 @@ function daysBetween(from: string, to: string) {
 
 function readDone(): string[] {
   try {
-    const raw = window.localStorage.getItem(DONE_KEY);
+    const raw = safeStorage.get(DONE_KEY);
     return raw ? (JSON.parse(raw) as string[]) : [];
   } catch {
     return [];
@@ -60,7 +61,7 @@ export function CardStatementCheckCard({
     const next = [...new Set([...(done ?? []), key])].slice(-24);
     setDone(next);
     try {
-      window.localStorage.setItem(DONE_KEY, JSON.stringify(next));
+      safeStorage.set(DONE_KEY, JSON.stringify(next));
     } catch {
       // Storage blocked: the card shows again next visit, which is harmless.
     }

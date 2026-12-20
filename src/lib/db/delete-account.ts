@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safe-storage";
 import { activeBookStorageKey } from "@/lib/db/owner";
 import { db } from "@/lib/db/schema";
 
@@ -29,6 +30,6 @@ export async function removeLocalAccount(userId: string): Promise<void> {
     await db.sync_state.delete(syncStateId(userId));
   });
   if (typeof localStorage !== "undefined") {
-    localStorage.removeItem(activeBookStorageKey(userId));
+    safeStorage.remove(activeBookStorageKey(userId));
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useSyncExternalStore } from "react";
 
 const KEY = "ledger_recent_searches";
@@ -39,7 +40,7 @@ export function rememberSearch(query: string) {
   const raw = JSON.stringify(next);
   if (raw === cachedRaw) return;
   try {
-    localStorage.setItem(KEY, raw);
+    safeStorage.set(KEY, raw);
     cachedRaw = raw;
     cachedList = next;
     window.dispatchEvent(new Event(CHANGE_EVENT));
@@ -50,7 +51,7 @@ export function rememberSearch(query: string) {
 
 function readRecentSearches() {
   try {
-    const raw = localStorage.getItem(KEY) ?? "";
+    const raw = safeStorage.get(KEY) ?? "";
     if (raw === cachedRaw) return cachedList;
     cachedRaw = raw;
     cachedList = parseRecentSearches(raw);

@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const DISMISS_KEY = "ledger:install-prompt-dismissed";
@@ -30,7 +31,7 @@ function isIosSafari() {
 
 function readDismissed() {
   try {
-    return window.localStorage.getItem(DISMISS_KEY) === "1";
+    return safeStorage.get(DISMISS_KEY) === "1";
   } catch {
     return false;
   }
@@ -38,7 +39,7 @@ function readDismissed() {
 
 function writeDismissed() {
   try {
-    window.localStorage.setItem(DISMISS_KEY, "1");
+    safeStorage.set(DISMISS_KEY, "1");
   } catch {
     // Private mode / blocked storage: the hint simply comes back next visit.
   }

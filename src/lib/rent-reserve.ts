@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useSyncExternalStore } from "react";
 import { MONTHLY_RENT_RESERVE_TWD } from "./taiwan-business-day";
 
@@ -10,7 +11,7 @@ let cachedValue = MONTHLY_RENT_RESERVE_TWD;
 function readValue() {
   if (typeof window === "undefined") return MONTHLY_RENT_RESERVE_TWD;
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const stored = safeStorage.get(STORAGE_KEY);
     const amount = stored == null ? cachedValue : Number(stored);
     if (Number.isSafeInteger(amount) && amount >= 0 && amount <= 1_000_000) {
       cachedValue = amount;
@@ -44,7 +45,7 @@ export function setMonthlyRentReserveTwd(amount: number) {
   cachedValue = amount;
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(STORAGE_KEY, String(amount));
+      safeStorage.set(STORAGE_KEY, String(amount));
     } catch {
       // The setting still applies to the current session.
     }

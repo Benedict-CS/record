@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "@/lib/db/schema";
 import { updateStockMarketPrice, updateStockUsdTwdRate } from "@/lib/db/stock-trades";
@@ -24,7 +25,7 @@ interface StoredQuotes {
 
 function readStored(key: string): StoredQuotes | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = safeStorage.get(key);
     return raw ? (JSON.parse(raw) as StoredQuotes) : null;
   } catch {
     return null;
@@ -33,7 +34,7 @@ function readStored(key: string): StoredQuotes | null {
 
 function writeStored(key: string, value: StoredQuotes) {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    safeStorage.set(key, JSON.stringify(value));
   } catch {
     // Storage blocked (private mode): quotes just refetch next time.
   }
@@ -182,7 +183,7 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
     const key = "record_fx_usdtwd_v1";
     let stored: { fetchedAt: number; date?: string; history?: FxHistory } | null = null;
     try {
-      stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
+      stored = JSON.parse(safeStorage.get(key) ?? "null");
     } catch {
       stored = null;
     }
@@ -210,7 +211,7 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
         const date = body.date ?? new Date().toISOString().slice(0, 10);
         const history = recordFxRate(stored?.history ?? {}, date, body.rate);
         try {
-          window.localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), date, history }));
+          safeStorage.set(key, JSON.stringify({ fetchedAt: Date.now(), date, history }));
         } catch {
           // Storage blocked: refetch next time.
         }

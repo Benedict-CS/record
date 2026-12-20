@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import {
   createContext,
   useCallback,
@@ -55,9 +56,9 @@ export function BookProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     // One-shot: clear sticky MYR preference written by the old max-tx picker.
     if (typeof window !== "undefined") {
-      if (localStorage.getItem("ledger_book_pref_v2") !== "1") {
-        localStorage.removeItem("ledger_active_book_id");
-        localStorage.setItem("ledger_book_pref_v2", "1");
+      if (safeStorage.get("ledger_book_pref_v2") !== "1") {
+        safeStorage.remove("ledger_active_book_id");
+        safeStorage.set("ledger_book_pref_v2", "1");
       }
     }
     // Logged in: the account's books arrive with the first cloud pull and the

@@ -1,5 +1,6 @@
 "use client";
 
+import { safeStorage } from "@/lib/safe-storage";
 import { useSyncExternalStore } from "react";
 
 const CHANGE_EVENT = "ledger-last-account";
@@ -33,7 +34,7 @@ export function isFormTxType(value: string): value is "expense" | "income" | "ho
 
 function readKey(key: string) {
   try {
-    return localStorage.getItem(key) ?? "";
+    return safeStorage.get(key) ?? "";
   } catch {
     return "";
   }
@@ -41,7 +42,7 @@ function readKey(key: string) {
 
 function writeKey(key: string, id: string) {
   try {
-    localStorage.setItem(key, id);
+    safeStorage.set(key, id);
     window.dispatchEvent(new Event(CHANGE_EVENT));
   } catch {
     // Private mode still records the current entry; the next one just starts blank.
