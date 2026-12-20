@@ -216,3 +216,6 @@
 ## 2026-12-20 — note suggestions are recency-first; FX history reverted
 - note-suggest: recency 50·exp(−age/10) + 12·exp(−age/90), frequency 4·log2(1+n)·exp(−age/60), smaller category boost; age is measured from the real today, not the newest row. A note used yesterday now beats a staple unused for weeks.
 - Reverted the 「previous day's USD/TWD」 experiment (no free source matched 國泰's bank rate); US value uses the latest reference rate again.
+
+## 2026-12-20 — outlook card counts only the Cathay savings account
+- 「到 {日期} 之前」starts from 國泰活存可用 (balance − 待繳卡費 − 待交割), leaving out 定存 and the small balances kept in other banks. Falls back to all liquid cash if there is no 國泰 savings account.

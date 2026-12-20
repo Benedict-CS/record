@@ -907,7 +907,8 @@ export function HoldingsPage() {
           </div>
 
           <CashOutlookCard
-            available={liquidTotal}
+            available={cathayAvailable ?? liquidTotal}
+            availableLabel={cathayAvailable != null ? "國泰活存可用" : "現在可用"}
             rules={recurringRules}
             today={todayLocal()}
             horizon={creditSummary.nextStatementDate ? statementDueDate(creditSummary.nextStatementDate) : null}

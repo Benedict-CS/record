@@ -8,6 +8,7 @@ import type { RecurringRule } from "@/lib/types";
 /** 「到 1/24 之前」: scheduled money in/out until the next card due date. */
 export function CashOutlookCard({
   available,
+  availableLabel = "現在可用",
   rules,
   today,
   horizon,
@@ -15,6 +16,8 @@ export function CashOutlookCard({
   currency,
 }: {
   available: number;
+  /** What `available` covers, e.g. 國泰活存可用 (定存 and small other banks left out). */
+  availableLabel?: string;
   rules: readonly RecurringRule[];
   today: string;
   horizon: string | null;
@@ -43,7 +46,7 @@ export function CashOutlookCard({
       <p className="mt-0.5 text-[11px] text-[var(--muted)]">只算已排定的固定收支和目前累積的卡費，還沒花的不猜</p>
       <div className="mt-2 space-y-1.5">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-[var(--muted)]">現在可用</span>
+          <span className="text-[var(--muted)]">{availableLabel}</span>
           <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(available, currency)}</span>
         </div>
         {outlook.income.map((item) => row(`${item.name}（${formatMonthDay(item.date)}）`, item.amount, "in"))}
