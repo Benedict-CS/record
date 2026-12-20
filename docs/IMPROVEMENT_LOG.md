@@ -203,3 +203,6 @@
 
 ## 2026-12-17 — US value at the previous day's USD/TWD (國泰 昨收匯率)
 - 國泰: 總預估現值 = 股數 × 最新價 × 昨收匯率. The daily rate fetch now keeps a 10-day history on the device and values US holdings at the entry before the newest one. No extra API calls. Verify against 國泰 from 2026-12-18 on.
+
+## 2026-12-20 — 可用餘額 no longer reserves next cycle's card spending
+- 可用 = 帳戶餘額 − 待繳卡費 (closed, unpaid) − 待交割. 下期累積 is reserved only after the statement closes (1/8) and becomes 待繳, since salary arrives before the 1/24 due date.

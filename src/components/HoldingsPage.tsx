@@ -1059,7 +1059,7 @@ export function HoldingsPage() {
                               {formatMoney(availableAmount, currency)}
                             </span>
                             <span className="block text-[11px] text-[var(--muted)]">
-                              已預留待繳卡費、下期卡費與待交割
+                              已預留待繳卡費與待交割（下期卡費結帳後才預留）
                             </span>
                             <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
                               帳戶餘額 {formatMoney(holding.amount, currency)}

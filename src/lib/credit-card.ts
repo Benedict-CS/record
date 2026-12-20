@@ -68,8 +68,9 @@ export interface CreditCardDebtSummary<
   totalDebt: number;
   /**
    * Cash to hold back for cards when computing 可用 (available) balance.
-   * Both the open statement and next cycle's spending will be auto-debited
-   * from the bank, so available cash reserves all of it (= totalDebt).
+   * Only the closed statement still owed (= totalUnpaidDebt) is held back.
+   * Next cycle's spending is paid from a later paycheck, so it is reserved
+   * only once its statement closes and becomes 待繳.
    */
   reservedForCards: number;
   /** Most recent closing date on or before asOf (null when summary is undated). */
@@ -283,7 +284,7 @@ function summarize<TAccount extends CreditAccountLike>(
     totalUnpaidDebt: sum((item) => item.unpaidDebt),
     nextCycleAccrued: sum((item) => item.nextCycleAccrued),
     totalDebt,
-    reservedForCards: totalDebt,
+    reservedForCards: sum((item) => item.unpaidDebt),
     statementDate,
     dueDate: statementDate ? statementDueDate(statementDate) : null,
     nextStatementDate: statementDate

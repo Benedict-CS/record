@@ -255,7 +255,7 @@ const paidSummary = creditCardDebtSummary(
 assert(paidSummary.totalUnpaidDebt === 0, `paid bill -> 待繳 0, got ${paidSummary.totalUnpaidDebt}`);
 assert(paidSummary.nextCycleAccrued === 656, `post-closing charges -> 下期累積 656, got ${paidSummary.nextCycleAccrued}`);
 assert(paidSummary.totalDebt === 656, "totalDebt = 待繳 + 下期累積");
-assert(paidSummary.reservedForCards === 656, "available cash reserves next-cycle spending too");
+assert(paidSummary.reservedForCards === 0, "next-cycle spending is not reserved until its statement closes");
 assert(paidSummary.statementDate === "2026-12-08", "summary exposes statement date");
 assert(paidSummary.dueDate === "2026-12-24", "summary exposes due date");
 assert(paidSummary.nextStatementDate === "2027-01-08", "summary exposes next statement date");
@@ -407,11 +407,12 @@ assert(lastStatementDate("2026-12-30", 31) === "2026-11-30", "12/30 -> last clos
   const now = creditCardDebtSummary([card], txs, "2026-12-16");
   assert(now.totalUnpaidDebt === 0, `paid statement -> 待繳 0, got ${now.totalUnpaidDebt}`);
   assert(now.nextCycleAccrued === 8089, `未出帳 -> 下期累積 8089, got ${now.nextCycleAccrued}`);
-  assert(now.reservedForCards === 8089, "可用 still reserves next cycle");
+  assert(now.reservedForCards === 0, "可用 does not reserve the next cycle yet");
   // After 1/8 closes, the 8,089 becomes the bill due 1/24.
   const after = creditCardDebtSummary([card], txs, "2027-01-09");
   assert(after.totalUnpaidDebt === 8089, `rolled into 待繳, got ${after.totalUnpaidDebt}`);
   assert(after.nextCycleAccrued === 0, "nothing left in next cycle");
+  assert(after.reservedForCards === 8089, "reserved once it is the bill due 1/24");
   // Recorded card rows after closing are counted, so the manual part shrinks.
   const withRow = [...txs, makeTx({ type: "expense", amount: 89, account_id: "cc-1", date: "2026-12-12" })];
   assert(recordedNextCycleDebt("cc-1", withRow, "2026-12-16") === 89, "recorded next-cycle rows");

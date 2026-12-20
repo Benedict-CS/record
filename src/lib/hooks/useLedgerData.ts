@@ -330,7 +330,7 @@ export function useCreditCardSummary(): CreditCardDebtSummary {
  * Statement-aware card debt (see creditCardDebtSummary):
  * - totalUnpaidDebt: 待繳 — closed statement not yet paid
  * - nextCycleAccrued: 下期累積 — spending after the last closing date
- * - reservedForCards: what 可用 cash should hold back (= totalDebt)
+ * - reservedForCards: what 可用 cash should hold back (= 待繳 only; 下期 joins at closing)
  */
 export function useCreditCardSummaryQuery() {
   const { bookId } = useBook();
