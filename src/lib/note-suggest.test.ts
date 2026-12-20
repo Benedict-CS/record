@@ -87,6 +87,14 @@ assert(emptyBike.length === 1 && emptyBike[0].note === "加油", "empty query: o
 const emptyFood = suggestNotes(index, { type: "expense", categoryId: "food", limit: 2 });
 assert(emptyFood[0]?.note === "加油站咖啡" && emptyFood.length === 2, "empty query: recent routine beats notes unused for a year");
 
+// Recent beats frequent: yesterday's one-off outranks a staple last used three weeks ago.
+const habit = buildNoteIndex([
+  ...Array.from({ length: 60 }, (_, i) => ({ type: "expense", category_id: null, note: "全家", date: `2026-11-${String((i % 28) + 1).padStart(2, "0")}` })),
+  { type: "expense", category_id: null, note: "藥局", date: "2026-12-19" },
+]);
+const recentFirst = suggestNotes(habit, { type: "expense", today: "2026-12-20", limit: 2 });
+assert(recentFirst[0]?.note === "藥局", "a note used yesterday beats a staple unused for three weeks");
+
 const incomeQuery = suggestNotes(index, { query: "加", type: "income" });
 assert(incomeQuery.length === 2, "other-type notes still match a query");
 

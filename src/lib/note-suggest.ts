@@ -187,11 +187,13 @@ export function suggestNotes(
     // Favour the current routine: recent use counts most, and how often a
     // note was used fades once it has not been used for months.
     const age = daysBetween(entry.lastDate, today);
-    const freq = 6 * Math.log2(1 + (query ? entry.count : contextCount)) * Math.exp(-age / 120);
-    const recency = 40 * Math.exp(-age / 30);
+    // Recently used comes first; frequency only breaks ties among recent notes
+    // and is nearly gone after two months.
+    const freq = 4 * Math.log2(1 + (query ? entry.count : contextCount)) * Math.exp(-age / 60);
+    const recency = 50 * Math.exp(-age / 10) + 12 * Math.exp(-age / 90);
     let context = 0;
-    if (sameTc > 0) context += 20 + 4 * Math.log2(1 + sameTc);
-    if (type) context += sameType > 0 ? 6 : -12;
+    if (sameTc > 0) context += 10 + 2 * Math.log2(1 + sameTc);
+    if (type) context += sameType > 0 ? 4 : -12;
 
     scored.push({ entry, score: tier * 100 + freq + recency + context });
   }

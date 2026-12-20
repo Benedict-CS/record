@@ -6,6 +6,7 @@ import {
   type NoteIndex,
   type NoteIndexEntry,
 } from "@/lib/note-suggest";
+import { todayLocal } from "@/lib/format";
 
 type NoteSuggestProps = {
   value: string;
@@ -45,10 +46,10 @@ export function NoteSuggest({
   const chips = useMemo(() => {
     if (!index || justPicked) return [];
     if (!query) {
-      return suggestNotes(index, { type, categoryId, limit: EMPTY_LIMIT });
+      return suggestNotes(index, { type, categoryId, limit: EMPTY_LIMIT, today: todayLocal() });
     }
     if (!focused) return [];
-    return suggestNotes(index, { query, type, categoryId, limit: TYPING_LIMIT });
+    return suggestNotes(index, { query, type, categoryId, limit: TYPING_LIMIT, today: todayLocal() });
   }, [index, justPicked, query, focused, type, categoryId]);
 
   function pick(entry: NoteIndexEntry) {

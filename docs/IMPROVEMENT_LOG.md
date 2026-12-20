@@ -212,3 +212,7 @@
 - Reports: 股票投資 card leads with 「{期間}股票總損益」= 已實現 + 股利 + 持股未實現.
 - Sync: each remote merge now reads, compares and writes in one Dexie transaction (a local edit can no longer slip in between and be overwritten); uploads ask for ids back so a row the server skipped (newer cloud copy) forces a full pull instead of staying silently stale; all localStorage access goes through safe-storage.ts (never throws, client id also kept in memory).
 - Copy: 資產明細 says 下期卡費 is reserved after the statement closes; net worth still counts all card debt.
+
+## 2026-12-20 — note suggestions are recency-first; FX history reverted
+- note-suggest: recency 50·exp(−age/10) + 12·exp(−age/90), frequency 4·log2(1+n)·exp(−age/60), smaller category boost; age is measured from the real today, not the newest row. A note used yesterday now beats a staple unused for weeks.
+- Reverted the 「previous day's USD/TWD」 experiment (no free source matched 國泰's bank rate); US value uses the latest reference rate again.
