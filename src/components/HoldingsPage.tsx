@@ -11,7 +11,6 @@ import {
 } from "@/components/HoldingFormSheet";
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
 import { CardStatementDetail } from "@/components/insights/CardStatementDetail";
-import { CashOutlookCard } from "@/components/CashOutlookCard";
 import { StockPortfolioPanel } from "@/components/StockPortfolioPanel";
 import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
@@ -48,7 +47,6 @@ import {
 } from "@/lib/interest";
 import {
   useCreditCardSummaryQuery,
-  useRecurringRules,
   useHoldingsQuery,
   useSeedReady,
   useStockTradesQuery,
@@ -646,7 +644,6 @@ export function HoldingsPage() {
   const holdingsQuery = useHoldingsQuery();
   const stockTradesQuery = useStockTradesQuery();
   const creditSummaryQuery = useCreditCardSummaryQuery();
-  const recurringRules = useRecurringRules();
   const holdings = holdingsQuery.items;
   const stockTrades = stockTradesQuery.items;
   const accounts = creditSummaryQuery.accounts;
@@ -702,14 +699,21 @@ export function HoldingsPage() {
     () => holdings.filter((holding) => !holding.deleted_at && (holding.kind === "savings" || holding.kind === "deposit")),
     [holdings],
   );
-  const liquidBalance = roundMoney(
+  // 活存 is spendable; 定存 is not liquid and is shown on its own line.
+  const savingsBalance = roundMoney(
     liquidAssets
+      .filter((holding) => holding.kind === "savings")
+      .reduce((sum, holding) => sum + holding.amount, 0),
+  );
+  const depositBalance = roundMoney(
+    liquidAssets
+      .filter((holding) => holding.kind === "deposit")
       .reduce((sum, holding) => sum + holding.amount, 0),
   );
   // Includes pending buys with no funding bank; DCA fill-ins stay excluded.
   const pendingStockNet = pendingStockCashNet(stockSummary);
   const liquidTotal = roundMoney(
-    liquidBalance - pendingStockNet - creditSummary.reservedForCards,
+    savingsBalance - pendingStockNet - creditSummary.reservedForCards,
   );
   const cathaySavings = liquidAssets
     .filter((holding) => holding.kind === "savings" && /國泰/.test(`${holding.name}${holding.institution}`))
@@ -883,10 +887,11 @@ export function HoldingsPage() {
 
           <div className="grid grid-cols-2 gap-2.5">
             <section className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3.5 sm:px-4">
-              <p className="text-xs leading-snug text-[var(--muted)]">可用流動資金</p>
-              <p className={["mt-1 text-xl font-semibold tabular-nums sm:text-2xl", liquidTotal < 0 ? "text-rose-700" : "text-[var(--ink)]"].join(" ")}>
-                {formatMoney(liquidTotal, currency)}
+              <p className="text-xs leading-snug text-[var(--muted)]">{cathayAvailable != null ? "國泰活存可用" : "活存可用"}</p>
+              <p className={["mt-1 text-xl font-semibold tabular-nums sm:text-2xl", (cathayAvailable ?? liquidTotal) < 0 ? "text-rose-700" : "text-[var(--ink)]"].join(" ")}>
+                {formatMoney(cathayAvailable ?? liquidTotal, currency)}
               </p>
+              <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">已扣待繳卡費與待交割</p>
             </section>
             <section className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3.5 sm:px-4">
               <p className="text-xs leading-snug text-[var(--muted)]">長期投資</p>
@@ -906,23 +911,19 @@ export function HoldingsPage() {
             </section>
           </div>
 
-          <CashOutlookCard
-            available={cathayAvailable ?? liquidTotal}
-            availableLabel={cathayAvailable != null ? "國泰活存可用" : "現在可用"}
-            rules={recurringRules}
-            today={todayLocal()}
-            horizon={creditSummary.nextStatementDate ? statementDueDate(creditSummary.nextStatementDate) : null}
-            nextCard={creditSummary.nextCycleAccrued}
-            currency={currency}
-          />
-
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <div className="space-y-2">
               <h2 className="text-sm font-semibold text-[var(--ink)]">資產明細</h2>
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[var(--muted)]">活存＋定存餘額</span>
-                <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(liquidBalance, currency)}</span>
+                <span className="text-[var(--muted)]">活存餘額</span>
+                <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(savingsBalance, currency)}</span>
               </div>
+              {depositBalance > 0 ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--muted)]">定存（不算可用）</span>
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(depositBalance, currency)}</span>
+                </div>
+              ) : null}
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">股票待交割</span>

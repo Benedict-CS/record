@@ -219,3 +219,6 @@
 
 ## 2026-12-20 — outlook card counts only the Cathay savings account
 - 「到 {日期} 之前」starts from 國泰活存可用 (balance − 待繳卡費 − 待交割), leaving out 定存 and the small balances kept in other banks. Falls back to all liquid cash if there is no 國泰 savings account.
+
+## 2026-12-20 — removed the outlook card; 可用 is the Cathay savings account only
+- Removed 「到 {日期} 之前」 (cash-outlook). The top card is now 國泰活存可用 (balance − 待繳卡費 − 待交割). 定存 is not liquid: 資產明細 shows 活存餘額 and 定存（不算可用）on separate lines.
