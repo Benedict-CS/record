@@ -222,3 +222,12 @@
 
 ## 2026-12-20 — removed the outlook card; 可用 is the Cathay savings account only
 - Removed 「到 {日期} 之前」 (cash-outlook). The top card is now 國泰活存可用 (balance − 待繳卡費 − 待交割). 定存 is not liquid: 資產明細 shows 活存餘額 and 定存（不算可用）on separate lines.
+
+## 2026-12-23 — night round (five areas, merged and released together)
+
+- Entry: the keypad opens first, the save bar stays pinned, input is no longer lost, batch select fixed.
+- Holdings: US sells save the typed shares; 現值 no longer includes DCA cash whose shares are not filled in (cost and P&L unchanged, compared side by side with the previous build); page and stock panel split into smaller files; unused /accounts components removed.
+- Reports, budgets, calendar: charts load on demand, amounts such as "12,000" are accepted, deep links work on a fresh load.
+- Data: old clean-ups no longer delete real rows on a new device; automatic posts and settlements pull first when local data is old; deleting an expense takes back its received reimbursement.
+- Cron, quotes, service worker: failed queries no longer count as "no rows"; pages stay usable offline after a release.
+- Not released: splitting TransactionList for speed (branch night/r1, unfinished).
