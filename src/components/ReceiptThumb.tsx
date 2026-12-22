@@ -47,7 +47,7 @@ export function ReceiptThumb({
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={dataUrl}
-        alt=""
+        alt="收據"
         className="h-9 w-9 shrink-0 rounded-xl object-cover"
       />
     );
@@ -56,6 +56,7 @@ export function ReceiptThumb({
   return (
     <div
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--paper)] text-[10px] leading-none text-[var(--muted)]"
+      role="img"
       aria-label="收據"
     >
       收據

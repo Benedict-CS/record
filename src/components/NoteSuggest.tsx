@@ -96,7 +96,7 @@ export function NoteSuggest({
               // Keep the input focused so the tap is not lost to blur.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(entry)}
-              className="max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] transition active:scale-95 active:bg-[var(--paper)]"
+              className="min-h-10 max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-[13px] text-[var(--ink)] transition active:scale-95 active:bg-[var(--paper)]"
             >
               {entry.note}
             </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { BORROWED_NAME_MAX } from "@/lib/borrowed";
 
@@ -29,6 +29,7 @@ export function BorrowedField({
   onBorrowedSettledChange?: (settled: boolean) => void;
   isEdit?: boolean;
 }) {
+  const nameId = useId();
   const [customAmount, setCustomAmount] = useState(
     borrowedAmount != null && (amount == null || borrowedAmount !== amount),
   );
@@ -87,18 +88,20 @@ export function BorrowedField({
       {enabled ? (
         <div className="mt-3 space-y-2.5 border-t border-[var(--line)] pt-3">
           <div>
-            <label className="mb-1 block text-xs text-[var(--muted)]">
+            <label htmlFor={nameId} className="mb-1 block text-xs text-[var(--muted)]">
               誰先代墊的？
             </label>
             <input
+              id={nameId}
               type="text"
+              autoComplete="off"
               value={borrowedFrom}
               maxLength={BORROWED_NAME_MAX}
               placeholder="例：小明、媽媽、同事（可留空預設「他人」）"
               onChange={(e) =>
                 onBorrowedFromChange(e.target.value.slice(0, BORROWED_NAME_MAX))
               }
-              className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
@@ -121,6 +124,8 @@ export function BorrowedField({
             </div>
             <input
               type="number"
+              inputMode="decimal"
+              aria-label="代墊金額"
               step="any"
               min="0"
               value={displayedAmount}
@@ -138,7 +143,7 @@ export function BorrowedField({
                   Number.isFinite(val) && val > 0 ? val : null,
                 );
               }}
-              className="min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
@@ -148,7 +153,7 @@ export function BorrowedField({
               <button
                 type="button"
                 onClick={() => onBorrowedSettledChange(!borrowedSettled)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold shadow-2xs transition active:scale-95 border ${
+                className={`min-h-11 rounded-lg px-3 py-1 text-xs font-semibold shadow-2xs transition active:scale-95 border ${
                   borrowedSettled
                     ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]"
                     : "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"

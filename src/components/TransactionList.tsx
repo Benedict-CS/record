@@ -154,7 +154,7 @@ function IconTrash({ className }: { className?: string }) {
 }
 
 const actionBtn =
-  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors active:bg-[var(--paper)]";
+  "-my-1 inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors active:bg-[var(--paper)]";
 
 const menuItem =
   "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]";
@@ -202,6 +202,7 @@ export function TransactionList({
   const { show } = useToast();
 
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
   const [movementDetail, setMovementDetail] = useState<LedgerMovementEntry | null>(null);
   const holdings = useHoldings();
   const accountMap = useMemo(
@@ -280,6 +281,13 @@ export function TransactionList({
       document.removeEventListener("keydown", onKey);
     };
   }, [menuId]);
+
+  function toggleMenu(id: string, button: HTMLElement) {
+    // Open upward when the menu would end up behind the bottom bar.
+    const rect = button.getBoundingClientRect();
+    setMenuUp(window.innerHeight - rect.bottom < 280 && rect.top > 240);
+    setMenuId((current) => (current === id ? null : id));
+  }
 
   async function onDuplicate(tx: Transaction) {
     if (tx.type === "invest") return;
@@ -494,7 +502,7 @@ export function TransactionList({
 
   return (
     <div className="space-y-3">
-      {groups.map((group, groupIndex) => {
+      {groups.map((group) => {
         const dayExpense = group.items
           .filter((tx) => tx.type === "expense")
           .reduce((sum, tx) => sum + expenseDisplayAmount(tx), 0);
@@ -548,7 +556,7 @@ export function TransactionList({
                   {onAddForDate ? (
                     <button
                       type="button"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-sm font-medium text-[var(--accent)] transition-transform active:scale-90 hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
+                      className="relative inline-flex h-8 w-8 shrink-0 after:absolute after:-inset-1.5 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-sm font-medium text-[var(--accent)] transition-transform active:scale-90 hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
                       aria-label={`在 ${formatDayHeading(group.date)} 記一筆`}
                       title="記這一天"
                       onClick={() => onAddForDate(group.date)}
@@ -561,10 +569,7 @@ export function TransactionList({
             ) : null}
 
             <ul className={asCard ? "divide-y divide-[var(--line)]" : "space-y-2"}>
-              {group.items.map((tx, itemIndex) => {
-                const menuOpensUp =
-                  groupIndex === groups.length - 1 &&
-                  itemIndex === group.items.length - 1;
+              {group.items.map((tx) => {
                 const isTransfer = tx.type === "transfer";
                 const isCreditPayment = isCreditCardPayment(tx, accounts);
                 const isHold = tx.type === "hold";
@@ -662,6 +667,8 @@ export function TransactionList({
                       !groupByDay && !framed ? tx.date : null,
                       // Title already reads 定期定額 / 暫時扣住 when there is no note.
                       tx.type === "invest" && title !== "定期定額" ? "定期定額" : null,
+                      // The note is what people look for, so it is never the clipped part.
+                      tx.type === "invest" ? null : note || null,
                       tx.type === "invest" ? investMove || null : accountName,
                       holdReleased
                         ? "已退回"
@@ -681,7 +688,6 @@ export function TransactionList({
                         ? `已還給 ${borrowedPayerName}`
                         : null,
                       discountSrc ? `${discountSrc}折抵` : null,
-                      tx.type === "invest" ? null : note || null,
                       splitsSummary(tx.amount, tx.splits ?? null),
                     ].filter(Boolean);
 
@@ -803,12 +809,11 @@ export function TransactionList({
                     <button
                       type="button"
                       className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left"
+                      aria-pressed={selectable ? isSelected : undefined}
                       onClick={() => {
-                        if (selectable) {
-                          onToggleSelect?.(tx.id);
-                        } else {
-                          onEdit?.(tx);
-                        }
+                        // While selecting, the click bubbles to the row, which
+                        // toggles it; toggling here too would undo that.
+                        if (!selectable) onEdit?.(tx);
                       }}
                       disabled={!selectable && !onEdit}
                     >
@@ -860,7 +865,7 @@ export function TransactionList({
                             href={dayHref(tx.date)}
                             aria-label={`查看 ${tx.date} 當日記帳`}
                             title="查看當日記帳"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2 text-[11px] font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
+                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2 text-[11px] font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
                           >
                             當日
                           </Link>
@@ -868,7 +873,7 @@ export function TransactionList({
                         {inlineAction === "release" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
                             aria-label="已退回"
                             title="標記已退回"
                             onClick={() => void onRelease(tx)}
@@ -878,7 +883,7 @@ export function TransactionList({
                         ) : inlineAction === "reimburse" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0369A1] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0369A1] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
                             disabled={!reimbHolding}
                             aria-label={
                               reimbHolding
@@ -897,7 +902,7 @@ export function TransactionList({
                         ) : inlineAction === "split" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={
                               splitPendingRows.length === 1
                                 ? `收到 ${splitPendingRows[0].name} 的錢了`
@@ -919,7 +924,7 @@ export function TransactionList({
                         ) : inlineAction === "borrowed" ? (
                           <button
                             type="button"
-                            className="mr-1 inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
                             aria-label={`已還給 ${borrowedPayerName}`}
                             title={`已還給 ${borrowedPayerName}`}
                             onClick={() => void onMarkBorrowed(tx)}
@@ -935,9 +940,7 @@ export function TransactionList({
                             aria-haspopup="menu"
                             aria-expanded={menuId === tx.id}
                             title="更多"
-                            onClick={() =>
-                              setMenuId((current) => (current === tx.id ? null : tx.id))
-                            }
+                            onClick={(event) => toggleMenu(tx.id, event.currentTarget)}
                           >
                             <IconMore className="h-4 w-4" />
                           </button>
@@ -946,7 +949,7 @@ export function TransactionList({
                               role="menu"
                               className={[
                                 "absolute right-0 z-[60] min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg",
-                                menuOpensUp ? "bottom-full mb-1" : "top-full mt-1",
+                                menuUp ? "bottom-full mb-1" : "top-full mt-1",
                               ].join(" ")}
                             >
                               {onEdit ? (
@@ -1103,11 +1106,11 @@ export function TransactionList({
                         : signedMoney(movement.amount, currency, movement.direction === "in" ? "in" : "out")}
                     </span>
                     <div className="relative shrink-0" data-row-menu>
-                      <button type="button" aria-label={`更多：${movement.title}`} aria-expanded={menuId === `movement-${movement.id}`} onClick={() => setMenuId((current) => current === `movement-${movement.id}` ? null : `movement-${movement.id}`)} className={actionBtn}>
+                      <button type="button" aria-label={`更多：${movement.title}`} aria-expanded={menuId === `movement-${movement.id}`} onClick={(event) => toggleMenu(`movement-${movement.id}`, event.currentTarget)} className={actionBtn}>
                         <IconMore className="h-4 w-4" />
                       </button>
                       {menuId === `movement-${movement.id}` ? (
-                        <div role="menu" className="absolute right-0 top-10 z-30 min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] py-1 shadow-lg">
+                        <div role="menu" className={`absolute right-0 z-[60] min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] py-1 shadow-lg ${menuUp ? "bottom-full mb-1" : "top-full mt-1"}`}>
                           <button type="button" role="menuitem" className="w-full px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => { setMenuId(null); setMovementDetail(movement); }}>查看明細</button>
                           {movement.trades.length === 1 ? <Link role="menuitem" href={`/holdings?editStockTrade=${encodeURIComponent(movement.trades[0].id)}`} className="block w-full px-3 py-2.5 text-sm text-[var(--ink)] active:bg-[var(--paper)]" onClick={() => setMenuId(null)}>編輯交易</Link> : null}
                         </div>

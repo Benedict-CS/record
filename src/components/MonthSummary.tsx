@@ -78,6 +78,8 @@ export function MonthSummary({
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
         return;
       }
+      // A sheet on top owns the keyboard; the month behind it must not move.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&

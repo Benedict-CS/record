@@ -64,6 +64,7 @@ export function TransactionForm({
   categories,
   initial,
   onSaved,
+  onDirtyChange,
   bare = false,
   defaultDate,
   defaultAccountId,
@@ -72,6 +73,8 @@ export function TransactionForm({
   categories: Category[];
   initial?: Transaction | null;
   onSaved?: (saved: { date: string }) => void;
+  /** Reports whether the form holds unsaved input (see useDiscardGuard). */
+  onDirtyChange?: (dirty: boolean) => void;
   /** Drop the outer card chrome when the form lives inside a sheet. */
   bare?: boolean;
   /** Prefill date when creating (e.g. calendar day). */
@@ -115,6 +118,12 @@ export function TransactionForm({
   const [holdingId, setHoldingId] = useState(initial?.holding_id ?? "");
   const [holdingTouched, setHoldingTouched] = useState(Boolean(initial));
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
+  /** Category picked per type, so switching 支出／收入 and back loses nothing. */
+  const [categoryStash, setCategoryStash] = useState<
+    Partial<Record<FormType, string>>
+  >({});
+  /** The category came from a note chip, so another chip may replace it. */
+  const [categoryHinted, setCategoryHinted] = useState(false);
   const [treat, setTreat] = useState(initial?.tag === TREAT_TAG);
   const [borrowedEnabled, setBorrowedEnabled] = useState(
     Boolean(initial?.borrowed_from),
@@ -155,7 +164,11 @@ export function TransactionForm({
   const [moreChoice, setMoreChoice] = useState<boolean>(() =>
     recordHasAdvancedValue(initial),
   );
+  /** Closed panel stays mounted, so half-typed rows and the photo survive. */
+  const [moreMounted, setMoreMounted] = useState(false);
   const [reimbExpanded, setReimbExpanded] = useState(false);
+  /** Fixed until saved: a repeated submit writes the same row, never a copy. */
+  const [draftId, setDraftId] = useState(() => crypto.randomUUID());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -165,6 +178,8 @@ export function TransactionForm({
     setSeededFrom(initial);
     setFormResetKey((k) => k + 1);
     setMoreChoice(recordHasAdvancedValue(initial));
+    setCategoryStash({});
+    setCategoryHinted(false);
     setReimbExpanded(false);
     if (initial) {
       setTypeChoice(toFormType(initial.type));
@@ -286,6 +301,22 @@ export function TransactionForm({
 
   const noteIndex = useNoteIndex(bookId);
 
+  // Every record starts with its amount: open the keypad with the new sheet.
+  // Deferred so the sheet's own focus trap registers first.
+  useEffect(() => {
+    if (isEdit) return;
+    const timer = window.setTimeout(() => setKeypadTarget("amount"), 0);
+    return () => window.clearTimeout(timer);
+  }, [isEdit]);
+
+  const dirty =
+    !isEdit &&
+    (amount !== null || note.trim().length > 0 || receiptFile !== null);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
   const totalAmount = totalWithFee(
     amount,
     type === "expense" || type === "hold" ? feeAmount : null,
@@ -318,6 +349,14 @@ export function TransactionForm({
       })
       .filter((r): r is NonNullable<typeof r> => r != null);
   }, [recurringRules, type, today, isEdit]);
+
+  /** Re-tapping the current type changes nothing; each type keeps its own category. */
+  function switchType(next: FormType) {
+    if (next === type) return;
+    setCategoryStash((prev) => ({ ...prev, [type]: categoryId }));
+    setCategoryId(categoryStash[next] ?? "");
+    setTypeChoice(next);
+  }
 
   async function handleSave(keepOpen = false) {
     setError(null);
@@ -404,12 +443,14 @@ export function TransactionForm({
 
     setSaving(true);
     try {
-      const id = isEdit && initial ? initial.id : crypto.randomUUID();
+      const id = isEdit && initial ? initial.id : draftId;
       let receipt_path = clearReceipt ? null : (initial?.receipt_path ?? null);
       if (clearReceipt) {
         await deleteReceipt(id);
       } else if (receiptFile) {
-        const compressed = await compressReceiptFile(receiptFile);
+        const compressed = await compressReceiptFile(receiptFile).catch(() => {
+          throw new Error("這張收據照片無法讀取，請換一張或移除後再儲存");
+        });
         receipt_path = await putReceipt({
           id,
           mime: compressed.mime,
@@ -486,7 +527,9 @@ export function TransactionForm({
         setDiscountSource("");
         setFeeAmount(null);
         setFormResetKey((k) => k + 1);
+        setDraftId(crypto.randomUUID());
         setMoreChoice(false);
+        setMoreMounted(false);
         setReimbExpanded(false);
         setReceiptFile(null);
         setReceiptPreview(null);
@@ -545,9 +588,10 @@ export function TransactionForm({
     <>
       <form
         onSubmit={onSubmit}
+        // Focused fields scroll clear of the save bar pinned at the bottom.
         className={
           bare
-            ? "space-y-3"
+            ? "space-y-3 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28"
             : "space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
         }
       >
@@ -562,16 +606,8 @@ export function TransactionForm({
             <button
               key={value}
               type="button"
-              onClick={() => {
-                setTypeChoice(value);
-                setCategoryId("");
-                if (value !== "expense") {
-                  setReimbursable(null);
-                  setReimbExpanded(false);
-                  setDiscountAmount(null);
-                  setDiscountSource("");
-                }
-              }}
+              aria-pressed={type === value}
+              onClick={() => switchType(value)}
               className={[
                 "min-h-11 rounded-xl px-2 py-2 text-sm transition active:scale-95",
                 type === value
@@ -646,7 +682,10 @@ export function TransactionForm({
               <CategoryPickerGrid
                 categories={filteredCategories}
                 value={String(effectiveCategoryId)}
-                onChange={setCategoryId}
+                onChange={(id) => {
+                  setCategoryId(id);
+                  setCategoryHinted(false);
+                }}
               />
             )}
           </div>
@@ -658,14 +697,19 @@ export function TransactionForm({
           onChange={setNote}
           index={noteIndex}
           type={type}
-          categoryId={type === "hold" ? null : effectiveCategoryId || null}
+          // Until a category is picked, offer recent notes from every category:
+          // one tap then fills both the note and its usual category.
+          categoryId={
+            type === "hold" || categoryHinted ? null : categoryId || null
+          }
           onPick={(entry) => {
             // Prefill the category only when the user has not picked one and
             // this note nearly always goes with a single category.
-            if (type === "hold" || categoryId) return;
+            if (type === "hold" || (categoryId && !categoryHinted)) return;
             const hinted = dominantCategoryForNote(entry, type);
             if (hinted && filteredCategories.some((c) => c.id === hinted)) {
               setCategoryId(hinted);
+              setCategoryHinted(true);
             }
           }}
           placeholder={
@@ -748,7 +792,10 @@ export function TransactionForm({
           <button
             type="button"
             aria-expanded={moreOpen}
-            onClick={() => setMoreChoice(!moreOpen)}
+            onClick={() => {
+              setMoreMounted(true);
+              setMoreChoice(!moreOpen);
+            }}
             className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-[var(--ink)]"
           >
             <span className="min-w-0 flex-1">
@@ -774,8 +821,13 @@ export function TransactionForm({
             </svg>
           </button>
 
-          {moreOpen ? (
-            <div className="space-y-2 border-t border-[var(--line)] p-2.5">
+          {moreOpen || moreMounted ? (
+            <div
+              className={[
+                "space-y-2 border-t border-[var(--line)] p-2.5",
+                moreOpen ? "" : "hidden",
+              ].join(" ")}
+            >
               {type === "expense" ? (
                 <DiscountField
                   key={`discount-${initial?.id ?? "new"}-${formResetKey}`}
@@ -860,7 +912,7 @@ export function TransactionForm({
                   <TreatTagField checked={treat} onChange={setTreat} />
                   <BorrowedField
                     key={`borrowed-${initial?.id ?? "new"}-${formResetKey}`}
-                    amount={amount}
+                    amount={totalAmount}
                     currency={book?.currency}
                     enabled={borrowedEnabled}
                     onEnabledChange={setBorrowedEnabled}
@@ -874,7 +926,7 @@ export function TransactionForm({
                   />
                   <SplitField
                     key={`split-${initial?.id ?? "new"}-${formResetKey}`}
-                    amount={amount}
+                    amount={totalAmount}
                     currency={book?.currency}
                     value={splits}
                     onChange={setSplits}
@@ -899,47 +951,62 @@ export function TransactionForm({
           ) : null}
         </div>
 
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        <div className="sticky bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] z-10 -mx-4 space-y-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-bottom-4 md:pb-3">
+          {error ? (
+            <p role="alert" className="text-sm text-rose-600">
+              {error}
+            </p>
+          ) : null}
 
-        {!isEdit ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={
-                saving ||
-                accounts.length === 0 ||
-                (type !== "hold" && filteredCategories.length === 0)
-              }
-              onClick={() => void handleSave(true)}
-              className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-[var(--line)] bg-white/80 px-3 py-2.5 text-sm font-medium text-[#475569] transition hover:text-[#1E293B] active:scale-[0.99] disabled:opacity-50"
-            >
-              {saving ? "儲存中…" : "儲存並再記一筆"}
-            </button>
+          {!isEdit ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={
+                  saving ||
+                  accounts.length === 0 ||
+                  (type !== "hold" && filteredCategories.length === 0)
+                }
+                onClick={() => void handleSave(true)}
+                className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-[var(--line)] bg-white/80 px-3 py-2.5 text-sm font-medium text-[#475569] transition hover:text-[#1E293B] active:scale-[0.99] disabled:opacity-50"
+              >
+                {saving ? "儲存中…" : "儲存並再記一筆"}
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  saving ||
+                  accounts.length === 0 ||
+                  (type !== "hold" && filteredCategories.length === 0)
+                }
+                className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+              >
+                {saving ? "儲存中…" : "儲存"}
+              </button>
+            </div>
+          ) : (
             <button
               type="submit"
-              disabled={
-                saving ||
-                accounts.length === 0 ||
-                (type !== "hold" && filteredCategories.length === 0)
-              }
-              className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+              disabled={saving || accounts.length === 0}
+              className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
             >
               {saving ? "儲存中…" : "儲存"}
             </button>
-          </div>
-        ) : (
-          <button
-            type="submit"
-            disabled={saving || accounts.length === 0}
-            className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
-          >
-            {saving ? "儲存中…" : "儲存"}
-          </button>
-        )}
+          )}
+        </div>
       </form>
 
       <AmountKeypad
         open={keypadTarget !== null}
+        title={
+          keypadTarget === "reimbursable"
+            ? "待報銷金額"
+            : keypadTarget === "discount"
+              ? "折抵金額"
+              : keypadTarget === "fee"
+                ? "手續費金額"
+                : "輸入金額"
+        }
         initialExpression={
           keypadTarget === "reimbursable"
             ? reimbursable !== null

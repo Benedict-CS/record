@@ -7,13 +7,14 @@ import { useBook } from "@/components/BookProvider";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionList } from "@/components/TransactionList";
 import { monthSummary } from "@/lib/db/crud";
-import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
+import { formatDayHeading, formatMoney } from "@/lib/format";
 import {
   useAccounts,
   useCategories,
   useDateTransactions,
   useSeedReady,
 } from "@/lib/hooks/useLedgerData";
+import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import { periodBalance, periodSpend } from "@/lib/summary-display";
 import type { Transaction } from "@/lib/types";
 
@@ -21,7 +22,7 @@ export function TodayPage() {
   const ready = useSeedReady();
   const { book } = useBook();
   const currency = book?.currency;
-  const today = todayLocal();
+  const today = useTodayLocal();
   const transactions = useDateTransactions(today);
   const accounts = useAccounts();
   const categories = useCategories();

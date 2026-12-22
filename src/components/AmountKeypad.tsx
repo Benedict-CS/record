@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import {
   applyKey,
@@ -12,6 +13,8 @@ import {
 
 type AmountKeypadProps = {
   open: boolean;
+  /** Which amount is being typed, e.g. 折抵金額. */
+  title?: string;
   /** Seed expression when the sheet opens (e.g. existing amount). */
   initialExpression?: string;
   onConfirm: (amount: number) => void;
@@ -20,7 +23,7 @@ type AmountKeypadProps = {
 
 const OP_KEYS = new Set<CalcKey>(["+", "-", "*", "/", "equals"]);
 
-const KEY_ROWS: Array<Array<{ key: CalcKey; label: string; wide?: boolean }>> = [
+const KEY_ROWS: Array<Array<{ key: CalcKey; label: string; name?: string; wide?: boolean }>> = [
   [
     { key: "7", label: "7" },
     { key: "8", label: "8" },
@@ -42,11 +45,11 @@ const KEY_ROWS: Array<Array<{ key: CalcKey; label: string; wide?: boolean }>> = 
   [
     { key: "0", label: "0" },
     { key: ".", label: "." },
-    { key: "backspace", label: "⌫" },
+    { key: "backspace", label: "⌫", name: "退格" },
     { key: "+", label: "+" },
   ],
   [
-    { key: "clear", label: "C" },
+    { key: "clear", label: "C", name: "清除" },
     { key: "equals", label: "=", wide: true },
   ],
 ];
@@ -60,6 +63,7 @@ function displayExpression(expression: string): string {
 
 export function AmountKeypad({
   open,
+  title = "輸入金額",
   initialExpression = "",
   onConfirm,
   onClose,
@@ -84,6 +88,15 @@ export function AmountKeypad({
     const amount = toAmountValue(expression);
     if (amount === null) return;
     onConfirm(amount);
+  }
+
+  /** A stray tap outside keeps a finished amount; 關閉 and Escape discard it. */
+  function handleBackdrop() {
+    if (expression !== initialExpression && toAmountValue(expression) !== null) {
+      handleConfirm();
+      return;
+    }
+    onClose();
   }
 
   function handleKey(key: CalcKey) {
@@ -130,6 +143,8 @@ export function AmountKeypad({
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Leave browser shortcuts such as Ctrl+- alone.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -171,14 +186,16 @@ export function AmountKeypad({
   const liveLabel = live === null ? "—" : formatCalcNumber(live);
   const canConfirm = toAmountValue(expression) !== null;
 
-  return (
+  // Portal: inside an animated sheet, `fixed` is confined to that sheet, and a
+  // tap above the keypad would hit the sheet's own backdrop and close it all.
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
         aria-label="關閉金額鍵盤"
         tabIndex={-1}
         className="absolute inset-0 bg-black/40"
-        onClick={onClose}
+        onClick={handleBackdrop}
       />
       <div
         ref={dialogRef}
@@ -191,7 +208,7 @@ export function AmountKeypad({
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
           <div className="flex items-baseline gap-2">
             <h2 id={titleId} className="text-base font-medium text-[var(--ink)]">
-              輸入金額
+              {title}
             </h2>
             <span className="hidden text-[11px] text-[var(--muted)] md:inline">
               支援鍵盤輸入
@@ -220,10 +237,11 @@ export function AmountKeypad({
 
         <div className="grid grid-cols-4 gap-2 px-3 pb-2">
           {KEY_ROWS.flatMap((row) =>
-            row.map(({ key, label, wide }) => (
+            row.map(({ key, label, name, wide }) => (
               <button
                 key={key}
                 type="button"
+                aria-label={name}
                 onClick={() => handleKey(key)}
                 className={[
                   "touch-manipulation select-none min-h-12 rounded-xl border border-[var(--line)] text-xl font-medium text-[var(--ink)] active:scale-[0.98]",
@@ -252,6 +270,7 @@ export function AmountKeypad({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -35,6 +35,11 @@ import {
   useSeedReady,
   useTransactionsBetween,
 } from "@/lib/hooks/useLedgerData";
+import {
+  isComposingText,
+  normalizeSearchQuery,
+  parseAmountRange,
+} from "@/lib/search-query";
 import { rememberSearch, useRecentSearches } from "@/lib/recent-search";
 import type { Transaction, TransactionType } from "@/lib/types";
 
@@ -105,9 +110,8 @@ export function SearchPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const next = input.trim();
-      setQuery(next);
-      if (next.length >= 2) rememberSearch(next);
+      // Half-typed 注音 never matches; keep the last results until it is done.
+      if (!isComposingText(input)) setQuery(normalizeSearchQuery(input));
     }, 200);
     return () => window.clearTimeout(timer);
   }, [input]);
@@ -129,16 +133,15 @@ export function SearchPage() {
     return [dateFrom, dateTo];
   }, [dateFrom, dateTo]);
   const searchOptions = useMemo(() => {
-    const min = amountMin.trim() ? Number(amountMin) : null;
-    const max = amountMax.trim() ? Number(amountMax) : null;
+    const { min, max } = parseAmountRange(amountMin, amountMax);
     return {
       startDate: dateFrom || dateTo ? bounds.start : undefined,
       endDateExclusive: dateFrom || dateTo ? bounds.endExclusive : undefined,
       type: type === "all" ? undefined : type,
       categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
       accountIds: accountIds.length > 0 ? accountIds : undefined,
-      amountMin: min !== null && Number.isFinite(min) ? min : null,
-      amountMax: max !== null && Number.isFinite(max) ? max : null,
+      amountMin: min,
+      amountMax: max,
     };
   }, [
     dateFrom,
@@ -165,8 +168,7 @@ export function SearchPage() {
   );
 
   const results = useMemo(() => {
-    const min = amountMin.trim() ? Number(amountMin) : null;
-    const max = amountMax.trim() ? Number(amountMax) : null;
+    const { min, max } = parseAmountRange(amountMin, amountMax);
     const categorySet = new Set(categoryIds);
     const accountSet = new Set(accountIds);
 
@@ -185,8 +187,8 @@ export function SearchPage() {
       }
       if (normalizedFrom && tx.date < normalizedFrom) return false;
       if (normalizedTo && tx.date > normalizedTo) return false;
-      if (min !== null && Number.isFinite(min) && tx.amount < min) return false;
-      if (max !== null && Number.isFinite(max) && tx.amount > max) return false;
+      if (min !== null && tx.amount < min) return false;
+      if (max !== null && tx.amount > max) return false;
       return true;
     });
 
@@ -236,6 +238,17 @@ export function SearchPage() {
     }
     return { income, expense, held };
   }, [results]);
+
+  // Remember a search once typing has paused and it found something, so the
+  // chips hold whole words instead of every half-typed step.
+  const foundCount = results.length;
+  useEffect(() => {
+    const term = input.trim();
+    if (term.length < 2 || foundCount === 0) return;
+    if (normalizeSearchQuery(term) !== query) return;
+    const timer = window.setTimeout(() => rememberSearch(term), 1200);
+    return () => window.clearTimeout(timer);
+  }, [input, query, foundCount]);
 
   // Filter-only searches can match years of rows; render them in pages so a
   // phone never mounts thousands of list rows at once. Totals still
@@ -344,7 +357,7 @@ export function SearchPage() {
   }
 
   async function handleBatchCategoryChange(categoryId: string) {
-    if (visibleSelectedRows.length === 0 || !categoryId) return;
+    if (batchUpdating || visibleSelectedRows.length === 0 || !categoryId) return;
     const targetCat = categories.find((c) => c.id === categoryId);
     const eligibleRows = targetCat
       ? visibleSelectedRows.filter((row) => row.type === targetCat.kind)
@@ -371,7 +384,25 @@ export function SearchPage() {
         skipped > 0
           ? `已將 ${count} 筆紀錄修改為「${targetCat?.name ?? "新分類"}」（略過 ${skipped} 筆不同類型）`
           : `已將 ${count} 筆紀錄修改為「${targetCat?.name ?? "新分類"}」`,
-        { variant: "success" },
+        {
+          variant: "success",
+          duration: 5000,
+          action: {
+            label: "復原",
+            onClick: () => {
+              void (async () => {
+                for (const row of eligibleRows) {
+                  await updateTransaction(row.id, { category_id: row.category_id });
+                }
+                void runSync();
+              })().catch((err: unknown) => {
+                show(err instanceof Error ? err.message : "復原失敗", {
+                  variant: "error",
+                });
+              });
+            },
+          },
+        },
       );
     } catch (err) {
       show(err instanceof Error ? err.message : "修改分類失敗", {
@@ -412,7 +443,7 @@ export function SearchPage() {
                   key={term}
                   type="button"
                   onClick={() => setInput(term)}
-                  className="max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] transition active:scale-95"
+                  className="min-h-10 max-w-full truncate rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1 text-xs text-[var(--ink)] transition active:scale-95"
                 >
                   {term}
                 </button>
@@ -647,7 +678,7 @@ export function SearchPage() {
                       <button
                         type="button"
                         onClick={handleSelectAll}
-                        className="inline-flex min-h-9 items-center rounded-xl px-2 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
+                        className="inline-flex min-h-11 items-center rounded-xl px-2 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10"
                       >
                         {shownResults.length > 0 && shownResults.every((r) => visibleSelectedIds.has(r.id))
                           ? "取消全選"
@@ -661,7 +692,7 @@ export function SearchPage() {
                           setSelecting(false);
                           setSelectedIds(new Set());
                         }}
-                        className="inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)]"
+                        className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)]"
                       >
                         取消
                       </button>
@@ -670,7 +701,7 @@ export function SearchPage() {
                     <button
                       type="button"
                       onClick={() => setSelecting(true)}
-                      className="inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                     >
                       選取
                     </button>
@@ -694,7 +725,7 @@ export function SearchPage() {
                   </p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2.5 sm:px-3">
-                  <p className="text-[11px] text-[var(--muted)]">扣住（不計入支出）</p>
+                  <p className="text-[11px] text-[var(--muted)]">扣住<span className="hidden sm:inline">（不計入支出）</span></p>
                   <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-blue-600">
                     {formatMoney(totals.held, currency)}
                   </p>
@@ -771,7 +802,7 @@ export function SearchPage() {
                 <button
                   type="button"
                   onClick={() => setCategorySheetOpen(true)}
-                  className="inline-flex min-h-9 items-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-95"
                 >
                   批次改分類
                 </button>
@@ -779,7 +810,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => void handleBatchDelete()}
-                className="inline-flex min-h-9 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2] active:scale-95"
+                className="inline-flex min-h-11 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2] active:scale-95"
               >
                 批次刪除
               </button>

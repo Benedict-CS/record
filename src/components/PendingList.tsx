@@ -20,6 +20,7 @@ import {
   useCategories,
   useHoldings,
   useOpenItems,
+  useSeedReady,
 } from "@/lib/hooks/useLedgerData";
 import { findReimbursementHolding } from "@/lib/reimbursement";
 import { groupOpenItems, type OpenGroup } from "@/lib/open-items";
@@ -78,14 +79,22 @@ function OpenItemList() {
       confirmLabel: "已退回",
     });
     if (!ok) return;
-    for (const tx of rows) {
-      const income = await releaseHold(tx.id, todayLocal());
-      if (!income) {
-        show("有一筆無法退回", { variant: "error" });
-        return;
+    let done = 0;
+    try {
+      for (const tx of rows) {
+        const income = await releaseHold(tx.id, todayLocal());
+        if (!income) {
+          show("有一筆無法退回", { variant: "error" });
+          return;
+        }
+        done += 1;
       }
+    } catch (err) {
+      show(err instanceof Error ? err.message : "退回失敗", { variant: "error" });
+      return;
+    } finally {
+      if (done > 0) void runSync();
     }
-    void runSync();
     show(rows.length > 1 ? `已退回 ${rows.length} 筆` : "已退回", {
       variant: "success",
     });
@@ -146,10 +155,16 @@ function OpenItemList() {
     });
     if (!ok) return;
 
-    for (const tx of rows) {
-      await settleSplitShare(tx.id, person);
+    try {
+      for (const tx of rows) {
+        await settleSplitShare(tx.id, person);
+      }
+    } catch (err) {
+      show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
+      return;
+    } finally {
+      void runSync();
     }
-    void runSync();
     show(
       rows.length > 1
         ? `已收到「${person}」${rows.length} 筆`
@@ -179,10 +194,16 @@ function OpenItemList() {
     });
     if (!ok) return;
 
-    for (const tx of rows) {
-      await markBorrowedSettled(tx.id);
+    try {
+      for (const tx of rows) {
+        await markBorrowedSettled(tx.id);
+      }
+    } catch (err) {
+      show(err instanceof Error ? err.message : "標記失敗", { variant: "error" });
+      return;
+    } finally {
+      void runSync();
     }
-    void runSync();
     show(
       rows.length > 1
         ? `已還給「${person}」${rows.length} 筆`
@@ -203,7 +224,7 @@ function OpenItemList() {
     <section aria-label="待處理" className="space-y-2">
       <p className="text-xs text-[var(--muted)]">
         {groups.length} 件
-        {items.length === groups.length ? "" : ` · ${items.length} 筆`}
+        {items.length > groups.length ? ` · ${items.length} 筆` : ""}
         {" "}
         待處理（待報銷、扣住、別人欠我、我欠別人）
       </p>
@@ -430,7 +451,7 @@ function GroupCard({
             <button
               type="button"
               onClick={() => onView(group.items[0])}
-              className="inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] transition active:scale-95"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] transition active:scale-95"
             >
               明細
             </button>
@@ -438,7 +459,7 @@ function GroupCard({
           <button
             type="button"
             onClick={handleAction}
-            className={`inline-flex min-h-9 items-center rounded-xl px-3.5 text-xs font-semibold shadow-xs transition active:scale-95 ${actionColor}`}
+            className={`inline-flex min-h-11 items-center rounded-xl px-3.5 text-xs font-semibold shadow-xs transition active:scale-95 ${actionColor}`}
           >
             {many ? `全部${actionLabel}` : actionLabel}
           </button>
@@ -463,7 +484,7 @@ function GroupCard({
               <button
                 type="button"
                 onClick={() => handleActionOne(tx)}
-                className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)] transition active:scale-95"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)] transition active:scale-95"
               >
                 {actionLabel}
               </button>
@@ -476,9 +497,14 @@ function GroupCard({
 }
 
 export function PendingPage() {
+  const ready = useSeedReady();
   return (
     <AppShell title="待處理" backHref="/">
-      <OpenItemList />
+      {ready ? (
+        <OpenItemList />
+      ) : (
+        <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
+      )}
     </AppShell>
   );
 }

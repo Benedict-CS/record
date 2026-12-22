@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatMoney } from "@/lib/format";
+import { fillFriendNames, friendLabel, nextFriendName } from "@/lib/split-draft";
 import {
   normalizeSplitName,
   parseSplits,
@@ -36,19 +37,20 @@ function draftsFromValue(value: SplitShare[] | null): DraftRow[] {
   }));
 }
 
-function emptyDraft(index?: number): DraftRow {
+function emptyDraft(existing: readonly DraftRow[]): DraftRow {
   return {
     id: allocDraftId(),
-    name: index ? `朋友 ${index}` : "",
+    name: nextFriendName(existing.map((row) => row.name)),
     amount: "",
     settled: false,
   };
 }
 
 function emitSplits(rows: DraftRow[]): SplitShare[] | null {
+  const names = fillFriendNames(rows.map((row) => row.name));
   return parseSplits(
-    rows.map((row) => ({
-      name: normalizeSplitName(row.name),
+    rows.map((row, index) => ({
+      name: normalizeSplitName(names[index]),
       amount: Number(row.amount),
       settled: row.settled,
     })),
@@ -95,7 +97,7 @@ export function SplitField({
       return;
     }
     if (drafts.length === 0) {
-      setDrafts([emptyDraft(1)]);
+      setDrafts([emptyDraft([])]);
     }
   }
 
@@ -105,11 +107,14 @@ export function SplitField({
     const each = calculateShare(bill, totalPeople, currency);
 
     const next: DraftRow[] = [];
+    const names = drafts.slice(0, othersCount).map((row) => row.name);
+    while (names.length < othersCount) names.push("");
+    const filled = fillFriendNames(names);
     for (let i = 0; i < othersCount; i++) {
       const existing = drafts[i];
       next.push({
         id: existing ? existing.id : allocDraftId(),
-        name: existing?.name?.trim() ? existing.name : `朋友 ${i + 1}`,
+        name: existing?.name.trim() ? existing.name : filled[i],
         amount: bill > 0 ? String(each) : "",
         settled: existing ? existing.settled : false,
       });
@@ -146,7 +151,7 @@ export function SplitField({
                 <button
                   type="button"
                   onClick={() => applyEvenSplit(drafts.length + 1)}
-                  className="font-medium text-[var(--accent)] hover:underline"
+                  className="-my-2 min-h-11 font-medium text-[var(--accent)] hover:underline"
                 >
                   依現有人數（{drafts.length + 1} 人）平分
                 </button>
@@ -193,7 +198,7 @@ export function SplitField({
                     const next = drafts.map((d) => ({ ...d, settled: true }));
                     commit(next);
                   }}
-                  className="font-medium text-emerald-700 hover:underline"
+                  className="-my-2 min-h-11 font-medium text-emerald-700 hover:underline"
                 >
                   全部收到了
                 </button>
@@ -204,7 +209,7 @@ export function SplitField({
                     const next = drafts.map((d) => ({ ...d, settled: false }));
                     commit(next);
                   }}
-                  className="font-medium text-blue-600 hover:underline"
+                  className="-my-2 min-h-11 font-medium text-blue-600 hover:underline"
                 >
                   全部改回別人欠我
                 </button>
@@ -223,7 +228,7 @@ export function SplitField({
                     next[index] = { ...row, name: event.target.value };
                     commit(next);
                   }}
-                  placeholder={`朋友 ${index + 1}`}
+                  placeholder={friendLabel(index + 1)}
                   aria-label="分帳名字"
                   maxLength={SPLIT_NAME_MAX}
                   className="min-h-11 min-w-[4.5rem] flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
@@ -263,7 +268,7 @@ export function SplitField({
                 <button
                   type="button"
                   onClick={() => commit(drafts.filter((item) => item.id !== row.id))}
-                  className="min-h-11 shrink-0 rounded-xl px-2 text-xs text-[var(--muted)] hover:text-rose-600"
+                  className="min-h-11 min-w-9 shrink-0 rounded-xl px-2 text-xs text-[var(--muted)] hover:text-rose-600"
                   aria-label={row.name.trim() ? `刪除 ${row.name}` : "刪除這個人"}
                 >
                   ✕
@@ -277,7 +282,7 @@ export function SplitField({
             disabled={drafts.length >= SPLIT_MAX_PEOPLE}
             onClick={() => {
               if (drafts.length >= SPLIT_MAX_PEOPLE) return;
-              setDrafts([...drafts, emptyDraft(drafts.length + 1)]);
+              setDrafts([...drafts, emptyDraft(drafts)]);
             }}
             className="min-h-11 w-full rounded-xl border border-dashed border-[var(--line)] bg-[var(--paper)] px-3 text-sm text-[var(--accent)] disabled:opacity-40"
           >
@@ -315,6 +320,12 @@ export function SplitField({
               </span>
             </div>
           </div>
+
+          {drafts.some((row) => !(Number(row.amount) > 0)) ? (
+            <p className="text-xs text-[var(--muted)]">
+              沒填金額的人不會存進這筆分帳。
+            </p>
+          ) : null}
 
           {overBill ? (
             <p className="text-xs text-rose-600">別人的份額加起來超過這筆總金額</p>

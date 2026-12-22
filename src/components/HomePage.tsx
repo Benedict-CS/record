@@ -21,7 +21,7 @@ import {
   listTransactionsForMonth,
 } from "@/lib/db/crud";
 import { postDueRecurring } from "@/lib/db/recurring-post";
-import { formatDayHeading, formatMoney, todayLocal, formatMonthDay } from "@/lib/format";
+import { formatDayHeading, formatMoney, formatMonthDay } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
@@ -34,6 +34,8 @@ import {
   useSeedReady,
   useStockTrades,
 } from "@/lib/hooks/useLedgerData";
+import { useDiscardGuard } from "@/lib/hooks/useDiscardGuard";
+import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import type { Transaction } from "@/lib/types";
 import { statementDueDate } from "@/lib/credit-card";
 import { CardStatementCheckCard } from "@/components/CardStatementCheckCard";
@@ -43,7 +45,7 @@ import { whenInitialSyncSettled } from "@/lib/sync/engine";
 export function HomePage() {
   const ready = useSeedReady();
   const { book, bookId } = useBook();
-  const today = todayLocal();
+  const today = useTodayLocal();
   const currentYear = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
   const [year, setYear] = useState(currentYear);
@@ -236,6 +238,8 @@ export function HomePage() {
     }
   }
 
+  const { onDirtyChange, requestClose } = useDiscardGuard(closeAddSheet);
+
   const shellTitle = isCurrentMonth ? "本月記帳" : `${year} 年 ${month} 月`;
 
   return (
@@ -377,7 +381,7 @@ export function HomePage() {
 
       <BottomSheet
         open={addOpen}
-        onClose={closeAddSheet}
+        onClose={() => void requestClose()}
         title={addDate ? `記一筆 · ${formatDayHeading(addDate)}` : "記一筆"}
         description="記一筆支出、收入或扣住"
       >
@@ -385,6 +389,7 @@ export function HomePage() {
           key={`${addOpen ? "open" : "closed"}-${addDate ?? "today"}`}
           bare
           defaultDate={addDate ?? undefined}
+          onDirtyChange={onDirtyChange}
           accounts={accounts}
           categories={categories}
           onSaved={(saved) => {
