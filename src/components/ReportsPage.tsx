@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
 import { CategoryDetailSheet } from "@/components/CategoryDetailSheet";
@@ -9,7 +9,8 @@ import { PeriodJump } from "@/components/PeriodJump";
 import { SimpleSummary } from "@/components/SimpleSummary";
 import { CategoryPieChart } from "@/components/CategoryPieChart";
 import { RangePickerSheet } from "@/components/RangePickerSheet";
-import { TrendLineChart, type TrendPoint } from "@/components/TrendLineChart";
+import { CardSkeleton, ListSkeleton } from "@/components/Skeleton";
+import { TrendLineChart } from "@/components/TrendLineChart";
 import { YearBarChart } from "@/components/YearBarChart";
 import {
   defaultCustomRange,
@@ -31,6 +32,7 @@ import { StockReportCard } from "@/components/reports/StockReportCard";
 import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
 import {
   calendarDateInYear,
+  MINUS,
   formatMoney,
   shiftYearMonth,
   throughToday,
@@ -38,6 +40,13 @@ import {
   type MoneyCurrency,
 } from "@/lib/format";
 import { clampLedgerPeriod, LEDGER_START_YEAR } from "@/lib/period-jump";
+import {
+  dateRangeSeries,
+  fromFirstRecord,
+  monthDailySeries,
+  withoutFuture,
+  type TrendPoint,
+} from "@/lib/report-trend";
 import {
   useCategories,
   useHoldings,
@@ -248,34 +257,21 @@ export function ReportsPage() {
   }, [scope, customRange, activeTransactions]);
 
   const trendPoints = useMemo<TrendPoint[]>(() => {
+    const yearPoint = (row: { year: number; income: number; expense: number }) => ({
+      label: String(row.year),
+      fullLabel: `${row.year} 年`,
+      income: row.income,
+      expense: row.expense,
+    });
     if (scope === "month") {
-      const byDate = new Map(
-        dailyTrend(activeTransactions).map((point) => [point.date, point]),
-      );
-      const lastDay =
-        isCurrentMonth ? Number(today.slice(8, 10)) : daysInMonth(year, month);
-      return Array.from({ length: lastDay }, (_, index) => {
-        const day = index + 1;
-        const date = `${year}-${pad2(month)}-${pad2(day)}`;
-        const point = byDate.get(date);
-        return {
-          label: String(day),
-          fullLabel: `${month} 月 ${day} 日`,
-          income: point?.income ?? 0,
-          expense: point?.expense ?? 0,
-        };
-      });
+      return monthDailySeries(dailyTrend(activeTransactions), year, month, today);
     }
-    if (scope === "all") {
-      return historyYears.map((row) => ({
-        label: String(row.year),
-        fullLabel: `${row.year} 年`,
-        income: row.income,
-        expense: row.expense,
-      }));
-    }
+    if (scope === "all") return fromFirstRecord(historyYears).map(yearPoint);
     if (scope === "year") {
-      return monthlyTotals.map((row) => ({
+      return withoutFuture(
+        monthlyTotals.map((row) => ({ ...row, year })),
+        today,
+      ).map((row) => ({
         label: `${row.month}月`,
         fullLabel: `${year} 年 ${row.month} 月`,
         income: row.income,
@@ -284,99 +280,42 @@ export function ReportsPage() {
     }
     // scope === "range"
     if (customRange.mode === "year") {
-      return rangeYears.map((row) => ({
-        label: String(row.year),
-        fullLabel: `${row.year} 年`,
-        income: row.income,
-        expense: row.expense,
-      }));
+      return withoutFuture(rangeYears, today).map(yearPoint);
     }
     if (customRange.mode === "month") {
       if (rangeMonths.length === 1) {
-        const only = rangeMonths[0];
-        const byDate = new Map(
-          dailyTrend(activeTransactions).map((point) => [point.date, point]),
+        const [only] = rangeMonths;
+        return monthDailySeries(
+          dailyTrend(activeTransactions),
+          only.year,
+          only.month,
+          today,
         );
-        const lastDay = daysInMonth(only.year, only.month);
-        return Array.from({ length: lastDay }, (_, index) => {
-          const day = index + 1;
-          const date = `${only.year}-${pad2(only.month)}-${pad2(day)}`;
-          const point = byDate.get(date);
-          return {
-            label: String(day),
-            fullLabel: `${only.month} 月 ${day} 日`,
-            income: point?.income ?? 0,
-            expense: point?.expense ?? 0,
-          };
-        });
       }
-      return rangeMonths.map((row) => ({
+      return withoutFuture(rangeMonths, today).map((row) => ({
         label: row.label,
         fullLabel: `${row.year} 年 ${row.month} 月`,
         income: row.income,
         expense: row.expense,
       }));
     }
-    // date mode
-    const byDate = new Map(
-      dailyTrend(activeTransactions).map((point) => [point.date, point]),
+    return dateRangeSeries(
+      dailyTrend(activeTransactions),
+      customRange.dateFrom,
+      customRange.dateTo,
+      today,
     );
-    const dates = Array.from(byDate.keys()).sort();
-    if (dates.length <= 45) {
-      return dates.map((date) => {
-        const point = byDate.get(date);
-        return {
-          label: date.slice(5),
-          fullLabel: date,
-          income: point?.income ?? 0,
-          expense: point?.expense ?? 0,
-        };
-      });
-    }
-    const byMonth = new Map<string, { income: number; expense: number }>();
-    for (const [date, point] of byDate.entries()) {
-      const mKey = date.slice(0, 7);
-      const cur = byMonth.get(mKey) ?? { income: 0, expense: 0 };
-      cur.income += point.income;
-      cur.expense += point.expense;
-      byMonth.set(mKey, cur);
-    }
-    if (byMonth.size > 24) {
-      const byYear = new Map<number, { income: number; expense: number }>();
-      for (const [date, point] of byDate.entries()) {
-        const yKey = Number(date.slice(0, 4));
-        const cur = byYear.get(yKey) ?? { income: 0, expense: 0 };
-        cur.income += point.income;
-        cur.expense += point.expense;
-        byYear.set(yKey, cur);
-      }
-      return Array.from(byYear.entries())
-        .sort(([a], [b]) => a - b)
-        .map(([yKey, val]) => ({
-          label: String(yKey),
-          fullLabel: `${yKey} 年`,
-          income: val.income,
-          expense: val.expense,
-        }));
-    }
-    return Array.from(byMonth.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([mKey, val]) => ({
-        label: mKey,
-        fullLabel: `${mKey.slice(0, 4)} 年 ${Number(mKey.slice(5, 7))} 月`,
-        income: val.income,
-        expense: val.expense,
-      }));
   }, [
     scope,
     activeTransactions,
-    isCurrentMonth,
     today,
     monthlyTotals,
     historyYears,
     rangeMonths,
     rangeYears,
     customRange.mode,
+    customRange.dateFrom,
+    customRange.dateTo,
     year,
     month,
   ]);
@@ -392,6 +331,27 @@ export function ReportsPage() {
           : "全部消費最多";
   const periodWord = scope === "month" ? "本月" : scope === "year" ? "本年" : "此期";
   const scopeWord = scope === "all" ? "累計" : periodWord;
+
+  // /reports?scope=year&year=2025, e.g. from the year line on Home.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("scope") !== "year") return;
+    const wanted = Number(params.get("year"));
+    // The query string exists only in the browser; keep the first render matching SSR.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setScope("year");
+    if (Number.isInteger(wanted) && wanted >= LEDGER_START_YEAR && wanted <= nowYear) {
+      setYear(wanted);
+    }
+  }, [nowYear]);
+
+  /** Drill into one month or year; the new report starts from its top. */
+  function openPeriod(nextYear: number, nextMonth?: number) {
+    setYear(nextYear);
+    if (nextMonth) setMonth(nextMonth);
+    setScope(nextMonth ? "month" : "year");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   function shiftPeriod(delta: number) {
     if (scope === "month") {
@@ -431,7 +391,10 @@ export function ReportsPage() {
   return (
     <AppShell title="報表">
       {!ready ? (
-        <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
+        <div className="space-y-4">
+          <CardSkeleton lines={2} />
+          <ListSkeleton rows={4} />
+        </div>
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-4 gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1">
@@ -447,6 +410,7 @@ export function ReportsPage() {
                 key={option.id}
                 type="button"
                 onClick={() => setScope(option.id)}
+                aria-pressed={scope === option.id}
                 className={[
                   "min-h-11 rounded-xl px-2 py-2 text-xs transition sm:text-sm",
                   scope === option.id
@@ -487,12 +451,12 @@ export function ReportsPage() {
                   type="button"
                   onClick={() => setRangePickerOpen(true)}
                   aria-label="調整報表區間"
-                  className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-1.5 text-sm font-semibold tracking-wide text-[var(--ink)] shadow-xs active:bg-[var(--surface)]"
+                  className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 min-h-11 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-1.5 text-sm font-semibold tracking-wide text-[var(--ink)] shadow-xs active:bg-[var(--surface)]"
                 >
                   <span>{periodLabel}</span>
                   <span className="text-[11px] text-[var(--accent)] font-medium">調整區間 ▾</span>
                 </button>
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 px-1">
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 px-1">
                   {[
                     {
                       label: "今年至今",
@@ -584,8 +548,9 @@ export function ReportsPage() {
                         key={chip.label}
                         type="button"
                         onClick={() => setCustomRange(chip.range)}
+                        aria-pressed={isSelected}
                         className={[
-                          "inline-flex min-h-9 items-center rounded-lg px-3 text-[11px] transition active:opacity-80",
+                          "tap-area inline-flex min-h-9 items-center rounded-lg px-3 text-xs transition active:opacity-80",
                           isSelected
                             ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
                             : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B] font-medium",
@@ -603,9 +568,9 @@ export function ReportsPage() {
                 ) : null}
               </div>
             ) : (
-            <div className="mb-3 flex items-center justify-between gap-1">
+            <div className="mb-3 flex items-start justify-between gap-1">
               <HoldStepButton
-                ariaLabel={scope === "month" ? "上一期" : "上一年"}
+                ariaLabel={scope === "month" ? "上一個月" : "上一年"}
                 title={scope === "month" ? "上一個月，長按跳一年" : "上一年，長按跳五年"}
                 className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--paper)] text-lg text-[var(--ink)]"
                 onStep={() => shiftPeriod(-1)}
@@ -652,7 +617,7 @@ export function ReportsPage() {
                 ) : null}
               </div>
               <HoldStepButton
-                ariaLabel={scope === "month" ? "下一期" : "下一年"}
+                ariaLabel={scope === "month" ? "下一個月" : "下一年"}
                 title={scope === "month" ? "下一個月，長按跳一年" : "下一年，長按跳五年"}
                 className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--paper)] text-lg text-[var(--ink)]"
                 onStep={() => shiftPeriod(1)}
@@ -804,10 +769,7 @@ export function ReportsPage() {
               <YearTotalsList
                 rows={historyYears}
                 currency={currency}
-                onSelect={(selected) => {
-                  setYear(selected);
-                  setScope("year");
-                }}
+                onSelect={(selected) => openPeriod(selected)}
               />
             </section>
           ) : null}
@@ -822,11 +784,7 @@ export function ReportsPage() {
                     <button
                       type="button"
                       key={row.month}
-                      onClick={() => {
-                        setYear(year);
-                        setMonth(row.month);
-                        setScope("month");
-                      }}
+                      onClick={() => openPeriod(year, row.month)}
                       className="flex min-h-11 items-center justify-center rounded-lg border border-[var(--line)]/60 bg-[var(--paper)]/60 text-xs font-medium text-[var(--ink)] transition active:bg-[var(--paper)]"
                       aria-label={`查看 ${year} 年 ${row.month} 月報表`}
                     >
@@ -848,12 +806,8 @@ export function ReportsPage() {
                     <button
                       type="button"
                       key={`${row.year}-${row.month}`}
-                      onClick={() => {
-                        setYear(row.year);
-                        setMonth(row.month);
-                        setScope("month");
-                      }}
-                      className="flex min-h-9 items-center justify-center rounded-lg border border-[var(--line)] px-2.5 text-xs font-medium text-[var(--ink)] transition active:bg-[var(--paper)]"
+                      onClick={() => openPeriod(row.year, row.month)}
+                      className="flex min-h-11 items-center justify-center rounded-lg border border-[var(--line)]/60 bg-[var(--paper)]/60 px-3 text-xs font-medium text-[var(--ink)] transition active:bg-[var(--paper)]"
                       aria-label={`查看 ${row.label} 報表`}
                     >
                       {row.label}
@@ -870,15 +824,11 @@ export function ReportsPage() {
               <YearTotalsList
                 rows={rangeYears}
                 currency={currency}
-                onSelect={(selected) => {
-                  setYear(selected);
-                  setScope("year");
-                }}
+                onSelect={(selected) => openPeriod(selected)}
               />
             </section>
           ) : null}
 
-          <div>
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-[var(--ink)]">分類占比</h2>
@@ -893,8 +843,9 @@ export function ReportsPage() {
                     key={option.id}
                     type="button"
                     onClick={() => setPieKind(option.id)}
+                    aria-pressed={pieKind === option.id}
                     className={[
-                      "min-h-9 rounded-lg px-3 text-xs transition",
+                      "tap-area min-h-9 rounded-lg px-3.5 text-xs transition",
                       pieKind === option.id
                         ? option.id === "expense"
                           ? "border-2 border-[#FCA5A5] bg-[#FEF2F2] font-bold text-[#DC2626] shadow-2xs"
@@ -910,6 +861,7 @@ export function ReportsPage() {
             <CategoryPieChart
               items={breakdown}
               currency={currency}
+              totalLabel={pieKind === "expense" ? "總支出" : "總收入"}
               onSelect={(item) => setDetail({ ...item, kind: pieKind })}
               emptyLabel={
                 pieKind === "expense"
@@ -918,9 +870,6 @@ export function ReportsPage() {
               }
             />
           </section>
-
-          </div>
-
         </div>
       )}
 
@@ -975,8 +924,8 @@ function DeltaCard({
         ? "text-emerald-700"
         : "text-rose-700";
   // With no previous period the delta is just this period's total, so a
-  // leading "－" reads like a negative amount. Show no marker then.
-  const arrow = noPrevious || noCurrent ? null : flat ? "－" : up ? "▲" : "▼";
+  // leading mark reads like a change. Show no marker then, nor when flat.
+  const arrow = noPrevious || noCurrent || flat ? null : up ? "▲" : "▼";
 
   return (
     <div className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
@@ -994,7 +943,7 @@ function DeltaCard({
           "上期無資料"
         ) : (
           <span className="tabular-nums">
-            {flat ? "持平" : `${up ? "+" : "-"}${Math.abs(percent).toFixed(1)}%`}
+            {flat ? "持平" : `${up ? "+" : MINUS}${Math.abs(percent).toFixed(1)}%`}
           </span>
         )}
       </p>

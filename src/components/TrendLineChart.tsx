@@ -1,8 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -10,35 +10,33 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatMoney, type MoneyCurrency } from "@/lib/format";
-
-export type TrendPoint = {
-  /** Short, unique axis label (e.g. "5" for a day, "3月" for a month). */
-  label: string;
-  /** Longer label shown in the tooltip (e.g. "2026-09-05"). */
-  fullLabel?: string;
-  income: number;
-  expense: number;
-};
+import {
+  CHART_SERIES,
+  CHART_TOOLTIP,
+  CHART_X_AXIS,
+  CHART_Y_AXIS,
+  ChartLegend,
+  chartTooltipValue,
+  type ChartSeriesKey,
+} from "@/components/chart-parts";
+import type { MoneyCurrency } from "@/lib/format";
+import type { TrendPoint } from "@/lib/report-trend";
 
 export function TrendLineChart({
   points,
   currency,
-  showIncome = true,
   emptyLabel = "此期間尚無收支資料",
 }: {
   points: TrendPoint[];
   currency?: MoneyCurrency;
-  showIncome?: boolean;
   emptyLabel?: string;
 }) {
-  const hasData = points.some(
-    (point) => point.expense > 0 || (showIncome && point.income > 0),
-  );
+  const [hidden, setHidden] = useState<ChartSeriesKey | null>(null);
+  const hasData = points.some((point) => point.expense > 0 || point.income > 0);
 
   if (!hasData) {
     return (
-      <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-10 text-center text-sm text-[var(--muted)]">
+      <p className="px-4 py-10 text-center text-sm text-[var(--muted)]">
         {emptyLabel}
       </p>
     );
@@ -53,83 +51,55 @@ export function TrendLineChart({
   const tickInterval = Math.max(0, Math.ceil(points.length / 7) - 1);
 
   return (
-    <div className="h-[210px] min-w-0 w-full sm:h-[240px] md:h-[280px]">
-      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <LineChart
-          data={points}
-          margin={{ top: 8, right: 8, left: -10, bottom: 0 }}
-        >
-          <CartesianGrid
-            stroke="var(--line)"
-            strokeDasharray="3 3"
-            vertical={false}
-          />
-          <XAxis
-            dataKey="label"
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
-            axisLine={{ stroke: "var(--line)" }}
-            tickLine={false}
-            interval={tickInterval}
-            minTickGap={4}
-          />
-          <YAxis
-            tick={{ fill: "var(--muted)", fontSize: 10 }}
-            axisLine={false}
-            tickLine={false}
-            width={50}
-            tickFormatter={(value: number) =>
-              value >= 1_000_000
-                ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
-                : value >= 1000
-                  ? `${Math.round(value / 1000)}k`
-                  : String(value)
-            }
-          />
-          <Tooltip
-            formatter={(value, name) => [
-              formatMoney(Number(value ?? 0), currency),
-              name === "income" ? "收入" : "支出",
-            ]}
-            labelFormatter={(label) =>
-              fullLabels.get(String(label)) ?? String(label)
-            }
-            wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
-            contentStyle={{
-              background: "var(--surface)",
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              fontSize: 12,
-              color: "var(--ink)",
-            }}
-          />
-          <Legend
-            formatter={(value) => (value === "income" ? "收入" : "支出")}
-            wrapperStyle={{ fontSize: 12, color: "var(--muted)" }}
-          />
-          <Line
-            type="monotone"
-            dataKey="expense"
-            name="expense"
-            stroke="#e11d48"
-            strokeWidth={2}
-            dot={points.length === 1 ? { r: 4 } : false}
-            activeDot={{ r: 3.5 }}
-            isAnimationActive={false}
-          />
-          {showIncome ? (
-            <Line
-              type="monotone"
-              dataKey="income"
-              name="income"
-              stroke="#0f9d76"
-              strokeWidth={2}
-              dot={points.length === 1 ? { r: 4 } : false}
-              activeDot={{ r: 3.5 }}
-            isAnimationActive={false}
+    <div>
+      <div className="h-[200px] min-w-0 w-full sm:h-[230px] md:h-[260px]">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <LineChart
+            data={points}
+            margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+          >
+            <CartesianGrid
+              stroke="var(--line)"
+              strokeDasharray="3 3"
+              vertical={false}
             />
-          ) : null}
-        </LineChart>
-      </ResponsiveContainer>
+            <XAxis
+              dataKey="label"
+              {...CHART_X_AXIS}
+              interval={tickInterval}
+              minTickGap={4}
+            />
+            <YAxis {...CHART_Y_AXIS} />
+            <Tooltip
+              {...CHART_TOOLTIP}
+              formatter={chartTooltipValue(currency)}
+              labelFormatter={(label) =>
+                fullLabels.get(String(label)) ?? String(label)
+              }
+            />
+            {(Object.keys(CHART_SERIES) as ChartSeriesKey[]).map((key) => (
+              <Line
+                key={key}
+                type="monotone"
+                dataKey={key}
+                name={key}
+                hide={hidden === key}
+                stroke={CHART_SERIES[key].line}
+                strokeWidth={2}
+                dot={points.length === 1 ? { r: 4 } : false}
+                activeDot={{ r: 3.5 }}
+                isAnimationActive={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      {/* At most one series is hidden, so the chart never ends up blank. */}
+      <ChartLegend
+        tone="line"
+        hidden={hidden}
+        onToggle={(key) => setHidden(hidden === key ? null : key)}
+      />
     </div>
   );
 }
