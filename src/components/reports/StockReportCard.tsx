@@ -1,22 +1,10 @@
 "use client";
 
-import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
+import { MINUS, formatMoney, signedMoney, type MoneyCurrency } from "@/lib/format";
 import { StockMarketSplit, marketSplitRows } from "@/components/StockMarketSplit";
 import type { TwQuote } from "@/lib/quotes/twse";
+import { pnlTone, signedPct } from "@/lib/stock-trade-draft";
 import { formatShares, formatStockPrice, isEtfTicker, netTaiwanValue, type StockPeriodSummary } from "@/lib/stocks";
-
-/** 台股慣例：漲紅跌綠 (same as the broker app). */
-function pnlTone(value: number) {
-  return value > 0 ? "text-[#DC2626]" : value < 0 ? "text-[#15803D]" : "text-[var(--muted)]";
-}
-
-function signed(value: number, currency?: MoneyCurrency) {
-  return `${value > 0 ? "+" : value < 0 ? MINUS : ""}${formatMoney(Math.abs(value), currency)}`;
-}
-
-function pct(value: number) {
-  return `${value < 0 ? MINUS : value > 0 ? "+" : ""}${Math.abs(value).toFixed(1)}%`;
-}
 
 /** Soft, distinct allocation colours from the light palette (no lavender, no neon yellow). */
 const ALLOCATION_COLORS = [
@@ -91,6 +79,7 @@ export function StockReportCard({
   const orderedTickers = [...twRows, ...usRows];
   const colorOf = (index: number) => ALLOCATION_COLORS[index % ALLOCATION_COLORS.length];
   const held = tickers.filter((row) => row.costBasis > 0);
+  const missingQuotes = held.length - valued.length;
 
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4" aria-label="股票投資">
@@ -115,14 +104,14 @@ export function StockReportCard({
               <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[11px] text-[var(--muted)]">{scopeWord}股票總損益</span>
-                  <span className={`text-xl font-semibold tabular-nums ${pnlTone(total)}`}>{signed(total, currency)}</span>
+                  <span className={`text-xl font-semibold tabular-nums ${pnlTone(total)}`}>{signedMoney(total, currency)}</span>
                 </div>
                 <dl className="mt-1.5 grid grid-cols-3 gap-x-2 text-[11px]">
-                  <Stat label="已實現" value={signed(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
-                  <Stat label="股利" value={signed(summary.dividendAmount, currency)} tone={pnlTone(summary.dividendAmount)} />
-                  <Stat label="持股未實現" value={hasUnrealized ? signed(unrealized, currency) : "—"} tone={hasUnrealized ? pnlTone(unrealized) : undefined} />
+                  <Stat label="已實現" value={signedMoney(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
+                  <Stat label="股利" value={signedMoney(summary.dividendAmount, currency)} tone={pnlTone(summary.dividendAmount)} />
+                  <Stat label="持股未實現" value={hasUnrealized ? signedMoney(unrealized, currency) : "—"} tone={hasUnrealized ? pnlTone(unrealized) : undefined} />
                 </dl>
-                <p className="mt-1 text-[10px] text-[var(--muted)]">已實現與股利為{scopeWord}內；持股未實現是目前全部持股（賣出費用已扣）</p>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">已實現與股利為{scopeWord}內；持股未實現是目前{missingQuotes > 0 ? `有報價的持股（另有 ${missingQuotes} 檔還沒有報價）` : "全部持股"}，賣出費用已扣</p>
               </div>
             );
           })()}
@@ -140,12 +129,12 @@ export function StockReportCard({
               <Stat label="手續費＋稅" value={formatMoney(summary.feesAndTaxes, currency)} />
               {summary.sellCount > 0 || summary.realizedPnl !== 0 ? (
                 // 已實現 = sells in this period, FIFO like the broker (dividends shown above).
-                <Stat label="已實現損益" value={signed(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
+                <Stat label="已實現損益" value={signedMoney(summary.realizedPnl, currency)} tone={pnlTone(summary.realizedPnl)} />
               ) : null}
               {summary.dividendAmount > 0 || summary.realizedPnl !== 0 ? (
                 <Stat
                   label="已實現＋股利"
-                  value={signed(summary.realizedPnl + summary.dividendAmount, currency)}
+                  value={signedMoney(summary.realizedPnl + summary.dividendAmount, currency)}
                   tone={pnlTone(summary.realizedPnl + summary.dividendAmount)}
                 />
               ) : null}
@@ -193,7 +182,7 @@ export function StockReportCard({
                       : "",
                     row.soldShares > 0 ? `賣 ${shareCount(row.soldShares)}` : "",
                     row.dividendAmount > 0 ? `股利 ${formatMoney(row.dividendAmount, currency)}` : "",
-                    row.periodRealized !== 0 ? `已實現 ${signed(row.periodRealized, currency)}` : "",
+                    row.periodRealized !== 0 ? `已實現 ${signedMoney(row.periodRealized, currency)}` : "",
                   ].filter(Boolean).join(" · ");
                   return (
                     <li key={row.holding.id} className="py-2">
@@ -242,7 +231,7 @@ export function StockReportCard({
                             <span className="text-[var(--muted)]">
                               現值 {formatMoney(item.value, currency)}{" "}
                               <span className={`font-semibold ${pnlTone(item.pnl)}`}>
-                                {signed(item.pnl, currency)}{item.cost > 0 ? `（${pct((item.pnl / item.cost) * 100)}）` : ""}
+                                {signedMoney(item.pnl, currency)}{item.cost > 0 ? `（${signedPct((item.pnl / item.cost) * 100)}）` : ""}
                               </span>
                             </span>
                           </div>

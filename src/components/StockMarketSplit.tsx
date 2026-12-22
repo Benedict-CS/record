@@ -1,6 +1,7 @@
 "use client";
 
-import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
+import { formatMoney, signedMoney, type MoneyCurrency } from "@/lib/format";
+import { pnlTone, signedPct } from "@/lib/stock-trade-draft";
 
 export interface MarketSplitRow {
   label: string;
@@ -9,19 +10,6 @@ export interface MarketSplitRow {
   share?: number;
   /** null when a holding in the group has no price yet. */
   value: number | null;
-}
-
-/** 台股慣例：漲紅跌綠 (same as the broker app). */
-function tone(value: number) {
-  return value > 0 ? "text-[#DC2626]" : value < 0 ? "text-[#15803D]" : "text-[var(--muted)]";
-}
-
-function signed(value: number, currency?: MoneyCurrency) {
-  return `${value > 0 ? "+" : value < 0 ? MINUS : ""}${formatMoney(Math.abs(value), currency)}`;
-}
-
-function pct(value: number) {
-  return `${value < 0 ? MINUS : value > 0 ? "+" : ""}${Math.abs(value).toFixed(1)}%`;
 }
 
 /**
@@ -68,7 +56,7 @@ export function StockMarketSplit({
           </div>
         </div>
       ) : null}
-      <div className={`${grid} pt-2 text-[10px] text-[var(--muted)]`}>
+      <div className={`${grid} pt-2 text-[11px] text-[var(--muted)]`}>
         <span />
         <span className="text-right">成本（占比）</span>
         <span className="text-right">現值</span>
@@ -83,22 +71,22 @@ export function StockMarketSplit({
             <span className="text-right text-[var(--ink)]">
               {formatMoney(row.cost, currency)}
               {row.share !== undefined ? (
-                <span className="ml-0.5 font-normal text-[var(--muted)]">{Math.round(row.share * 100)}%</span>
+                <span className="ml-1 inline-block font-normal text-[var(--muted)]">{Math.round(row.share * 100)}%</span>
               ) : null}
             </span>
             <span className="text-right text-[var(--ink)]">{row.value === null ? "—" : formatMoney(row.value, currency)}</span>
-            <span className={`text-right ${pnl === null ? "text-[var(--muted)]" : tone(pnl)}`}>
+            <span className={`text-right ${pnl === null ? "text-[var(--muted)]" : pnlTone(pnl)}`}>
               {pnl === null ? "—" : (
                 <>
-                  {signed(pnl, currency)}
-                  <span className="ml-0.5 font-normal">{row.cost > 0 ? pct((pnl / row.cost) * 100) : ""}</span>
+                  {signedMoney(pnl, currency)}
+                  {row.cost > 0 ? <span className="ml-1 inline-block font-normal">{signedPct((pnl / row.cost) * 100)}</span> : null}
                 </>
               )}
             </span>
           </div>
         );
       })}
-      {note ? <p className="px-3 pb-2 text-[10px] text-[var(--muted)]">{note}</p> : <div className="pb-1.5" />}
+      {note ? <p className="px-3 pb-2 pt-0.5 text-[10px] leading-relaxed text-[var(--muted)]">{note}</p> : <div className="pb-1.5" />}
     </div>
   );
 }
