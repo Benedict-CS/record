@@ -39,7 +39,7 @@ export function StockBuyReminderCard({
           </div>
           <Link
             href={stockBuyHref(reminder.holdingId, today)}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[#BFDBFE] bg-white px-3 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[#BFDBFE] bg-white px-3 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
           >
             記錄買進
           </Link>

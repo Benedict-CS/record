@@ -366,11 +366,11 @@ export function NewStockTradeSheet({
               />
             </label>
             {usAwaiting && action === "buy" && holdEstimateTwd > 0 && !actualTwd ? (
-              <button type="button" className="min-h-9 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(String(holdEstimateTwd))}>
+              <button type="button" className="min-h-11 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(String(holdEstimateTwd))}>
                 帶入圈存試算 {formatMoney(holdEstimateTwd, currency)}（匯率 × 1.05）
               </button>
             ) : (!usAwaiting || action === "sell") && estimatedTwd > 0 && !actualTwd ? (
-              <button type="button" className="min-h-9 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(estimatedTwd.toFixed(2))}>
+              <button type="button" className="min-h-11 rounded-lg px-3 text-[11px] font-medium text-[#2563EB]" onClick={() => setActualTwd(estimatedTwd.toFixed(2))}>
                 用參考匯率 {usdTwdRate.toFixed(2)} 試算 {formatMoney(estimatedTwd, currency)}
               </button>
             ) : null}

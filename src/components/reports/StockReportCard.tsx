@@ -111,7 +111,7 @@ export function StockReportCard({
                   <Stat label="股利" value={signedMoney(summary.dividendAmount, currency)} tone={pnlTone(summary.dividendAmount)} />
                   <Stat label="持股未實現" value={hasUnrealized ? signedMoney(unrealized, currency) : "—"} tone={hasUnrealized ? pnlTone(unrealized) : undefined} />
                 </dl>
-                <p className="mt-1 text-[10px] text-[var(--muted)]">已實現與股利為{scopeWord}內；持股未實現是目前{missingQuotes > 0 ? `有報價的持股（另有 ${missingQuotes} 檔還沒有報價）` : "全部持股"}，賣出費用已扣</p>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">已實現與股利為{scopeWord}內；持股未實現是目前{missingQuotes > 0 ? `有報價的持股（另有 ${missingQuotes} 檔還沒有報價）` : "全部持股"}，賣出費用已扣</p>
               </div>
             );
           })()}

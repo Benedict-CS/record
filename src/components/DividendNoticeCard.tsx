@@ -161,14 +161,14 @@ export function DividendNoticeCard({
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Link
                 href={`/holdings?dividendStock=${encodeURIComponent(String(holding.ticker))}&amount=${amount}`}
-                className="inline-flex min-h-9 items-center rounded-lg border border-[#BBF7D0] bg-white px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+                className="inline-flex min-h-11 items-center rounded-lg border border-[#BBF7D0] bg-white px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
               >
                 記錄股利
               </Link>
               <button
                 type="button"
                 onClick={() => dismiss(eventKey(event))}
-                className="min-h-9 px-2 text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
+                className="min-h-11 px-2 text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
               >
                 不用提醒
               </button>

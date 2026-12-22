@@ -90,13 +90,13 @@ export function CardStatementCheckCard({
         <button
           type="button"
           onClick={confirmSame}
-          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#BBF7D0] bg-white px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#F0FDF4] active:scale-95"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#BBF7D0] bg-white px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#F0FDF4] active:scale-95"
         >
           一樣
         </button>
         <Link
           href="/holdings?updateCardDebt=1"
-          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#FDE68A] bg-white px-3 text-xs font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#FDE68A] bg-white px-3 text-xs font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95"
         >
           不一樣
         </Link>
