@@ -95,13 +95,13 @@ export function CalendarSkeleton({
       className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <Skeleton className="h-8 w-14 rounded-md" />
+        <Skeleton className="h-11 w-11 rounded-xl" />
         <Skeleton className="h-4 w-28" />
-        <Skeleton className="h-8 w-14 rounded-md" />
+        <Skeleton className="h-11 w-11 rounded-xl" />
       </div>
       <div className="grid grid-cols-7 gap-1">
         {Array.from({ length: 35 }, (_, index) => (
-          <Skeleton key={index} className="h-[4.25rem] rounded-xl md:h-[5.25rem]" />
+          <Skeleton key={index} className="h-12 rounded-xl md:h-14 lg:h-12" />
         ))}
       </div>
     </LoadingRegion>

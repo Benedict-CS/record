@@ -83,15 +83,14 @@ function initServiceWorkerListeners() {
       void activeRegistration.update().catch(() => {});
     } else {
       container.getRegistration().then((reg) => {
-        if (reg) {
-          activeRegistration = reg;
-          void reg.update().catch(() => {});
-        }
+        if (reg) watchRegistration(reg);
       }).catch(() => {});
     }
   };
 
   const watchRegistration = (registration: ServiceWorkerRegistration) => {
+    // getRegistration() and ready both resolve to the same object.
+    if (activeRegistration === registration) return;
     activeRegistration = registration;
     offerIfWaiting(registration);
 

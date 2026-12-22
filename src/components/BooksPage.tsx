@@ -10,6 +10,8 @@ import {
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { ListSkeleton } from "@/components/Skeleton";
+import { useToast } from "@/components/ToastProvider";
 import { getClientId } from "@/lib/client-id";
 import { bookTotals, createBook, listBooks } from "@/lib/db/crud";
 import { db } from "@/lib/db/schema";
@@ -74,6 +76,7 @@ export function BooksPage() {
   const { books, bookId, setBookId } = useBook();
   const ready = useSeedReady();
   const confirm = useConfirm();
+  const { show } = useToast();
   const totals = useBookTotals();
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -132,14 +135,21 @@ export function BooksPage() {
       if (preferred) setBookId(preferred.id);
     }
 
-    await softDeleteBook(book.id);
-    void runSync();
+    try {
+      await softDeleteBook(book.id);
+      show(`已刪除「${book.name}」`, { variant: "success" });
+      void runSync();
+    } catch (error) {
+      show(error instanceof Error && error.message ? error.message : "刪除帳本失敗", {
+        variant: "error",
+      });
+    }
   }
 
   return (
     <AppShell title="帳本" backHref="/">
       {!ready ? (
-        <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
+        <ListSkeleton rows={2} />
       ) : (
         <div className="space-y-4">
           <p className="px-0.5 text-xs leading-relaxed text-[var(--muted)]">
@@ -185,7 +195,7 @@ export function BooksPage() {
                         className={[
                           "grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[10px] leading-none",
                           active
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--paper)]"
+                            ? "border-[#A7F3D0] bg-[#ECFDF5] font-bold text-[#0F7A5F]"
                             : "border-[var(--line)] text-transparent",
                         ].join(" ")}
                         aria-hidden

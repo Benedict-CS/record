@@ -28,6 +28,7 @@ import {
   upsertBudget,
 } from "@/lib/db/crud";
 import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/format";
+import { parseAmountText } from "@/lib/parse-amount";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import {
   useAllBudgetsForYear,
@@ -357,7 +358,7 @@ export function BudgetsPage() {
       overrideValue !== undefined
         ? overrideValue
         : currentDraft(categoryId, explicit?.amount);
-    const parsed = Number(raw);
+    const parsed = parseAmountText(raw);
     setSavingKey(key);
 
     try {
@@ -391,7 +392,7 @@ export function BudgetsPage() {
         category_id: categoryId,
         amount: parsed,
       });
-      show(`已儲存${name}預算 ${formatMoney(parsed, currency)}`, {
+      show(`已儲存${name}${categoryId ? "預算" : ""} ${formatMoney(parsed, currency)}`, {
         variant: "success",
       });
       setDrafts((prev) => {
@@ -445,6 +446,7 @@ export function BudgetsPage() {
                 key={option.id}
                 type="button"
                 onClick={() => changeScope(option.id)}
+                aria-pressed={scope === option.id}
                 className={[
                   "min-h-11 rounded-xl px-2 py-2 text-sm font-medium transition",
                   scope === option.id
@@ -462,7 +464,7 @@ export function BudgetsPage() {
               <HoldStepButton
                 ariaLabel={scope === "year" ? "上一年" : "上一個月"}
                 title={scope === "year" ? "上一年，長按跳五年" : "上一個月，長按跳一年"}
-                className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-lg text-[var(--ink)] opacity-70 hover:opacity-100 hover:bg-[var(--paper)]"
+                className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--paper)] text-lg text-[var(--ink)] active:scale-[0.98]"
                 onStep={() => shiftPeriod(-1)}
                 onHold={() => shiftPeriod(scope === "year" ? -5 : -12)}
               >
@@ -473,12 +475,11 @@ export function BudgetsPage() {
                 month={month}
                 scope={scope}
                 onChange={jumpTo}
-                className="text-sm font-semibold tracking-wide tabular-nums text-[var(--ink)]"
-              />
+                />
               <HoldStepButton
                 ariaLabel={scope === "year" ? "下一年" : "下一個月"}
                 title={scope === "year" ? "下一年，長按跳五年" : "下一個月，長按跳一年"}
-                className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-lg text-[var(--ink)] opacity-70 hover:opacity-100 hover:bg-[var(--paper)]"
+                className="touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--paper)] text-lg text-[var(--ink)] active:scale-[0.98]"
                 onStep={() => shiftPeriod(1)}
                 onHold={() => shiftPeriod(scope === "year" ? 5 : 12)}
               >
@@ -529,7 +530,7 @@ export function BudgetsPage() {
                     {isCurrentPeriod ? (
                       <>
                         時間已過{" "}
-                        <span className="font-semibold text-amber-600 tabular-nums">
+                        <span className="font-semibold text-[#B45309] tabular-nums">
                           {overallPacing.timePct}%
                         </span>
                         {" · 預算已用 "}
@@ -574,7 +575,7 @@ export function BudgetsPage() {
           <section className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-sm font-medium text-[var(--ink)]">
+                <h2 className="text-sm font-semibold text-[var(--ink)]">
                   {scope === "year" ? "年度總預算" : "總預算"}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
@@ -649,7 +650,7 @@ export function BudgetsPage() {
 
           <section className="space-y-3">
             <div>
-              <h2 className="text-sm font-medium text-[var(--ink)]">
+              <h2 className="text-sm font-semibold text-[var(--ink)]">
                 {scope === "year" ? "年度分類預算" : "分類預算"}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--muted)]">

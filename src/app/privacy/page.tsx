@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <AppShell title="隱私權說明">
+    <AppShell title="隱私權說明" backHref="/more">
       <article className="space-y-4 text-sm leading-relaxed text-[var(--ink)]">
         <p className="text-[var(--muted)]">
           記帳本（Record）是個人記帳工具，網站在{" "}

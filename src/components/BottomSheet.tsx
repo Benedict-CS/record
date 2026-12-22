@@ -68,10 +68,12 @@ export function useFocusTrap(
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const preferred = container.querySelector<HTMLElement>("[data-autofocus]");
     const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE);
-    (preferred ?? firstFocusable ?? container).focus();
+    (preferred ?? firstFocusable ?? container).focus({ preventScroll: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (focusTrapStack[focusTrapStack.length - 1] !== trapId) return;
+      // Escape / Tab while composing Chinese belongs to the input method.
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         event.preventDefault();
         escapeRef.current();
@@ -91,7 +93,11 @@ export function useFocusTrap(
       const first = items[0];
       const last = items[items.length - 1];
       const current = document.activeElement;
-      if (event.shiftKey && (current === first || current === container)) {
+      if (!container.contains(current)) {
+        // The focused control was removed (e.g. a deleted row): come back in.
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && (current === first || current === container)) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && current === last) {
@@ -105,7 +111,7 @@ export function useFocusTrap(
       document.removeEventListener("keydown", onKeyDown, true);
       const index = focusTrapStack.lastIndexOf(trapId);
       if (index !== -1) focusTrapStack.splice(index, 1);
-      previouslyFocused?.focus?.();
+      previouslyFocused?.focus?.({ preventScroll: true });
     };
   }, [containerRef, active]);
 }

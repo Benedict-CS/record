@@ -12,6 +12,7 @@ import { AmountKeypad } from "@/components/AmountKeypad";
 import { AppShell } from "@/components/AppShell";
 import { BankHoldingField } from "@/components/BankHoldingField";
 import { useBook } from "@/components/BookProvider";
+import { ListSkeleton } from "@/components/Skeleton";
 import { formatCalcNumber } from "@/lib/calculator";
 import {
   applyTemplate,
@@ -185,6 +186,7 @@ function TemplateForm({
             <button
               key={option.value}
               type="button"
+              aria-pressed={type === option.value}
               onClick={() => {
                 setType(option.value);
                 setCategoryId("");
@@ -302,7 +304,7 @@ function TemplateForm({
           />
         </label>
 
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
 
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -402,7 +404,7 @@ export function TemplatesPage() {
   return (
     <AppShell title="範本" backHref="/">
       {!ready ? (
-        <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
+        <ListSkeleton rows={3} />
       ) : (
         <div className="space-y-3">
           {templates.length > 0 ? (

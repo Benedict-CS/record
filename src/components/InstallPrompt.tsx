@@ -123,7 +123,7 @@ export function InstallPrompt() {
         <button
           type="button"
           onClick={install}
-          className="shrink-0 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98]"
+          className="shrink-0 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] tap-area min-h-9 px-3 text-xs font-semibold transition active:scale-[0.98]"
         >
           加入
         </button>
@@ -132,7 +132,7 @@ export function InstallPrompt() {
         type="button"
         onClick={dismiss}
         aria-label="關閉安裝提示"
-        className="shrink-0 rounded-lg px-2 py-1 text-base leading-none text-[var(--muted)]"
+        className="touch-target -mr-2 inline-flex shrink-0 items-center justify-center rounded-lg text-base leading-none text-[var(--muted)]"
       >
         ×
       </button>

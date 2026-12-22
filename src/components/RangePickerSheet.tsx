@@ -36,8 +36,12 @@ export function RangePickerSheet({
   const [prevRange, setPrevRange] = useState(range);
   const [draft, setDraft] = useState<CustomRange>(range);
 
-  if (range !== prevRange) {
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  // Start from the applied range every time, so a cancelled edit is forgotten.
+  if (range !== prevRange || open !== prevOpen) {
     setPrevRange(range);
+    setPrevOpen(open);
     setDraft(range);
   }
   const nowYear = new Date().getFullYear();
@@ -45,8 +49,14 @@ export function RangePickerSheet({
   const todayStr = `${nowYear}-${pad2(nowMonth)}-${pad2(new Date().getDate())}`;
   const endYear = useLedgerEndYear() ?? nowYear;
   const years = useMemo(
-    () => pickerYears(draft.startYear, nowYear, endYear),
-    [draft.startYear, nowYear, endYear],
+    () =>
+      [
+        ...new Set([
+          ...pickerYears(draft.startYear, nowYear, endYear),
+          ...pickerYears(draft.endYear, nowYear, endYear),
+        ]),
+      ].sort((a, b) => a - b),
+    [draft.startYear, draft.endYear, nowYear, endYear],
   );
 
   function handleModeChange(mode: RangeMode) {
@@ -74,8 +84,9 @@ export function RangePickerSheet({
               key={tab.id}
               type="button"
               onClick={() => handleModeChange(tab.id)}
+              aria-pressed={draft.mode === tab.id}
               className={[
-                "min-h-10 rounded-lg text-xs sm:text-sm font-medium transition",
+                "min-h-11 rounded-lg text-xs sm:text-sm font-medium transition",
                 draft.mode === tab.id
                   ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
                   : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
@@ -91,11 +102,12 @@ export function RangePickerSheet({
           <div className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   開始月份
-                </label>
+                </span>
                 <div className="mt-1 flex gap-1.5">
                   <select
+                    aria-label="開始年份"
                     value={draft.startYear}
                     onChange={(e) =>
                       setDraft((p) => ({
@@ -112,6 +124,7 @@ export function RangePickerSheet({
                     ))}
                   </select>
                   <select
+                    aria-label="開始月份"
                     value={draft.startMonth}
                     onChange={(e) =>
                       setDraft((p) => ({
@@ -131,11 +144,12 @@ export function RangePickerSheet({
               </div>
 
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   結束月份
-                </label>
+                </span>
                 <div className="mt-1 flex gap-1.5">
                   <select
+                    aria-label="結束年份"
                     value={draft.endYear}
                     onChange={(e) =>
                       setDraft((p) => ({
@@ -152,6 +166,7 @@ export function RangePickerSheet({
                     ))}
                   </select>
                   <select
+                    aria-label="結束月份"
                     value={draft.endMonth}
                     onChange={(e) =>
                       setDraft((p) => ({
@@ -285,7 +300,7 @@ export function RangePickerSheet({
                     key={item.label}
                     type="button"
                     onClick={item.action}
-                    className="min-h-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
+                    className="min-h-10 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
                   >
                     {item.label}
                   </button>
@@ -300,10 +315,11 @@ export function RangePickerSheet({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   開始年份
-                </label>
+                </span>
                 <select
+                  aria-label="開始年份"
                   value={draft.startYear}
                   onChange={(e) =>
                     setDraft((p) => ({
@@ -322,10 +338,11 @@ export function RangePickerSheet({
               </div>
 
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   結束年份
-                </label>
+                </span>
                 <select
+                  aria-label="結束年份"
                   value={draft.endYear}
                   onChange={(e) =>
                     setDraft((p) => ({
@@ -380,7 +397,7 @@ export function RangePickerSheet({
                     key={item.label}
                     type="button"
                     onClick={item.action}
-                    className="min-h-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
+                    className="min-h-10 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
                   >
                     {item.label}
                   </button>
@@ -395,11 +412,12 @@ export function RangePickerSheet({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   開始日期
-                </label>
+                </span>
                 <input
                   type="date"
+                  aria-label="開始日期"
                   value={draft.dateFrom}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, dateFrom: e.target.value }))
@@ -409,11 +427,12 @@ export function RangePickerSheet({
               </div>
 
               <div className="min-w-0">
-                <label className="text-xs font-medium text-[var(--muted)]">
+                <span className="block text-xs font-medium text-[var(--muted)]">
                   結束日期
-                </label>
+                </span>
                 <input
                   type="date"
+                  aria-label="結束日期"
                   value={draft.dateTo}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, dateTo: e.target.value }))
@@ -432,7 +451,7 @@ export function RangePickerSheet({
                     action: () =>
                       setDraft((p) => ({
                         ...p,
-                        dateFrom: daysAgo(30),
+                        dateFrom: daysAgo(29),
                         dateTo: todayStr,
                       })),
                   },
@@ -441,7 +460,7 @@ export function RangePickerSheet({
                     action: () =>
                       setDraft((p) => ({
                         ...p,
-                        dateFrom: daysAgo(90),
+                        dateFrom: daysAgo(89),
                         dateTo: todayStr,
                       })),
                   },
@@ -459,7 +478,7 @@ export function RangePickerSheet({
                     key={item.label}
                     type="button"
                     onClick={item.action}
-                    className="min-h-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
+                    className="min-h-10 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--ink)] active:bg-[var(--paper)]"
                   >
                     {item.label}
                   </button>

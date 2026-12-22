@@ -45,7 +45,7 @@ function CategorySection({
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-sm font-medium text-[var(--ink)]">{title}</h2>
+        <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
         <span className="text-xs text-[var(--muted)]">{items.length} 項</span>
       </div>
       {items.length === 0 ? (
@@ -73,14 +73,14 @@ function CategorySection({
                     type="button"
                     onClick={() => onEdit(category)}
                     aria-label={`編輯 ${category.name}`}
-                    className="flex min-h-14 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+                    className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
                   >
                     <CategoryIcon
                       icon={category.icon}
                       color={category.color}
                       size="md"
                     />
-                    <span className="text-sm font-medium text-[var(--ink)]">
+                    <span className="truncate text-sm font-medium text-[var(--ink)]">
                       {category.name}
                     </span>
                   </button>

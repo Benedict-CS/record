@@ -1,7 +1,7 @@
 "use client";
 
 import { monthlyUsBuyDate } from "@/lib/us-market-day";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
@@ -87,7 +87,7 @@ function buildCalendarCells(year: number, month: number) {
 }
 
 export function CalendarPage() {
-  const { book } = useBook();
+  const { book, bookId } = useBook();
   const currency = book?.currency;
   const ready = useSeedReady();
   const today = todayLocal();
@@ -96,7 +96,8 @@ export function CalendarPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const rentReserveTwd = useMonthlyRentReserveTwd();
-  const pendingEditId = useRef<string | null>(null);
+  /** Row to open from /calendar?date=…&tx=…, once its month has loaded. */
+  const [pendingEditId, setPendingEditId] = useState<string | null>(null);
 
   const accounts = useAccounts();
   const categories = useCategories();
@@ -243,19 +244,21 @@ export function CalendarPage() {
         );
       }
     }
-    if (txId) pendingEditId.current = txId;
+    if (txId) setPendingEditId(txId);
   }, [endYear]);
 
   useEffect(() => {
-    const id = pendingEditId.current;
-    if (!id || !ready || monthLoading) return;
-    const tx = transactions.find((item) => item.id === id);
-    pendingEditId.current = null;
+    // Without a book the query answers "no rows" at once; that is not a miss.
+    if (!pendingEditId || !bookId || !ready || monthLoading) return;
+    const tx = transactions.find((item) => item.id === pendingEditId);
+    // The rows and the wanted id arrive separately, so this waits for both.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
+    setPendingEditId(null);
     if (tx) setEditing(tx);
     if (window.location.search) {
       window.history.replaceState(null, "", "/calendar");
     }
-  }, [ready, monthLoading, transactions]);
+  }, [pendingEditId, bookId, ready, monthLoading, transactions]);
 
   const dayMap = useMemo(() => {
     const map = new Map<
@@ -386,15 +389,16 @@ export function CalendarPage() {
               >
                 ‹
               </HoldStepButton>
-              <div className="flex min-w-0 flex-col items-center">
+              <div className="flex min-w-0 flex-wrap items-center justify-center">
                 <PeriodJump year={year} month={month} onChange={jumpTo} />
+                {/* Beside the month and only for other months, so the grid never
+                    moves under the finger. */}
                 {year !== Number(today.slice(0, 4)) ||
-                month !== Number(today.slice(5, 7)) ||
-                selectedDate !== today ? (
+                month !== Number(today.slice(5, 7)) ? (
                   <button
                     type="button"
                     onClick={() => jumpTo(Number(today.slice(0, 4)), Number(today.slice(5, 7)))}
-                    className="min-h-9 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+                    className="min-h-11 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
                   >
                     回到今天
                   </button>
@@ -584,7 +588,7 @@ export function CalendarPage() {
                           {showAction ? (
                             <Link
                               href={reminder.href ?? "/holdings"}
-                              className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB] active:scale-95"
+                              className="tap-area mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB] active:scale-95"
                             >
                               {reminder.kind === "card-due" ? "前往繳信用卡費" : reminder.kind === "tw-stock" ? "記錄 0050 買進" : "記錄 VOO 買進"}
                             </Link>

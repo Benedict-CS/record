@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -36,7 +36,6 @@ export function SyncBadge() {
   const { show } = useToast();
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
-  const fromPointer = useRef(false);
 
   useEffect(() => {
     const stop = startSyncListeners();
@@ -82,27 +81,14 @@ export function SyncBadge() {
     }
   }
 
-  function onPointerDown() {
-    fromPointer.current = true;
+  function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
     longPressed.current = false;
     clearPress();
     pressTimer.current = setTimeout(() => {
       longPressed.current = true;
       void onSync(true);
     }, LONG_PRESS_MS);
-  }
-
-  function onPointerUp() {
-    const wasLong = longPressed.current;
-    clearPress();
-    if (!wasLong) void onSync(false);
-  }
-
-  function onPointerCancel() {
-    // OS cancel only — do not treat finger slide (pointerleave) as cancel,
-    // or short taps never fire sync.
-    clearPress();
-    longPressed.current = false;
   }
 
   const label = busy || status === "syncing" ? "同步中" : LABELS[status];
@@ -112,20 +98,21 @@ export function SyncBadge() {
     <button
       type="button"
       onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
+      onPointerUp={clearPress}
+      onPointerCancel={clearPress}
+      onPointerLeave={clearPress}
       onContextMenu={(event) => event.preventDefault()}
       onClick={(event) => {
-        if (fromPointer.current) {
-          fromPointer.current = false;
-          return;
-        }
+        // detail is 0 for keyboard clicks, which never follow a long press.
+        const wasLong = longPressed.current && event.detail > 0;
+        longPressed.current = false;
+        if (wasLong) return;
         void onSync(event.shiftKey);
       }}
       aria-label={`同步狀態：${label}${detail}。點擊立即同步，長按完整同步`}
       aria-busy={status === "syncing" || busy}
       className={[
-        "inline-flex h-9 shrink-0 select-none items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap active:bg-[var(--paper)]",
+        "tap-area inline-flex h-9 shrink-0 touch-manipulation select-none items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap active:bg-[var(--paper)]",
         status === "error"
           ? "border-rose-300 bg-rose-50 text-rose-800"
           : status === "offline"

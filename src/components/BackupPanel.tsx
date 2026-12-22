@@ -41,7 +41,7 @@ function formatShort(iso: string): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 設定 →「備份與還原」: JSON backup, guarded restore, CSV export. */
+/** 更多 →「備份」: JSON backup, guarded restore, CSV export. */
 export function BackupPanel() {
   const { books } = useBook();
   const { user, configured } = useAuth();

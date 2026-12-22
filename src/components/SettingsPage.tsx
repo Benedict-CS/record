@@ -13,6 +13,7 @@ export function SettingsPage() {
   const confirm = useConfirm();
   const {
     user,
+    loading,
     configured,
     setPassword,
     signOut,
@@ -59,7 +60,7 @@ export function SettingsPage() {
   }
 
   return (
-    <AppShell title="帳號設定" backHref="/more">
+    <AppShell title={user || loading ? "帳號設定" : "登入設定"} backHref="/more">
       <div className="space-y-4">
         {configured ? (
           <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
@@ -73,7 +74,7 @@ export function SettingsPage() {
                     </p>
                   </div>
                   <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                    已連線同步
+                    已登入
                   </span>
                 </div>
 
@@ -134,6 +135,10 @@ export function SettingsPage() {
                   </div>
                 </div>
               </div>
+            ) : loading ? (
+              <p className="px-4 py-4 text-sm text-[var(--muted)]" role="status">
+                檢查登入狀態…
+              </p>
             ) : (
               <div className="px-4 py-4">
                 <p className="text-sm text-[var(--muted)]">
@@ -148,8 +153,11 @@ export function SettingsPage() {
               </div>
             )}
           </section>
-        ) : null}
-
+        ) : (
+          <p className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4 text-sm leading-relaxed text-[var(--muted)]">
+            這個環境沒有雲端帳號，帳目只存在這台裝置。
+          </p>
+        )}
       </div>
     </AppShell>
   );

@@ -38,7 +38,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${checked ? "border-[#A7F3D0] bg-[#D1FAE5]" : "border-[var(--line)] bg-[var(--paper)]"}`}
+      className={`tap-area inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${checked ? "border-[#A7F3D0] bg-[#D1FAE5]" : "border-[var(--line)] bg-[var(--paper)]"}`}
     >
       <span
         className={`inline-block h-5 w-5 rounded-full shadow-2xs transition ${checked ? "translate-x-6 bg-[#0F7A5F]" : "translate-x-1 bg-white"}`}
@@ -47,7 +47,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
   );
 }
 
-/** 帳號設定 → 通知: morning topics and the evening 記帳 reminder, chosen separately. */
+/** 更多 → 通知: morning topics and the evening 記帳 reminder, chosen separately. */
 export function NotificationPanel() {
   const { user } = useAuth();
   const { show } = useToast();
@@ -95,10 +95,7 @@ export function NotificationPanel() {
 
   return (
     <section className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4" aria-label="通知">
-      <div>
-        <h2 className="text-sm font-semibold text-[var(--ink)]">通知</h2>
-        <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">關掉 App 也會收到。沒事的日子不會發。</p>
-      </div>
+      <p className="text-xs leading-relaxed text-[var(--muted)]">關掉 App 也會收到。沒事的日子不會發。</p>
 
       <div className="space-y-2">
         <p className="text-xs font-semibold text-[var(--ink)]">早上 8:30 左右</p>
@@ -140,7 +137,7 @@ export function NotificationPanel() {
                 role="radio"
                 aria-checked={time === option}
                 onClick={() => void save({ ...settings, enabled: true, time: option })}
-                className={`min-h-10 rounded-xl text-xs tabular-nums transition ${time === option ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs" : "border border-[#E2E8F0] bg-white/80 font-medium text-[#556377]"}`}
+                className={`min-h-11 rounded-xl text-xs tabular-nums transition ${time === option ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs" : "border border-[#E2E8F0] bg-white/80 font-medium text-[#556377]"}`}
               >
                 {option}
               </button>
