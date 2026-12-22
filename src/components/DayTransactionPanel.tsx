@@ -16,6 +16,7 @@ import {
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
+import { useDiscardGuard } from "@/lib/hooks/useDiscardGuard";
 import type { Account, Category, Transaction } from "@/lib/types";
 import type { LedgerMovementEntry } from "@/components/TransactionList";
 
@@ -42,6 +43,7 @@ export function DayTransactionPanel({
   const currency = book?.currency;
   const [addOpen, setAddOpen] = useState(false);
   const { show } = useToast();
+  const { onDirtyChange, requestClose } = useDiscardGuard(() => setAddOpen(false));
 
   const totals = useMemo(() => {
     const refundIds = holdRefundIncomeIds(transactions);
@@ -142,13 +144,14 @@ export function DayTransactionPanel({
 
       <BottomSheet
         open={addOpen}
-        onClose={() => setAddOpen(false)}
+        onClose={() => void requestClose()}
         title={`${formatDayHeading(date)} 記一筆`}
       >
         <TransactionForm
           key={`${addOpen ? "open" : "closed"}-${date}`}
           bare
           defaultDate={date}
+          onDirtyChange={onDirtyChange}
           accounts={accounts}
           categories={categories}
           onSaved={() => {

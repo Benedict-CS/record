@@ -6,6 +6,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { TransactionForm } from "@/components/TransactionForm";
 import { useToast } from "@/components/ToastProvider";
 import { useAccounts, useCategories } from "@/lib/hooks/useLedgerData";
+import { useDiscardGuard } from "@/lib/hooks/useDiscardGuard";
 import { todayLocal } from "@/lib/format";
 
 /**
@@ -18,6 +19,7 @@ export function QuickAddFab() {
   const accounts = useAccounts();
   const categories = useCategories();
   const { show } = useToast();
+  const { onDirtyChange, requestClose } = useDiscardGuard(() => setOpen(false));
 
   const hiddenPrefixes = [
     "/login",
@@ -50,13 +52,14 @@ export function QuickAddFab() {
 
       <BottomSheet
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => void requestClose()}
         title="記一筆"
       >
         <TransactionForm
           key={open ? "open" : "closed"}
           bare
           defaultDate={todayLocal()}
+          onDirtyChange={onDirtyChange}
           accounts={accounts}
           categories={categories}
           onSaved={() => {

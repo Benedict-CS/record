@@ -44,6 +44,7 @@ import {
 } from "@/lib/reimbursement";
 import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { TREAT_TAG } from "@/lib/transaction-tag";
+import { useDiscardGuard } from "@/lib/hooks/useDiscardGuard";
 import { useHoldings } from "@/lib/hooks/useLedgerData";
 import { useNoteIndex } from "@/lib/hooks/useNoteIndex";
 import { runSync } from "@/lib/sync/engine";
@@ -91,6 +92,10 @@ export function TransactionEditor({
   const [accountId, setAccountId] = useState(transaction.account_id);
   const [holdingId, setHoldingId] = useState(transaction.holding_id ?? "");
   const [categoryId, setCategoryId] = useState(transaction.category_id ?? "");
+  /** Category picked per type, so switching 支出／收入 and back loses nothing. */
+  const [categoryStash, setCategoryStash] = useState<
+    Partial<Record<FormType, string>>
+  >({});
   const [treat, setTreat] = useState(transaction.tag === TREAT_TAG);
   const [borrowedEnabled, setBorrowedEnabled] = useState(
     Boolean(transaction.borrowed_from),
@@ -140,6 +145,8 @@ export function TransactionEditor({
   const [moreChoice, setMoreChoice] = useState<boolean>(() =>
     recordHasAdvancedValue(transaction),
   );
+  /** Closed panel stays mounted, so half-typed rows and the photo survive. */
+  const [moreMounted, setMoreMounted] = useState(false);
   const [reimbExpanded, setReimbExpanded] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const investDialogRef = useRef<HTMLDivElement>(null);
@@ -206,15 +213,40 @@ export function TransactionEditor({
     setReceiptFile(null);
     setClearReceipt(false);
     setMoreChoice(recordHasAdvancedValue(transaction));
+    setMoreMounted(false);
+    setCategoryStash({});
     setReimbExpanded(false);
     setError(null);
+  }
+
+  // Unsaved edits: compare what would be saved with what the sheet opened with.
+  const snapshot = JSON.stringify([
+    type, amount, reimbursable, date, note, accountId, holdingId, categoryId,
+    treat, borrowedEnabled, borrowedFrom, borrowedAmount, borrowedSettled,
+    splits, discountAmount, discountSource, feeAmount, clearReceipt,
+  ]);
+  const [baseline, setBaseline] = useState({ transaction, snapshot });
+  if (baseline.transaction !== transaction && seededFrom === transaction) {
+    setBaseline({ transaction, snapshot });
+  }
+  const dirty = snapshot !== baseline.snapshot || receiptFile !== null;
+  const { onDirtyChange, requestClose } = useDiscardGuard(onClose);
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+
+  /** The quick actions work on the stored record and close the sheet. */
+  function blockedByEdits(): boolean {
+    if (!dirty) return false;
+    setError("有修改還沒儲存，請先按「儲存」再操作");
+    return true;
   }
 
   useBodyScrollLock(true);
   useFocusTrap(
     transaction.type === "invest" ? investDialogRef : formRef,
     true,
-    onClose,
+    () => void requestClose(),
   );
 
   const filteredCategories = useMemo(
@@ -380,7 +412,16 @@ export function TransactionEditor({
       ? Math.max(0, totalAmount - reimbursable)
       : null;
 
+  /** Re-tapping the current type changes nothing; each type keeps its own category. */
+  function switchType(next: FormType) {
+    if (next === type) return;
+    setCategoryStash((prev) => ({ ...prev, [type]: categoryId }));
+    setCategoryId(categoryStash[next] ?? "");
+    setType(next);
+  }
+
   async function onRelease() {
+    if (blockedByEdits()) return;
     const ok = await confirm({
       title: "標記已退回？",
       message: "會在今天記入一筆同額收入，帳戶餘額加回，且不再算「暫時扣住」。",
@@ -406,7 +447,7 @@ export function TransactionEditor({
   }
 
   async function onMarkReimbursed() {
-    if (!reimbHolding) return;
+    if (!reimbHolding || blockedByEdits()) return;
     const reimbAmount = formatMoney(transaction.reimbursable_amount ?? 0, book?.currency);
     const ok = await confirm({
       title: isReimbursed ? "補入已收報銷款？" : "報銷款已收到？",
@@ -437,6 +478,16 @@ export function TransactionEditor({
 
 
   async function onUndoReimbursed() {
+    if (blockedByEdits()) return;
+    const ok = await confirm({
+      title: "取消報銷？",
+      message: transaction.reimbursement_holding_id
+        ? `會回到「待報銷」，並從${linkedReimbName}扣回 ${formatMoney(transaction.reimbursable_amount ?? 0, book?.currency)}。`
+        : "這筆舊資料尚未連動存款，只會改回「待報銷」狀態。",
+      confirmLabel: "取消報銷",
+      cancelLabel: "先不要",
+    });
+    if (!ok) return;
     setError(null);
     setMarking(true);
     try {
@@ -498,7 +549,7 @@ export function TransactionEditor({
   }
 
   async function onDuplicate() {
-    if (transaction.type === "invest") return;
+    if (transaction.type === "invest" || blockedByEdits()) return;
     setDuplicating(true);
     try {
       const copy = await duplicateTransaction(transaction.id, todayLocal());
@@ -637,7 +688,9 @@ export function TransactionEditor({
       if (clearReceipt) {
         await deleteReceipt(transaction.id);
       } else if (receiptFile) {
-        const compressed = await compressReceiptFile(receiptFile);
+        const compressed = await compressReceiptFile(receiptFile).catch(() => {
+          throw new Error("這張收據照片無法讀取，請換一張或移除後再儲存");
+        });
         receipt_path = await putReceipt({
           id: transaction.id,
           mime: compressed.mime,
@@ -808,7 +861,7 @@ export function TransactionEditor({
           aria-label="關閉"
           tabIndex={-1}
           className="absolute inset-0 bg-[var(--ink)]/40"
-          onClick={onClose}
+          onClick={() => void requestClose()}
         />
         <form
           ref={formRef}
@@ -817,13 +870,13 @@ export function TransactionEditor({
           aria-label="編輯這筆"
           tabIndex={-1}
           onSubmit={onSubmit}
-          className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-lg md:rounded-2xl md:pb-4"
+          className="sheet-enter relative z-10 max-h-[90dvh] w-full max-w-lg scroll-pb-28 overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--line)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:max-h-[85dvh] md:max-w-lg md:rounded-2xl md:pb-4"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--ink)]">編輯這筆</h2>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => void requestClose()}
               className="touch-target rounded-full px-3 text-sm text-[var(--muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
             >
               關閉
@@ -864,16 +917,8 @@ export function TransactionEditor({
                     key={value}
                     type="button"
                     disabled={isReleasedHold || (isLinkedHoldRefund && value !== "income")}
-                    onClick={() => {
-                      setType(value);
-                      setCategoryId("");
-                      if (value !== "expense") {
-                        setReimbursable(null);
-                        setReimbExpanded(false);
-                        setDiscountAmount(null);
-                        setDiscountSource("");
-                      }
-                    }}
+                    aria-pressed={type === value}
+                    onClick={() => switchType(value)}
                     className={[
                       "min-h-11 rounded-xl px-2 py-2 text-sm transition active:scale-95 disabled:opacity-50 disabled:active:scale-100",
                       type === value
@@ -1020,7 +1065,10 @@ export function TransactionEditor({
               <button
                 type="button"
                 aria-expanded={moreOpen}
-                onClick={() => setMoreChoice(!moreOpen)}
+                onClick={() => {
+                  setMoreMounted(true);
+                  setMoreChoice(!moreOpen);
+                }}
                 className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-[var(--ink)]"
               >
                 <span className="min-w-0 flex-1">
@@ -1046,8 +1094,13 @@ export function TransactionEditor({
                 </svg>
               </button>
 
-              {moreOpen ? (
-                <div className="space-y-2 border-t border-[var(--line)] p-2.5">
+              {moreOpen || moreMounted ? (
+                <div
+                  className={[
+                    "space-y-2 border-t border-[var(--line)] p-2.5",
+                    moreOpen ? "" : "hidden",
+                  ].join(" ")}
+                >
                   {!isTransfer && type === "expense" ? (
                     <DiscountField
                       key={`discount-${transaction.id}`}
@@ -1173,10 +1226,6 @@ export function TransactionEditor({
               ) : null}
             </div>
 
-            {error ? (
-              <p className="text-sm text-rose-600">{error}</p>
-            ) : null}
-
             {canRelease ? (
               <button
                 type="button"
@@ -1248,13 +1297,20 @@ export function TransactionEditor({
               </p>
             ) : null}
 
-            <button
-              type="submit"
-              disabled={saving || isReleasedHold || deleting || duplicating}
-              className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
-            >
-              {saving ? "儲存中…" : isReleasedHold ? "僅供查看" : "儲存"}
-            </button>
+            <div className="sticky bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] z-10 -mx-4 space-y-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-bottom-4 md:pb-3">
+              {error ? (
+                <p role="alert" className="text-sm text-rose-600">
+                  {error}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={saving || isReleasedHold || deleting || duplicating}
+                className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+              >
+                {saving ? "儲存中…" : isReleasedHold ? "僅供查看" : "儲存"}
+              </button>
+            </div>
 
             <div className="flex items-center gap-2 pt-1">
               {!isReleasedHold && !isTransfer ? (
@@ -1314,6 +1370,15 @@ export function TransactionEditor({
 
       <AmountKeypad
         open={keypadTarget !== null}
+        title={
+          keypadTarget === "reimbursable"
+            ? "待報銷金額"
+            : keypadTarget === "discount"
+              ? "折抵金額"
+              : keypadTarget === "fee"
+                ? "手續費金額"
+                : "輸入金額"
+        }
         initialExpression={
           keypadTarget === "reimbursable"
             ? reimbursable !== null

@@ -17,7 +17,8 @@ export function ReceiptField({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
-  const shownUrl = previewUrl ?? localUrl;
+  // A photo just picked replaces the saved one in the preview.
+  const shownUrl = localUrl ?? previewUrl;
   const inputId = transactionId ? `receipt-${transactionId}` : "receipt-new";
 
   useEffect(() => {
@@ -62,7 +63,6 @@ export function ReceiptField({
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         aria-label="收據照片"
         disabled={disabled}
         onChange={handleChange}
@@ -74,7 +74,7 @@ export function ReceiptField({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={shownUrl}
-            alt=""
+            alt="收據預覽"
             className="max-h-40 w-full rounded-xl object-cover"
           />
           <div className="flex gap-2">

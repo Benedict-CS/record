@@ -117,11 +117,12 @@ export function DiscountField({
                   <button
                     key={preset}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() =>
                       onDiscountSourceChange(selected ? "" : preset)
                     }
                     className={[
-                      "rounded-lg px-2.5 py-1 text-xs transition active:scale-95",
+                      "min-h-10 rounded-lg px-3 py-1 text-xs transition active:scale-95",
                       selected
                         ? "border border-[#86EFAC] bg-[#F0FDF4] font-semibold text-[#15803D] shadow-2xs"
                         : "border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]",
@@ -134,6 +135,8 @@ export function DiscountField({
             </div>
             <input
               type="text"
+              aria-label="其他折抵來源"
+              autoComplete="off"
               value={discountSource}
               maxLength={DISCOUNT_SOURCE_MAX}
               placeholder="或輸入其他來源，例：街口幣、折價券"
@@ -142,7 +145,7 @@ export function DiscountField({
                   event.target.value.slice(0, DISCOUNT_SOURCE_MAX),
                 )
               }
-              className="mt-2 min-h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              className="mt-2 min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
