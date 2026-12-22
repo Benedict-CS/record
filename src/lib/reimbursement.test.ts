@@ -1,4 +1,9 @@
-import { expenseDisplayAmount, findReimbursementHolding } from "./reimbursement";
+import {
+  expenseDisplayAmount,
+  findReimbursementHolding,
+  reimbursementCredit,
+  reimbursementCreditMoves,
+} from "./reimbursement";
 import { categoryBreakdown, monthSummary } from "./db/crud";
 import type { Category, Transaction } from "./types";
 
@@ -168,3 +173,42 @@ assert(categoryBreakdown(floatRows, categories, "expense")[0].amount === 0.3, "c
 }
 
 console.log("reimbursement tests passed");
+
+{
+  // Editing, deleting and restoring a row whose reimbursement was received.
+  const received = tx({
+    type: "expense",
+    amount: 1000,
+    date: "2026-12-01",
+    reimbursable_amount: 800,
+    reimbursement_status: "received",
+    reimbursement_holding_id: "cathay",
+  });
+  const credit = reimbursementCredit(received);
+  assert(credit.holdingId === "cathay" && credit.amount === 800, "received row holds its credit");
+  const moves = (next: Partial<Transaction>) =>
+    JSON.stringify(reimbursementCreditMoves(credit, reimbursementCredit({ ...received, ...next })));
+
+  assert(moves({ note: "改備註" }) === "[]", "an unrelated edit writes no balance");
+  assert(
+    moves({ deleted_at: "2026-12-02T00:00:00.000Z" }) === '[{"holdingId":"cathay","delta":-800}]',
+    "deleting the expense takes the reimbursement back out",
+  );
+  assert(moves({ reimbursable_amount: 500 }) === '[{"holdingId":"cathay","delta":-300}]', "a smaller amount moves the difference");
+  assert(moves({ type: "hold" }) === '[{"holdingId":"cathay","delta":-800}]', "a type change drops the credit");
+  assert(
+    JSON.stringify(
+      reimbursementCreditMoves(
+        reimbursementCredit({ ...received, deleted_at: "2026-12-02T00:00:00.000Z" }),
+        credit,
+      ),
+    ) === '[{"holdingId":"cathay","delta":800}]',
+    "restoring puts it back",
+  );
+  assert(
+    reimbursementCredit({ ...received, reimbursement_holding_id: null }).amount === 0,
+    "status-only rows never moved money",
+  );
+}
+
+console.log("reimbursement credit tests passed");

@@ -19,7 +19,6 @@ import {
   type ManualUnbilled,
 } from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
-import { rankNotes } from "@/lib/note-suggest";
 import { seedBookContents } from "@/lib/db/seed";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
 import { parseSplits } from "@/lib/split";
@@ -52,6 +51,8 @@ import {
   HOLD_REFUND_NOTE_PREFIX,
   holdRefundIncomeIds,
   isHoldRefundIncome,
+  reimbursementCredit,
+  reimbursementCreditMoves,
   REIMBURSEMENT_HOLDING_MISSING,
 } from "@/lib/reimbursement";
 import { borrowedAmount, isBorrowedPending, normalizeBorrowedName } from "@/lib/borrowed";
@@ -420,39 +421,6 @@ export async function findLatestTransactionMonth(
   const month = Number(monthText);
   if (!year || !month) return null;
   return { year, month };
-}
-
-/** Recent unique notes for the add form, ranked by category then type. */
-export async function listRecentNotes(
-  bookId: string,
-  options: {
-    type?: TransactionType;
-    categoryId?: string | null;
-    query?: string;
-    limit?: number;
-  } = {},
-): Promise<string[]> {
-  const ownerId = getOwnerId();
-  const rows = await db.transactions
-    .where("[book_id+date]")
-    .between([bookId, ""], [bookId, "\uffff"])
-    .reverse()
-    .limit(800)
-    .toArray();
-  const live = rows.filter(
-    (row) =>
-      !row.deleted_at &&
-      row.type !== "transfer" &&
-      Boolean(row.note?.trim()) &&
-      sameOwner(row.user_id, ownerId),
-  );
-  return rankNotes(live, {
-    type: options.type,
-    categoryId: options.categoryId,
-    query: options.query,
-    limit: options.limit,
-    skipPrefix: HOLD_REFUND_NOTE_PREFIX,
-  });
 }
 
 export async function listTransactionsForYear(
@@ -1135,35 +1103,16 @@ export async function updateTransaction(
         reimbursement_status === "received"
           ? existing.reimbursement_holding_id ?? null
           : null;
-      const oldReimbursementCredit =
-        existing.reimbursement_status === "received" && existing.reimbursement_holding_id
-          ? existing.reimbursable_amount ?? 0
-          : 0;
-      const nextReimbursementCredit =
-        reimbursement_holding_id ? reimbursable_amount ?? 0 : 0;
-      const oldReimbursementHoldingId =
-        existing.reimbursement_status === "received"
-          ? existing.reimbursement_holding_id ?? null
-          : null;
-      if (
-        oldReimbursementHoldingId &&
-        oldReimbursementHoldingId !== reimbursement_holding_id
-      ) {
-        await applyReimbursementBalance(
-          existing.book_id,
-          oldReimbursementHoldingId,
-          -oldReimbursementCredit,
-        );
-      }
-      if (reimbursement_holding_id) {
-        await applyReimbursementBalance(
-          existing.book_id,
+      for (const move of reimbursementCreditMoves(
+        reimbursementCredit(existing),
+        reimbursementCredit({
+          type: nextType,
+          reimbursable_amount,
+          reimbursement_status,
           reimbursement_holding_id,
-          nextReimbursementCredit -
-            (oldReimbursementHoldingId === reimbursement_holding_id
-              ? oldReimbursementCredit
-              : 0),
-        );
+        }),
+      )) {
+        await applyReimbursementBalance(existing.book_id, move.holdingId, move.delta);
       }
 
       let borrowed_from: string | null = null;
@@ -1250,7 +1199,12 @@ export async function updateTransaction(
         reimbursable_amount,
         reimbursement_status,
         reimbursement_holding_id,
-        holding_id,
+        // commitHoldingSpend ignores invest rows; keep the bank they drew from,
+        // or a later delete could not return the money.
+        holding_id:
+          nextType === "invest" && existing.type === "invest"
+            ? existing.holding_id
+            : holding_id,
         target_holding_id:
           nextType === "invest" ? existing.target_holding_id : null,
         tag: normalizeTransactionTag(
@@ -1318,6 +1272,9 @@ export async function softDeleteTransaction(
         deleted: true,
       },
     });
+    // The received reimbursement leaves with the expense, after its own refund
+    // so an exact balance does not read as a shortfall in between.
+    await moveReimbursement(row, { ...row, deleted_at: stamp }, true);
     if (
       row.type === "invest" &&
       row.holding_id &&
@@ -1418,6 +1375,7 @@ export async function restoreTransaction(id: string): Promise<void> {
             borrowedPending,
           },
         });
+        await moveReimbursement(existing, { ...existing, deleted_at: null });
         if (
           existing.type === "invest" &&
           existing.holding_id &&
@@ -1502,6 +1460,24 @@ export async function duplicateTransaction(
         : null,
     fee_amount: existing.fee_amount ?? null,
   });
+}
+
+/** Take back or re-deposit a received reimbursement when its row is deleted or restored. */
+async function moveReimbursement(
+  previous: Transaction,
+  next: Transaction,
+  skipMissingHolding = false,
+) {
+  for (const move of reimbursementCreditMoves(
+    reimbursementCredit(previous),
+    reimbursementCredit(next),
+  )) {
+    if (skipMissingHolding) {
+      const holding = await db.holdings.get(move.holdingId);
+      if (!holding || holding.deleted_at) continue;
+    }
+    await applyReimbursementBalance(previous.book_id, move.holdingId, move.delta);
+  }
 }
 
 async function applyReimbursementBalance(
@@ -1705,16 +1681,10 @@ export async function listTransactionsForAccount(
   bookId: string,
   accountId: string,
 ): Promise<Transaction[]> {
-  const rows = await bookTransactions(bookId)
-    .filter(
-      (row) =>
-        !row.deleted_at &&
-        // Dollar-cost rows move holdings, not this cash-flow account.
-        row.type !== "invest" &&
-        (row.account_id === accountId || row.transfer_account_id === accountId),
-    )
-    .reverse()
-    .toArray();
+  // Dollar-cost rows move holdings, not this cash-flow account.
+  const rows = (await transactionsTouchingAccounts(bookId, [accountId]))
+    .filter((row) => row.type !== "invest")
+    .reverse();
 
   const categories = await listCategories(bookId);
   const names = new Map(categories.map((row) => [row.id, row.name]));
@@ -2557,16 +2527,6 @@ export function dailyTrend(transactions: Transaction[]): DailyTrendPoint[] {
     map.set(tx.date, point);
   }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
-}
-
-export function topCategories(
-  transactions: Transaction[],
-  categories: Category[],
-  type: "income" | "expense" = "expense",
-  limit = 5,
-): CategoryBreakdownItem[] {
-  if (limit <= 0) return [];
-  return categoryBreakdown(transactions, categories, type).slice(0, limit);
 }
 
 export function csvCell(value: string | number | null | undefined): string {
