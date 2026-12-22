@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { todayLocal } from "@/lib/format";
+import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import { dueStockBuyReminders, stockBuyHref } from "@/lib/stock-reminders";
 import type { Holding, StockTrade } from "@/lib/types";
 
@@ -14,7 +14,7 @@ export function StockBuyReminderCard({
   holdings: Holding[];
   trades: StockTrade[];
 }) {
-  const today = todayLocal();
+  const today = useTodayLocal();
   const reminders = useMemo(
     () => dueStockBuyReminders({ holdings, trades, today }),
     [holdings, trades, today],
@@ -35,7 +35,7 @@ export function StockBuyReminderCard({
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-[#1E3A8A]">{reminder.title}</p>
-            <p className="mt-0.5 truncate text-[11px] text-[#475569]">{reminder.detail}</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#475569]">{reminder.detail}</p>
           </div>
           <Link
             href={stockBuyHref(reminder.holdingId, today)}

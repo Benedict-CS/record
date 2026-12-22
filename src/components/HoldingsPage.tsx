@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import {
   HoldingFormSheet,
   type HoldingFormValues,
 } from "@/components/HoldingFormSheet";
+import { HoldingProjectionSheet } from "@/components/holdings/HoldingProjectionSheet";
+import { PayCreditCardSheet } from "@/components/holdings/PayCreditCardSheet";
+import { SavingsHoldingCard } from "@/components/holdings/SavingsHoldingCard";
+import { SetCreditDebtSheet } from "@/components/holdings/SetCreditDebtSheet";
 import { MaturityNoticeCard } from "@/components/MaturityNoticeCard";
 import { CardStatementDetail } from "@/components/insights/CardStatementDetail";
 import { StockPortfolioPanel } from "@/components/StockPortfolioPanel";
@@ -17,625 +20,30 @@ import { useToast } from "@/components/ToastProvider";
 import { roundMoney } from "@/lib/calculator";
 import {
   createHolding,
-  payCreditCardBill,
   recordHoldingInterest,
   restoreHolding,
-  setCreditCardPendingDebt,
   softDeleteHolding,
   updateHolding,
 } from "@/lib/db/crud";
-import { MINUS, formatMoney, formatRate, isIsoDate, todayLocal, formatMonthDay } from "@/lib/format";
-import {
-  getMaturingHoldings,
-  getMaturityBadge,
-} from "@/lib/holding-maturity";
-import {
-  HOLDING_KINDS,
-  compoundingLabel,
-  holdingKindLabel,
-} from "@/lib/holding-kinds";
-import { isSpendableBankHolding } from "@/lib/holding-spend";
-import {
-  preferredStoredId,
-  rememberHolding,
-  useRememberedHolding,
-} from "@/lib/last-account";
-import {
-  holdingInterest,
-  holdingsInterestSummary,
-  monthlyProjection,
-} from "@/lib/interest";
+import { MINUS, formatMoney, formatMonthDay, signedMoney } from "@/lib/format";
+import { getMaturingHoldings } from "@/lib/holding-maturity";
+import { HOLDING_KINDS } from "@/lib/holding-kinds";
+import { holdingInterest, holdingsInterestSummary } from "@/lib/interest";
 import {
   useCreditCardSummaryQuery,
   useHoldingsQuery,
   useSeedReady,
   useStockTradesQuery,
 } from "@/lib/hooks/useLedgerData";
+import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
+import { hasMarketPrice, heldMarketValue, pnlTone, signedPct } from "@/lib/stock-trade-draft";
 import { pendingStockCashNet, summarizeStockPortfolio } from "@/lib/stocks";
 import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
 import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
-import { statementDueDate, type CreditCardAccountDebt } from "@/lib/credit-card";
-import type {
-  Account,
-  Holding,
-  HoldingKind,
-} from "@/lib/types";
+import type { Holding, HoldingKind } from "@/lib/types";
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function HoldingProjectionSheet({
-  holding,
-  currency,
-  open,
-  onClose,
-}: {
-  holding: Holding | null;
-  currency: string;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const rows = holding ? monthlyProjection(holding, 12) : [];
-  const interest = holding ? holdingInterest(holding) : null;
-
-  return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={holding ? `${holding.name} 利息` : "利息"}
-    >
-      {holding && interest ? (
-        <div className="space-y-3">
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
-            {holdingKindLabel(holding.kind)}
-            {holding.institution ? ` · ${holding.institution}` : ""}
-            {holding.annual_rate > 0
-              ? ` · 年利率 ${formatRate(holding.annual_rate)} · ${compoundingLabel(holding.compounding)}`
-              : " · 無利息"}
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-center">
-            <div className="rounded-xl bg-[var(--paper)] px-2 py-2">
-              <p className="text-[10px] text-[var(--muted)]">約月息</p>
-              <p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">
-                {formatMoney(interest.monthly, currency)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-[var(--paper)] px-2 py-2">
-              <p className="text-[10px] text-[var(--muted)]">約年息</p>
-              <p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">
-                {formatMoney(interest.yearly, currency)}
-              </p>
-            </div>
-          </div>
-          {interest.monthly > 0 ? (
-            <div className="overflow-hidden rounded-xl border border-[var(--line)]">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[var(--paper)] text-[var(--muted)]">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">月份</th>
-                    <th className="px-3 py-2 font-medium">利息</th>
-                    <th className="px-3 py-2 text-right font-medium">餘額</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr
-                      key={row.index}
-                      className="border-t border-[var(--line)]"
-                    >
-                      <td className="px-3 py-1.5 tabular-nums text-[var(--muted)]">
-                        第 {row.index} 月
-                      </td>
-                      <td className="px-3 py-1.5 tabular-nums text-[var(--ink)]">
-                        {formatMoney(row.interest, currency)}
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-[var(--ink)]">
-                        {formatMoney(row.balance, currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-sm text-[var(--muted)]">
-              填上年利率後，這裡會顯示未來 12 個月的預估利息。
-            </p>
-          )}
-        </div>
-      ) : null}
-    </BottomSheet>
-  );
-}
-
-function PayCreditCardSheet({
-  open,
-  onClose,
-  bookId,
-  currency,
-  creditCards,
-  holdings,
-  accounts,
-  onPaid,
-}: {
-  open: boolean;
-  onClose: () => void;
-  bookId: string | null;
-  currency: string;
-  creditCards: CreditCardAccountDebt[];
-  holdings: Holding[];
-  accounts: Account[];
-  onPaid: (message: string) => void;
-}) {
-  const defaultCard = useMemo(() => {
-    if (creditCards.length === 0) return null;
-    return [...creditCards].sort((a, b) => b.unpaidDebt - a.unpaidDebt)[0];
-  }, [creditCards]);
-
-  const spendableHoldings = useMemo(
-    () =>
-      holdings
-        .filter((holding) => isSpendableBankHolding(holding.kind))
-        .sort(
-          (a, b) =>
-            a.sort_order - b.sort_order ||
-            a.name.localeCompare(b.name, "zh-Hant"),
-        ),
-    [holdings],
-  );
-
-  const bankAccounts = useMemo(
-    () => accounts.filter((account) => account.type === "bank"),
-    [accounts],
-  );
-  const [bankAccountId, setBankAccountId] = useState(
-    bankAccounts[0]?.id ?? "",
-  );
-  const bankAccount =
-    bankAccounts.find((account) => account.id === bankAccountId) ??
-    bankAccounts[0] ??
-    null;
-
-  const [creditAccountId, setCreditAccountId] = useState(
-    defaultCard?.account.id ?? "",
-  );
-  const [amountText, setAmountText] = useState(
-    defaultCard && defaultCard.unpaidDebt > 0
-      ? String(defaultCard.unpaidDebt)
-      : "",
-  );
-  const [holdingId, setHoldingId] = useState(
-    () => spendableHoldings.find((holding) => /國泰/.test(`${holding.name}${holding.institution}`))?.id ?? "",
-  );
-  const rememberedHolding = useRememberedHolding(bookId);
-  const effectiveHoldingId = preferredStoredId(
-    holdingId,
-    rememberedHolding,
-    spendableHoldings.map((holding) => holding.id),
-  );
-  const [date, setDate] = useState(todayLocal);
-  const [note, setNote] = useState("繳信用卡費");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const selectedCard =
-    creditCards.find((item) => item.account.id === creditAccountId) ??
-    defaultCard;
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!bookId) {
-      setError("尚未選擇帳本，請稍後再試");
-      return;
-    }
-    if (!selectedCard) {
-      setError("請選擇信用卡帳戶");
-      return;
-    }
-    if (!bankAccount) {
-      setError("找不到銀行類型帳戶，請先在帳戶頁建立銀行帳戶");
-      return;
-    }
-    if (!effectiveHoldingId) {
-      setError("請選擇要扣款的銀行存款");
-      return;
-    }
-    const parsedAmount = roundMoney(Number(amountText));
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      setError("請輸入大於 0 的繳款金額");
-      return;
-    }
-    if (!isIsoDate(date)) {
-      setError("請選擇繳款日期");
-      return;
-    }
-    if (date > todayLocal()) {
-      // The bank balance moves now; a future date would also keep the bill
-      // "unpaid" until then, reserving the same money twice.
-      setError("繳款日期不能是未來；預約扣款請等扣款當天再記");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await payCreditCardBill(bookId, {
-        creditAccountId: selectedCard.account.id,
-        bankAccountId: bankAccount.id,
-        holdingId: effectiveHoldingId,
-        amount: parsedAmount,
-        date,
-        note,
-      });
-      rememberHolding(bookId, effectiveHoldingId);
-      void runSync();
-      onPaid(
-        `已繳「${selectedCard.account.name}」${formatMoney(parsedAmount, currency)}`,
-      );
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err, "繳信用卡費失敗"));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title="繳信用卡費"
-    >
-      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
-        <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs leading-relaxed text-[#92400E]">
-          還沒被銀行扣款？請改用「校正卡費」。
-        </p>
-        <label className="block">
-          <span className="mb-1 block text-xs text-[var(--muted)]">
-            信用卡帳戶
-          </span>
-          <select
-            value={selectedCard?.account.id ?? ""}
-            onChange={(event) => {
-              const nextId = event.target.value;
-              setCreditAccountId(nextId);
-              const nextCard = creditCards.find(
-                (item) => item.account.id === nextId,
-              );
-              if (nextCard) {
-                setAmountText(
-                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "",
-                );
-              }
-              setError(null);
-            }}
-            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-          >
-            {creditCards.map((item) => (
-              <option key={item.account.id} value={item.account.id}>
-                {item.account.name}（待繳 {formatMoney(item.unpaidDebt, currency)}）
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-xs text-[var(--muted)]">繳款金額</span>
-            <button
-              type="button"
-              disabled={!selectedCard || selectedCard.unpaidDebt <= 0}
-              onClick={() => {
-                if (selectedCard && selectedCard.unpaidDebt > 0) {
-                  setAmountText(String(selectedCard.unpaidDebt));
-                  setError(null);
-                }
-              }}
-              className="min-h-9 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-[11px] font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-            >
-              帶入全部待繳
-            </button>
-          </div>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={amountText}
-            onChange={(event) => {
-              setAmountText(event.target.value);
-              setError(null);
-            }}
-            placeholder="輸入繳款金額"
-            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-          />
-        </div>
-
-        {bankAccounts.length > 1 ? (
-          <label className="block">
-            <span className="mb-1 block text-xs text-[var(--muted)]">
-              扣款銀行帳戶
-            </span>
-            <select
-              value={bankAccount?.id ?? ""}
-              onChange={(event) => {
-                setBankAccountId(event.target.value);
-                setError(null);
-              }}
-              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            >
-              {bankAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-
-        <label className="block">
-          <span className="mb-1 block text-xs text-[var(--muted)]">
-            從哪張銀行存款扣
-          </span>
-          {spendableHoldings.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-3 text-xs leading-relaxed text-[var(--muted)]">
-              目前沒有可扣款的活存或定存，請先新增一筆銀行存款。
-            </p>
-          ) : (
-            <select
-              value={effectiveHoldingId}
-              onChange={(event) => {
-                setHoldingId(event.target.value);
-                setError(null);
-              }}
-              className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            >
-              {spendableHoldings.map((holding) => {
-                const institution = holding.institution.trim();
-                const label = institution
-                  ? `${holding.name} · ${institution}`
-                  : holding.name;
-                return (
-                  <option key={holding.id} value={holding.id}>
-                    {label}（{formatMoney(holding.amount, currency)}）
-                  </option>
-                );
-              })}
-            </select>
-          )}
-        </label>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block min-w-0">
-            <span className="mb-1 block text-xs text-[var(--muted)]">
-              繳款日期
-            </span>
-            <input
-              type="date"
-              max={todayLocal()}
-              value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
-                setError(null);
-              }}
-              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            />
-          </label>
-          <label className="block min-w-0">
-            <span className="mb-1 block text-xs text-[var(--muted)]">
-              備註
-            </span>
-            <input
-              type="text"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="繳信用卡費"
-              className="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            />
-          </label>
-        </div>
-
-        {!bankAccount ? (
-          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-            找不到銀行類型帳戶，請先在帳戶頁建立一個銀行帳戶後再繳款。
-          </p>
-        ) : null}
-
-        {error ? (
-          <p className="text-sm text-rose-600">{error}</p>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={
-            submitting || !bankAccount || spendableHoldings.length === 0
-          }
-          className="min-h-12 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-4 py-2.5 text-sm font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-        >
-          {submitting ? "處理中…" : "確認銀行已扣款"}
-        </button>
-      </form>
-    </BottomSheet>
-  );
-}
-
-function SetCreditDebtSheet({
-  open,
-  onClose,
-  bookId,
-  currency,
-  creditCards,
-  onUpdated,
-  dueDate,
-  nextStatementDate,
-}: {
-  open: boolean;
-  onClose: () => void;
-  bookId: string | null;
-  currency: string;
-  creditCards: CreditCardAccountDebt[];
-  onUpdated: (message: string) => void;
-  /** Due date of the statement that last closed (e.g. 12/24). */
-  dueDate: string | null;
-  /** Next closing date (e.g. 1/8); its due date follows. */
-  nextStatementDate: string | null;
-}) {
-  const defaultCard =
-    creditCards.find((item) => item.unpaidDebt > 0) ?? creditCards[0] ?? null;
-  const [creditAccountId, setCreditAccountId] = useState(
-    defaultCard?.account.id ?? "",
-  );
-  const [debtText, setDebtText] = useState(() =>
-    defaultCard && defaultCard.unpaidDebt > 0
-      ? String(defaultCard.unpaidDebt)
-      : "",
-  );
-  const [nextText, setNextText] = useState(() =>
-    defaultCard && defaultCard.nextCycleAccrued > 0
-      ? String(defaultCard.nextCycleAccrued)
-      : "",
-  );
-  const nextDue = nextStatementDate ? statementDueDate(nextStatementDate) : null;
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const selectedCard =
-    creditCards.find((item) => item.account.id === creditAccountId) ??
-    defaultCard;
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!bookId) {
-      setError("尚未選擇帳本，請稍後再試");
-      return;
-    }
-    if (!selectedCard) {
-      setError("找不到信用卡帳戶");
-      return;
-    }
-    const parsedDebt = debtText.trim() === "" ? 0 : roundMoney(Number(debtText));
-    const parsedNext = nextText.trim() === "" ? 0 : roundMoney(Number(nextText));
-    if (!Number.isFinite(parsedDebt) || parsedDebt < 0 || !Number.isFinite(parsedNext) || parsedNext < 0) {
-      setError("請輸入 0 或正數的金額");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await setCreditCardPendingDebt(
-        bookId,
-        selectedCard.account.id,
-        parsedDebt,
-        undefined,
-        parsedNext,
-      );
-      void runSync();
-      onUpdated(
-        `已更新「${selectedCard.account.name}」：本期待繳 ${formatMoney(parsedDebt, currency)}、下期累積 ${formatMoney(parsedNext, currency)}（存款未扣）`,
-      );
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err, "更新待繳卡費失敗"));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title="校正卡費"
-      description="照銀行帳單校正，不會扣存款"
-    >
-      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3.5">
-        <label className="block">
-          <span className="mb-1 block text-xs text-[var(--muted)]">
-            信用卡帳戶
-          </span>
-          <select
-            value={selectedCard?.account.id ?? ""}
-            onChange={(event) => {
-              const nextId = event.target.value;
-              setCreditAccountId(nextId);
-              const nextCard = creditCards.find(
-                (item) => item.account.id === nextId,
-              );
-              if (nextCard) {
-                setDebtText(
-                  nextCard.unpaidDebt > 0 ? String(nextCard.unpaidDebt) : "",
-                );
-                setNextText(
-                  nextCard.nextCycleAccrued > 0 ? String(nextCard.nextCycleAccrued) : "",
-                );
-              }
-              setError(null);
-            }}
-            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-          >
-            {creditCards.map((item) => (
-              <option key={item.account.id} value={item.account.id}>
-                {item.account.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs text-[var(--muted)]">
-            本期還沒繳的{dueDate ? `（${formatMonthDay(dueDate)} 截止）` : ""}：已經繳清就填 0
-          </span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={debtText}
-            onChange={(event) => {
-              setDebtText(event.target.value);
-              setError(null);
-            }}
-            placeholder="0"
-            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs text-[var(--muted)]">
-            下期累積{nextStatementDate && nextDue ? `（${formatMonthDay(nextStatementDate)} 結帳、${formatMonthDay(nextDue)} 扣款）` : ""}：銀行 App 的「未出帳」
-          </span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={nextText}
-            onChange={(event) => {
-              setNextText(event.target.value);
-              setError(null);
-            }}
-            placeholder="0"
-            className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base font-semibold tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-          />
-          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--muted)]">
-            結帳日一到，下期累積會自動變成待繳。已記在這張卡的消費會算進去，不會重複。
-          </p>
-        </label>
-
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-
-        <button
-          type="submit"
-          disabled={submitting || !selectedCard}
-          className="min-h-12 w-full rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-sm font-semibold text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-        >
-          {submitting ? "儲存中…" : "儲存（不扣存款）"}
-        </button>
-      </form>
-    </BottomSheet>
-  );
 }
 
 export function HoldingsPage() {
@@ -648,22 +56,25 @@ export function HoldingsPage() {
   const stockTrades = stockTradesQuery.items;
   const accounts = creditSummaryQuery.accounts;
   const creditSummary = creditSummaryQuery.summary;
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState(() => getSyncStatus().status);
   useEffect(
     () => subscribeSyncStatus((status) => setSyncStatus(status)),
     [],
   );
+  // Local data shows at once; a running sync only keeps the placeholder while
+  // this device has nothing yet (first sign-in). Hiding the page on every sync
+  // would also close an open trade form and lose what was typed.
   const loadingLedgerData =
     holdingsQuery.loading ||
     stockTradesQuery.loading ||
     creditSummaryQuery.loading ||
-    syncStatus === "syncing";
+    (syncStatus === "syncing" && holdings.length === 0 && !sheetOpen);
   const confirm = useConfirm();
   const { show } = useToast();
   const currency = book?.currency ?? "TWD";
 
   const [kindFilter, setKindFilter] = useState<HoldingKind | "all">("all");
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [debtSheetOpen, setDebtSheetOpen] = useState(false);
   const [paySheetOpen, setPaySheetOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
@@ -691,10 +102,25 @@ export function HoldingsPage() {
   const twQuotes = useTwQuotes(holdings);
   // Latest quotes (盤中 included) priced in memory only.
   const pricedHoldings = useMemo(() => withQuotePrices(holdings, twQuotes), [holdings, twQuotes]);
+  const pricedStocks = useMemo(
+    () => pricedHoldings
+      .filter((holding) => holding.kind === "stock")
+      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-Hant")),
+    [pricedHoldings],
+  );
   const stockSummary = useMemo(
     () => summarizeStockPortfolio(pricedHoldings, stockTrades, book?.stock_usd_twd_rate ?? 0),
     [pricedHoldings, stockTrades, book?.stock_usd_twd_rate],
   );
+  // 現值 of the shares held; null until every held stock has had a market price.
+  const stockValue = useMemo(() => {
+    const held = stockSummary.positions.filter((position) => position.shares > 0);
+    const priced = held.every((position) =>
+      hasMarketPrice(position, twQuotes.has(String(position.holding.ticker ?? "").toUpperCase())));
+    return held.length > 0 && priced
+      ? roundMoney(held.reduce((sum, position) => sum + heldMarketValue(position), 0))
+      : null;
+  }, [stockSummary, twQuotes]);
   const liquidAssets = useMemo(
     () => holdings.filter((holding) => !holding.deleted_at && (holding.kind === "savings" || holding.kind === "deposit")),
     [holdings],
@@ -727,7 +153,7 @@ export function HoldingsPage() {
   const cathayAvailable = cathaySavings
     ? roundMoney(cathaySavings.amount - creditSummary.reservedForCards - pendingStockNet)
     : null;
-  const today = todayLocal();
+  const today = useTodayLocal();
   const maturingHoldings = useMemo(
     () => getMaturingHoldings(holdings, today),
     [holdings, today],
@@ -794,11 +220,13 @@ export function HoldingsPage() {
   async function handleSubmit(values: HoldingFormValues) {
     try {
       if (editing) {
+        const { amount, ...rest } = values;
         await updateHolding(editing.id, {
-          ...values,
-          amount: values.kind === "stock" ? editing.amount : values.amount,
-          ticker: values.ticker,
+          ...rest,
           market: editing.market ?? "TW",
+          // Leave the balance alone unless it was edited: a settlement or sync
+          // may have moved it while the form was open.
+          ...(values.kind !== "stock" && amount !== editing.amount ? { amount } : {}),
         });
         show(`已更新「${values.name}」`, { variant: "success" });
       } else {
@@ -835,9 +263,9 @@ export function HoldingsPage() {
         action: {
           label: "復原",
           onClick: () => {
-            void restoreHolding(holding.id).then(() => {
-              void runSync();
-            });
+            void restoreHolding(holding.id)
+              .then(() => void runSync())
+              .catch((error) => show(errorMessage(error, "復原失敗"), { variant: "error" }));
           },
         },
       });
@@ -898,13 +326,13 @@ export function HoldingsPage() {
               <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)] sm:text-2xl">
                 {formatMoney(stockSummary.totalCostBasis, currency)}
               </p>
-              <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">股票成本 · {stockSummary.positions.length} 檔</p>
-              {twQuotes.size > 0 && stockSummary.totalCostBasis > 0 ? (
+              <p className="mt-1 text-[11px] leading-snug text-[var(--muted)]">股票成本 · {stockSummary.positions.filter((position) => position.shares > 0).length} 檔</p>
+              {stockValue !== null && stockSummary.totalCostBasis > 0 ? (
                 // 台股慣例：漲紅跌綠 (matches the broker app).
                 <p className="mt-0.5 text-[11px] leading-snug tabular-nums text-[var(--muted)]">
-                  現值 {formatMoney(stockSummary.totalNetMarketValue, currency)} ·{" "}
-                  <span className={stockSummary.netUnrealizedPnl > 0 ? "text-[#DC2626]" : stockSummary.netUnrealizedPnl < 0 ? "text-[#15803D]" : ""}>
-                    <span className="whitespace-nowrap">({stockSummary.netUnrealizedPct < 0 ? MINUS : stockSummary.netUnrealizedPct > 0 ? "+" : ""}{Math.abs(stockSummary.netUnrealizedPct).toFixed(1)}%)</span>
+                  現值 {formatMoney(stockValue, currency)}{" "}
+                  <span className={`whitespace-nowrap font-medium ${pnlTone(stockSummary.netUnrealizedPnl)}`}>
+                    {signedPct(stockSummary.netUnrealizedPct)}
                   </span>
                 </p>
               ) : null}
@@ -927,7 +355,7 @@ export function HoldingsPage() {
               {pendingStockNet !== 0 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--muted)]">股票待交割</span>
-                  <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#15803D]"}`}>{pendingStockNet > 0 ? MINUS : "+"}{formatMoney(Math.abs(pendingStockNet), currency)}</span>
+                  <span className={`font-semibold tabular-nums ${pendingStockNet > 0 ? "text-[#B45309]" : "text-[#15803D]"}`}>{signedMoney(-pendingStockNet, currency)}</span>
                 </div>
               ) : null}
               {creditSummary.totalUnpaidDebt > 0 ? (
@@ -943,14 +371,14 @@ export function HoldingsPage() {
                 </div>
               ) : null}
               <CardStatementDetail summary={creditSummary} currency={currency} />
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              {creditSummary.accounts.length > 0 ? <div className="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onClick={() => setDebtSheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#B45309] shadow-2xs transition hover:bg-[#FEF3C7] active:scale-95">校正卡費</button>
                 <button type="button" onClick={() => setPaySheetOpen(true)} className="flex min-h-11 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 py-2 text-center text-xs font-semibold leading-tight text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95">繳信用卡費</button>
-              </div>
+              </div> : null}
               {summary.monthly > 0 || summary.yearly > 0 ? (
                 <div className="grid grid-cols-2 gap-2 border-t border-[var(--line)] pt-2 text-center">
-                  <div><p className="text-[10px] text-[var(--muted)]">約月息</p><p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.monthly, currency)}</p></div>
-                  <div><p className="text-[10px] text-[var(--muted)]">約年息</p><p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.yearly, currency)}</p></div>
+                  <div><p className="text-[11px] text-[var(--muted)]">約月息</p><p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.monthly, currency)}</p></div>
+                  <div><p className="text-[11px] text-[var(--muted)]">約年息</p><p className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink)]">{formatMoney(summary.yearly, currency)}</p></div>
                 </div>
               ) : null}
             </div>
@@ -995,13 +423,14 @@ export function HoldingsPage() {
               <h2 className="text-sm font-semibold text-[var(--ink)]">
                 {HOLDING_KINDS.find((item) => item.id === kindFilter)?.label} · {kindCounts.get(kindFilter) ?? 0} 項
               </h2>
-              <button type="button" onClick={() => setKindFilter("all")} className="min-h-9 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--muted)]">收合</button>
+              <button type="button" onClick={() => setKindFilter("all")} className="min-h-11 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--muted)]">收合</button>
             </div>
           ) : null}
 
           {kindFilter === "all" ? null : kindFilter === "stock" ? (
             <StockPortfolioPanel
-              holdings={withQuotePrices(visible, twQuotes)}
+              holdings={pricedStocks}
+              trades={stockTrades}
               quotes={twQuotes}
               onEditHolding={openEdit}
               bankHoldings={savingsHoldings}
@@ -1012,133 +441,26 @@ export function HoldingsPage() {
             </p>
           ) : (
             <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {visible.map((holding) => {
-                const interest = holdingInterest(holding);
-                const maturityBadge = getMaturityBadge(holding.maturity_date, today);
-                const availableAmount = cathaySavings?.id === holding.id ? cathayAvailable : null;
-
-                return (
-                  <li
-                    key={holding.id}
-                    className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openEdit(holding)}
-                      aria-label={`編輯 ${holding.name}`}
-                      className="flex w-full items-start gap-3 text-left"
-                    >
-                      <span
-                        className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ background: holding.color || "#0f7a5f" }}
-                        aria-hidden
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[var(--ink)]">
-                          {holding.name}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                          {holdingKindLabel(holding.kind)}
-                          {holding.institution
-                            ? ` · ${holding.institution}`
-                            : ""}
-                          {holding.annual_rate > 0
-                            ? ` · ${formatRate(holding.annual_rate)}`
-                            : ""}
-                        </span>
-                        {maturityBadge ? (
-                          <span className="mt-1 block">
-                            <span
-                              className={[
-                                "inline-block rounded-md px-1.5 py-0.5 text-[10px] tabular-nums",
-                                maturityBadge.isUrgent
-                                  ? maturityBadge.status === "overdue"
-                                    ? "border border-[#FECDD3] bg-[#FFF1F2] font-semibold text-[#E11D48]"
-                                    : maturityBadge.status === "today"
-                                      ? "border border-[#BFDBFE] bg-[#F0F7FF] font-semibold text-[#2563EB]"
-                                      : "border border-[#DBEAFE] bg-white font-medium text-[#1D4ED8]"
-                                  : "border border-[var(--line)] bg-[var(--paper)] text-[var(--muted)]",
-                              ].join(" ")}
-                            >
-                              {maturityBadge.label}
-                            </span>
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 text-right">
-                        {availableAmount != null ? (
-                          <>
-                            <span className="block text-[10px] text-[var(--muted)]">可用餘額</span>
-                            <span className={`block text-sm font-semibold tabular-nums ${availableAmount < 0 ? "text-rose-700" : "text-[var(--ink)]"}`}>
-                              {formatMoney(availableAmount, currency)}
-                            </span>
-                            <span className="block text-[11px] text-[var(--muted)]">
-                              已預留待繳卡費與待交割（下期卡費結帳後才預留）
-                            </span>
-                            <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
-                              帳戶餘額 {formatMoney(holding.amount, currency)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
-                            {formatMoney(holding.amount, currency)}
-                          </span>
-                        )}
-                        {interest.monthly > 0 ? (
-                          <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
-                            約月 {formatMoney(interest.monthly, currency)}
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--line)] pt-2.5">
-                      {holding.kind !== "stock" ? <button
-                        type="button"
-                        onClick={() => setPreview(holding)}
-                        className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
-                      >
-                        利息明細
-                      </button> : null}
-                      {interest.monthly > 0 ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleRecordInterest(holding, "month")
-                            }
-                            className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
-                          >
-                            記入月息
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleRecordInterest(holding, "year")
-                            }
-                            className="min-h-9 rounded-lg border border-[#A7DCC7] bg-[#F0F8F4] px-3 text-xs font-medium text-[#08785C] transition hover:bg-[#E9F5F0] active:scale-95"
-                          >
-                            記入年息
-                          </button>
-                        </>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(holding)}
-                        className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#556377] transition hover:text-[#E11D48] active:scale-95"
-                      >
-                        刪除
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
+              {visible.map((holding) => (
+                <SavingsHoldingCard
+                  key={holding.id}
+                  holding={holding}
+                  currency={currency}
+                  today={today}
+                  available={cathaySavings?.id === holding.id ? cathayAvailable : null}
+                  onEdit={openEdit}
+                  onPreview={setPreview}
+                  onRecordInterest={(item, period) => void handleRecordInterest(item, period)}
+                  onDelete={(item) => void handleDelete(item)}
+                />
+              ))}
             </ul>
           )}
 
           <button
             type="button"
             onClick={openCreate}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 py-3 text-sm font-semibold text-[#08785C]"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#A7DCC7] bg-[#E9F5F0] px-4 py-3 text-sm font-semibold text-[#08785C] transition hover:bg-[#DDF0E8] active:scale-[0.99]"
           >
             <span aria-hidden className="text-lg leading-none">
               +

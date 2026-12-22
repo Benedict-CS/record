@@ -168,7 +168,7 @@ export function DividendNoticeCard({
               <button
                 type="button"
                 onClick={() => dismiss(eventKey(event))}
-                className="min-h-7 px-1 text-[10px] text-[var(--muted)] hover:text-[var(--ink)]"
+                className="min-h-9 px-2 text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
               >
                 不用提醒
               </button>
