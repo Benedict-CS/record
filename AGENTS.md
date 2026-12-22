@@ -11,9 +11,13 @@ Useful paths:
 - Recurring posts: `src/lib/db/recurring-post.ts`
 - Reports / year range: `src/components/ReportsPage.tsx`, `src/lib/period-jump.ts`
 - Sync: `src/lib/sync/engine.ts`
-- Migrations: `supabase/migrations/` (`001` … `022`)
+- Migrations: `supabase/migrations/` (`001` … `031`; add the next number, never edit an applied file)
+- API routes: `src/app/api/` (quotes, FX, dividends, two crons); quote rules in `src/lib/quotes/`
+- Push: `src/lib/push/`; service worker hooks: `worker/index.js`, caching rules: `next.config.ts`
 
-Deploy with `npm run deploy`. Prefer reading Next.js docs under `node_modules/next/dist/docs/` when APIs differ from older Next.js.
+Release: one push to `main`; Vercel builds production from Git. Do not push feature branches and do not also run `npm run deploy` (that makes a second production deployment). Every service is on a free plan: cache external calls, never add polling, write to Supabase only when a value changed.
+
+Prefer reading Next.js docs under `node_modules/next/dist/docs/` when APIs differ from older Next.js.
 
 ## ⚠️ 核心設計美學與自檢鐵則（Core Craftsmanship & Design Guidelines）
 
@@ -34,7 +38,7 @@ Deploy with `npm run deploy`. Prefer reading Next.js docs under `node_modules/ne
    - 預算頁預設以「年預算」為準。頂部摘要只顯示 `實際花掉（不含扣住）`，不顯示「含請客」。
    - 定期扣款到達日期時必須自動入帳。
 5. **工程自檢鐵則**：
-   - 每次提交前必須跑 `npm test`（32 測試全過）與 `npm run build`（打包編譯零錯誤）。
+   - 每次提交前必須跑 `npm test`（全部通過；新增的測試檔要加進 `package.json` 的 `test`）、`npx tsc --noEmit -p .`、`npm run lint` 與 `npm run build`（零錯誤）。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

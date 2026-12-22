@@ -1,53 +1,43 @@
 /**
- * Local health check for Record: unit tests + TypeScript.
- * Used by the agent loop; keep fast and deterministic.
+ * Local health check for Record: every file of `npm test` + TypeScript.
+ * Unlike `npm test` it does not stop at the first failure.
  */
-const { spawnSync } = require("child_process");
+const { execFile } = require("child_process");
+const os = require("os");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
-const tests = [
-  "src/lib/money.test.ts",
-  "src/lib/day-order.test.ts",
-  "src/lib/category-order.test.ts",
-  "src/lib/month-summary.test.ts",
-  "src/lib/reimbursement.test.ts",
-];
+// package.json is the only list of tests, so this check cannot fall behind it.
+const tests = require("../package.json").scripts.test.match(/src\/\S+\.test\.ts/g) ?? [];
 
-let failed = 0;
-for (const file of tests) {
-  const r = spawnSync("npx", ["--yes", "tsx", file], {
-    cwd: root,
-    encoding: "utf8",
-    shell: true,
+function run(name, command) {
+  return new Promise((resolve) => {
+    execFile(command, { cwd: root, encoding: "utf8", shell: true }, (error, stdout, stderr) => {
+      if (error) console.error(`FAIL ${name}\n${stdout}${stderr}`);
+      else console.log(`OK ${name}`);
+      resolve(!error);
+    });
   });
-  if (r.status !== 0) {
-    failed += 1;
-    console.error(`FAIL ${file}`);
-    if (r.stdout) console.error(r.stdout);
-    if (r.stderr) console.error(r.stderr);
-  } else {
-    console.log(`OK ${file}`);
+}
+
+async function main() {
+  const jobs = [
+    ["tsc", "npx tsc --noEmit -p ."],
+    ...tests.map((file) => [file, `npx --yes tsx ${file}`]),
+  ];
+  let failed = tests.length === 0 ? 1 : 0;
+  if (failed) console.error("FAIL no tests found in package.json");
+  const worker = async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      if (!(await run(...job))) failed += 1;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, worker));
+  if (failed > 0) {
+    console.error(`HEALTH_FAIL count=${failed}`);
+    process.exit(1);
   }
+  console.log("HEALTH_OK");
 }
 
-const tsc = spawnSync("npx", ["tsc", "--noEmit"], {
-  cwd: root,
-  encoding: "utf8",
-  shell: true,
-});
-if (tsc.status !== 0) {
-  failed += 1;
-  console.error("FAIL tsc");
-  if (tsc.stdout) console.error(tsc.stdout);
-  if (tsc.stderr) console.error(tsc.stderr);
-} else {
-  console.log("OK tsc");
-}
-
-if (failed > 0) {
-  console.error(`HEALTH_FAIL count=${failed}`);
-  process.exit(1);
-}
-console.log("HEALTH_OK");
-process.exit(0);
+void main();

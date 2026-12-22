@@ -94,6 +94,15 @@
 | 20 | `supabase/migrations/020_laundry_tag.sql` |
 | 21 | `supabase/migrations/021_haircut_laundry_categories.sql` |
 | 22 | `supabase/migrations/022_annual_budgets.sql` |
+| 23 | `supabase/migrations/023_borrowed_debt.sql` |
+| 24 | `supabase/migrations/024_transaction_discount.sql` |
+| 25 | `supabase/migrations/025_template_holding.sql` |
+| 26 | `supabase/migrations/026_fees_and_stocks.sql` |
+| 27 | `supabase/migrations/027_stock_markets_and_usd.sql` |
+| 28 | `supabase/migrations/028_reimbursement_holding.sql` |
+| 29 | `supabase/migrations/029_stale_write_guard.sql` |
+| 30 | `supabase/migrations/030_card_unbilled.sql` |
+| 31 | `supabase/migrations/031_reminder_digest.sql` |
 
 **每個檔案的操作步驟：**
 
@@ -104,7 +113,9 @@
 5. 確認右下角顯示成功（Success / 無錯誤）。
 6. 再開一個 **New query**，對下一份檔案重複同樣步驟。
 
-執行完成後應有：`accounts`、`categories`、`transactions`、`budgets`、`books`、`templates`、`holdings`、`recurring_rules`，以及各表的 RLS 政策；`003` 會替子表加上 `book_id`；`005` 是存款／資產（定存、基金、電子錢包）；`006` 為交易「扣住（hold）」欄位（`hold_status`、`release_transaction_id`）；`007` 為待報銷；`008` 為銀行支出連動存款的 `transactions.holding_id`。如果專案早已跑過前面幾份，只要補跑尚未執行的遷移即可。銀行支出選活存／定存扣款之前，必須先跑 `008`，否則這類交易上傳會失敗。`009` 把既有帳號 `ben111611@gmail.com` 改成帳號名稱 `benedict`（同一個人、同一本帳、密碼不變）。請在任何人用「benedict」註冊之前跑完，否則名稱會被佔走。`010` 為支出的請客標籤 `transactions.tag`。沒跑之前，標籤只留在這台裝置，同步會略過這個欄位。`011` 為每月固定扣款與定期定額。`012`–`015` 補結束月份、扣住金額／名稱、以及每月固定收入。沒跑這些之前，規則只留在這台裝置，其他帳目仍會照常同步。`016` 讓登入者可以刪除自己的雲端帳號。沒跑之前，App 裡的「刪除帳號」會失敗，雲端資料還在。`017` 存提醒時間與 Web Push 訂閱；沒跑之前，關掉 App 後的雲端推播不會生效，本機卡片與通知仍可用。`018` 為收據照片與分帳；沒跑之前照片只留在這台裝置，分帳同步會略過。`019`–`020` 為剪頭髮與洗衣交易標籤。`021` 將剪頭髮與洗衣升級為獨立分類，並將過往紀錄自動對應與遷移。`022` 支援整年年預算（放寬 `budgets.month` 允許 `0` 代表年預算）。
+執行完成後應有：`accounts`、`categories`、`transactions`、`budgets`、`books`、`templates`、`holdings`、`recurring_rules`，以及各表的 RLS 政策；`003` 會替子表加上 `book_id`；`005` 是存款／資產（定存、基金、電子錢包）；`006` 為交易「扣住（hold）」欄位（`hold_status`、`release_transaction_id`）；`007` 為待報銷；`008` 為銀行支出連動存款的 `transactions.holding_id`。如果專案早已跑過前面幾份，只要補跑尚未執行的遷移即可。銀行支出選活存／定存扣款之前，必須先跑 `008`，否則這類交易上傳會失敗。`009` 把既有帳號 `ben111611@gmail.com` 改成帳號名稱 `benedict`（同一個人、同一本帳、密碼不變）。請在任何人用「benedict」註冊之前跑完，否則名稱會被佔走。`010` 為支出的請客標籤 `transactions.tag`。沒跑之前，標籤只留在這台裝置，同步會略過這個欄位。`011` 為每月固定扣款與定期定額。`012`–`015` 補結束月份、扣住金額／名稱、以及每月固定收入。沒跑這些之前，規則只留在這台裝置，其他帳目仍會照常同步。`016` 讓登入者可以刪除自己的雲端帳號。沒跑之前，App 裡的「刪除帳號」會失敗，雲端資料還在。`017` 存提醒時間與 Web Push 訂閱；沒跑之前，關掉 App 後的雲端推播不會生效，本機卡片與通知仍可用。`018` 為收據照片與分帳；沒跑之前照片只留在這台裝置，分帳同步會略過。`019`–`020` 為剪頭髮與洗衣交易標籤。`021` 將剪頭髮與洗衣升級為獨立分類，並將過往紀錄自動對應與遷移。`022` 支援整年年預算（放寬 `budgets.month` 允許 `0` 代表年預算）。`023` 他人先墊待還；`024` 折扣；`025` 範本連動存款；`026`–`027` 手續費、股票交易、美股與匯率；`028` 報銷入帳的活存；`029` 雲端擋掉較舊的覆寫；`030` 信用卡未出帳金額；`031` 早上推播的主題選擇。
+
+> `027` 不能重跑：第二次會出現 `constraint "holdings_stock_market_check" already exists`，代表已經執行過，跳過即可。
 
 ---
 
@@ -206,10 +217,11 @@ npm run dev
 | `VAPID_PRIVATE_KEY` | 同一組的 Private Key（不要放前端） | Production **與** Preview |
 | `VAPID_SUBJECT` | `mailto:你的信箱` 或網站 URL | Production **與** Preview |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API → **service_role**（只放 Vercel，不要 `NEXT_PUBLIC_`） | Production **與** Preview |
-| `CRON_SECRET` | 自訂一串亂數，保護 `/api/cron/reminders` | Production **與** Preview |
+| `CRON_SECRET` | 自訂一串亂數，保護 `/api/cron/*`；沒設定時一律拒絕 | Production |
+| `FINNHUB_API_KEY` | finnhub.io 免費金鑰（可選，美股報價才需要；不要 `NEXT_PUBLIC_`） | Production **與** Preview |
 
 請勾選 **Production** 與 **Preview**，避免 Preview 部署無法登入／同步。  
-Web Push 還要在 Supabase 跑 `017`。Vercel Hobby 的 cron 一天只會跑一次；有 Pro 才是每小時對一次時區。
+Web Push 還要在 Supabase 跑 `017`。排程寫在 `vercel.json`：早上約 08:30 的待辦一次，晚上 20:00／21:00／22:00 各一次，只通知選了那個時間的人。Hobby 的 cron 每個排程一天一次，時間可能差到 1 小時。
 
 ### 5.4 部署並複製網域
 
@@ -241,33 +253,28 @@ Web Push 還要在 Supabase 跑 `017`。Vercel Hobby 的 cron 一天只會跑一
 
 ## 7. 之後如何重新部署
 
-### 建議：Vercel CLI（本專案實際使用方式）
+### 平常上線：push `main` 一次
 
-Hobby + 私有 GitHub repo 時，自動部署可能因 commit 作者與專案擁有者不對齊而被擋。因此上線以 CLI 為準：
+1. 先在本機確認全部通過：
 
-```bash
-npm run deploy
-```
+   ```bash
+   npm test
+   npx tsc --noEmit -p .
+   npm run lint
+   npm run build
+   ```
 
-等同：
+2. commit 後 push 到 `main` **一次**。Vercel 會由 Git 自動建置並上線。
+3. Vercel → Deployments 看到 **Ready** 即完成。手機上的 App 會跳出「有新版本已就緒」。
 
-```bash
-vercel deploy --yes --prod --scope team_sGRRuKcFWr48UE0zblZkTCCe
-```
+不要另外 push 功能分支，也不要再跑 `npm run deploy`：兩者都會多出重複的部署。`npm run deploy` 只留給 Git 自動部署故障時手動使用。
 
-`git push` 仍可備份程式到 GitHub；真正上線以 CLI 部署為準。
-
-### Git 自動部署（可選）
-
-若身分已對齊（同一個 GitHub 連 Vercel，且 commit email 正確）：
-
-1. `git add` / `git commit` / `git push` 到連線分支（通常是 `main`）。
-2. Vercel → Deployments 查看 Building → Ready。
+### 只改環境變數
 
 若只改了環境變數、沒改程式：
 
 1. Vercel → Project → **Settings** → **Environment Variables** 更新後儲存。
-2. 再到 **Deployments**，對最新一筆點 **⋯** → **Redeploy**（或再跑一次 `npm run deploy`），讓新變數生效。
+2. 再到 **Deployments**，對最新一筆點 **⋯** → **Redeploy**，讓新變數生效。
 
 ---
 
@@ -287,10 +294,10 @@ vercel deploy --yes --prod --scope team_sGRRuKcFWr48UE0zblZkTCCe
 
 - [ ] Supabase 專案已建立  
 - [ ] 已複製 **Project URL** 與 **anon public**（不是 service_role）  
-- [ ] SQL Editor 已依序執行 `001` → `018`
+- [ ] SQL Editor 已依序執行 `001` → `031`
 - [ ] Authentication → Providers → Email 已啟用  
 - [ ] Redirect URLs 含 localhost 與正式網域 `/auth/callback`  
 - [ ] 本機 `.env.local` 已填兩行 `NEXT_PUBLIC_*`  
 - [ ] Vercel 已設定相同兩行環境變數（Production + Preview）  
 - [ ] 部署後已把正式網域加回 Supabase Redirect URLs  
-- [ ] 上線用 `npm run deploy`（或等同 CLI）確認 Ready 
+- [ ] push `main` 一次，Vercel Deployments 顯示 Ready 

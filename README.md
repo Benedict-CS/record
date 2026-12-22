@@ -31,10 +31,11 @@ Live site: https://record.benedicttiong.site
 - Monthly budgets; amount keypad (amount **0** allowed, e.g. 請客)
 - CSV export; JSON backup; import 豬豬記帳 history into the TWD book (through 2025; occupied months skipped)
 - Privacy page + delete signed-in account (`/privacy`, `/delete-account`)
-- Daily reminder at a chosen time: home card「今天記了沒」plus an optional system notification. Signed-in devices can also get a Web Push after migration `017` and VAPID env vars (still not a guaranteed alarm on a free Vercel cron)
+- Daily reminder at a chosen time: home card「今天記了沒」plus an optional system notification. Signed-in devices can also get Web Push with the app closed: a morning digest (buy days, card bill) and the evening reminder at 20:00, 21:00 or 22:00. A free Vercel cron can be up to an hour off
 - Receipt photo on a booking (local first; Storage upload after `018`)
 - Split an expense with named shares
 - Compact `/today` page + PWA shortcut (not a real iOS home-screen widget)
+- **Stocks** — 台股 and US holdings with FIFO cost, settlement, dividends, and daily or intraday quotes
 - Installable PWA · light UI only (**no dark mode**)
 
 ## Local setup
@@ -51,7 +52,7 @@ npm install
 cp .env.example .env.local
 ```
 
-3. In the [Supabase SQL Editor](https://supabase.com/dashboard), run migrations **in order** `001` → `022` (see [SETUP.md](SETUP.md)).
+3. In the [Supabase SQL Editor](https://supabase.com/dashboard), run migrations **in order** `001` → `031` (see [SETUP.md](SETUP.md)).
 
 4. Enable **Email** auth in Supabase. Add redirect URL:
 
@@ -66,17 +67,40 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). You can record money without signing in; data stays in the browser.
 
-## Vercel deploy
+## Release
 
-Preferred (CLI):
+Push to `main` once. The Git integration builds and publishes production; do not push feature branches or also run `npm run deploy`, which would create a second production deployment. Before pushing:
 
 ```bash
-npm run deploy
+npm test
+npx tsc --noEmit -p .
+npm run lint
+npm run build
 ```
 
-Env vars (Production + Preview): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+Env vars are listed in [SETUP.md](SETUP.md#53-環境變數一定要加). Only the two Supabase ones are required.
 
-Hobby + a private GitHub repo may block Git auto-deploy when the commit author is not the Vercel project owner. Push still backs up the repo; production follows the CLI.
+## Server routes
+
+Everything else runs in the browser. All routes are free-tier friendly: answers are cached on the CDN, and the app asks only when a newer price should exist.
+
+| Route | Source | CDN cache |
+|-------|--------|-----------|
+| `/api/quotes/tw?codes=` | TWSE after-trading file (OpenAPI copy as fallback) | 30 min; 10 min while today's close is still to come; 5 min if a code is missing |
+| `/api/quotes/tw?codes=&live=1` | TWSE intraday | 60 s |
+| `/api/quotes/us?symbols=` | Finnhub (`FINNHUB_API_KEY`) | same as above; 60 s while New York trades |
+| `/api/fx/usdtwd` | open.er-api.com | 12 h |
+| `/api/dividends/tw?codes=` | TWSE ex-dividend notices | 6 h |
+| `/api/cron/digest`, `/api/cron/reminders?slot=` | Vercel Cron, `Authorization: Bearer $CRON_SECRET` only | none |
+
+Parameters must be sorted and exact, otherwise the answer is 400 (a variant would bypass the CDN cache).
+
+## Offline and updates
+
+- Pages are static shells; the data is in IndexedDB. `worker/index.js` downloads the main pages with every release and swaps them in when the new worker activates, so offline pages always match the stored scripts.
+- Page requests try the network first and use the stored copy after 4 seconds. `/api/`, `/auth/` and Supabase are never cached by the worker.
+- A new version activates by itself; the open page then shows「有新版本已就緒」and reloads only when tapped.
+- Icons come from `node scripts/generate-icons.mjs`.
 
 ## Sync model
 
@@ -94,5 +118,5 @@ npm run build
 npm run start
 npm run lint
 npm run test
-npm run deploy
+npm run health   # tests + TypeScript, one line per file
 ```

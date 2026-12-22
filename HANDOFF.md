@@ -1,19 +1,20 @@
 # Record 專案交接紀錄
 
-最後更新：2026-12-10（Asia/Taipei）
+最後更新：2026-12-23（Asia/Taipei）
 
-本文記錄本輪功能、資料庫操作狀態與容易重複踩到的坑。接手前請先看 Git 狀態與下方「尚未完成」；不要假設功能已部署。
+接手前先看這一節；下面是依日期的歷史紀錄，當時的「尚未完成」多半已處理。每一輪的細節在 `docs/IMPROVEMENT_LOG.md`。
 
-## Git／部署狀態
+## 目前狀態
 
-- 工作分支：`codex/stock-portfolio`
-- 分支目前 HEAD：`e7b610e Add credit and investment calendar schedules`
-- 前一筆本地 commit：`ba09bbd Link reimbursements to cash and show funding reminders`
-- 上述兩個 commit 尚未 push；Vercel 尚未 deploy。
-- `src/lib/taiwan-business-day.ts` 目前有未提交修改（新增假日及台股休市日處理）。
-- 尚未有本輪功能的生產環境驗收。
+- 上線方式：驗證（`npm test`、`npx tsc --noEmit -p .`、`npm run lint`、`npm run build`）後 push `main` 一次，由 Vercel Git 自動部署。不 push 功能分支，不另外跑 `npm run deploy`。
+- Migration 檔案為 `001`–`031`。`001`–`029` 已確認套用在正式資料庫；`030`、`031` 隨功能上線，本檔沒有查核紀錄，需要時用 Supabase Migration History 確認。`027` 不可重跑。
+- 推播、cron、美股報價需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
+- 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
+- 憑證不寫進 Git、文件、終端輸出或部署紀錄；對話中貼過的憑證若仍有效，建議輪替。
 
-## 已完成的程式變更（在本地分支）
+# 歷史紀錄
+
+## 2026-12-10 以前的變更
 
 ### 報銷入帳與撤銷
 
@@ -46,7 +47,7 @@
 - 此前 `npx supabase projects list` 回報 `AccessTokenRequired`；目前沒有確認 CLI 登入成功。可由 Supabase Dashboard → SQL Editor 執行 migration。
 - Migration 028 尚未確認套用到遠端 DB。部署會讓新程式開始讀寫該欄位；先確認 migration 再部署，避免遠端 schema 缺欄位。
 
-## 尚未完成／接手順序
+## 接手順序（2026-12-10 當時；已完成）
 
 1. 檢視 `src/lib/taiwan-business-day.ts` 未提交修改，確認 CalendarPage 的 0050 排程使用台股休市日 helper（`monthlyTaiwanStockTradingDay`），信用卡與 VOO 則使用銀行營業日 helper。
 2. 更新並執行日曆日期測試；特別覆蓋週末、銀行假日、台股額外休市日。
@@ -217,3 +218,13 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - `recomputeStockPosition` now uses FIFO lots (same-day buys before sells); matches 國泰 庫存成本 (test in stocks.test.ts). `resyncStockHoldings(bookId)` runs on panel mount and rewrites stored cost fields only when they differ.
 - US (複委託) trades can be saved as pending 圈存: `total_amount` is the 圈存/estimate; `dueStockSettlements` skips US holdings; `confirmUsStockTrade(tradeId, actualTwd)` sets the real TWD + fx and settles. `awaitsTwdConfirmation(trade, holding)` drives the UI (圈存中 block, ≈ amounts).
 - Deep link `buyStock` accepts a ticker and prefill params shares/price/fee/twd. Fixed rAF-cancel bug that dropped deep-linked sheets.
+
+## 2026-12-23 night pass: server routes, service worker, icons, docs
+
+- Cron (`src/lib/push/dispatch.ts`): a failed query used to look like "no rows", so a Supabase error could send 「今天還沒記」 wrongly; now that user is skipped and counted in `failed` (HTTP 500 in the cron log). Card rows and trades are paged past PostgREST's 1000-row limit, otherwise the pushed bill amount would drift once the card has more history. One user's error no longer stops the rest. Pushes expire the same day (TTL).
+- Morning and evening pushes have separate tags; the evening one used to replace the unread morning one without alerting.
+- Service worker: every release re-downloads the 14 main pages and drops the old build's HTML. Before, HTML from the previous build stayed cached while its scripts were removed, so offline it could open blank. Pages also stay available offline for 30 days instead of 1, and fall back to the stored copy after 4 s on a bad connection. `/api/` is no longer cached by the worker. Cost: 14 static CDN files per device per release.
+- Quotes: on an unplanned closure the last session is not labelled 盤中; a failing source is asked every 5 minutes instead of every minute; while today's close is pending the CDN keeps yesterday's for 10 minutes only and never serves it stale.
+- Security headers for all responses in `next.config.ts`.
+- Icons: same ring mark, centred and anti-aliased; `scripts/generate-icons.mjs` now generates what is actually used.
+- Verified with unit tests (stubbed fetch / fake database) and Chrome offline and update runs against a local production build. Real push delivery and the live upstreams were not exercised.
