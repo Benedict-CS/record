@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { User } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import {
   accountNameError,
   normalizeAccountName,
@@ -63,8 +63,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
 
     // 1. Read cached local session immediately (~2ms) so offline / weak-network boots never hang
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
+      if (!data.session && isAuthRetryableFetchError(error)) {
+        // Offline with an expired token: the session is still stored and will
+        // refresh once the network is back. This is not a sign-out, so keep
+        // showing this account's ledger instead of an empty logged-out one.
+        setAuthResolved(true);
+        return;
+      }
       const sessionUser = data.session?.user ?? null;
       setOwnerId(sessionUser?.id ?? null);
       setUser(sessionUser);
@@ -94,6 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       const next = session?.user ?? null;
+      // Also sent when the refresh merely failed offline; getSession above
+      // knows which it was. A real sign-out arrives as SIGNED_OUT.
+      if (!next && event === "INITIAL_SESSION") return;
       setOwnerId(next?.id ?? null);
       setUser(next);
       setAuthResolved(true);
