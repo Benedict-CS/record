@@ -3,7 +3,8 @@ import { roundMoney } from "@/lib/calculator";
 import { getClientId } from "@/lib/client-id";
 import { getOwnerId } from "@/lib/db/owner";
 import { db } from "@/lib/db/schema";
-import { formatMoney, isIsoDate } from "@/lib/format";
+import { pullBeforeAutoWrites } from "@/lib/sync/engine";
+import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
 import {
   computeTradeTotal,
   defaultSettlementDate,
@@ -340,14 +341,11 @@ export async function settleDueStockTrades(
   bookId: string,
   today: string,
 ): Promise<number> {
-  const trades = await db.stock_trades.where("book_id").equals(bookId).toArray();
-  const usHoldingIds = new Set(
-    (await db.holdings.where("book_id").equals(bookId).toArray())
-      .filter((holding) => holding.kind === "stock" && holding.market === "US")
-      .map((holding) => holding.id),
-  );
+  const due = await listDueStockSettlements(bookId, today);
+  await pullBeforeAutoWrites(due.map((trade) => `trade:${trade.id}`));
   let settled = 0;
-  for (const trade of dueStockSettlements(trades, today, usHoldingIds)) {
+  // Read again: the pull may show another device has settled them already.
+  for (const trade of due.length === 0 ? [] : await listDueStockSettlements(bookId, today)) {
     try {
       await settleStockTrade(trade.id);
       settled += 1;
@@ -356,6 +354,20 @@ export async function settleDueStockTrades(
     }
   }
   return settled;
+}
+
+/** Pending trades the automatic settlement would move money for now. */
+async function listDueStockSettlements(
+  bookId: string,
+  today: string,
+): Promise<StockTrade[]> {
+  const trades = await db.stock_trades.where("book_id").equals(bookId).toArray();
+  const usHoldingIds = new Set(
+    (await db.holdings.where("book_id").equals(bookId).toArray())
+      .filter((holding) => holding.kind === "stock" && holding.market === "US")
+      .map((holding) => holding.id),
+  );
+  return dueStockSettlements(trades, today, usHoldingIds);
 }
 
 /** Undo a settlement: restore the pre-settlement bank balance and keep the trade on record. */
@@ -707,7 +719,7 @@ export async function createStockHolding(
     amount: 0,
     annual_rate: 0,
     compounding: "none",
-    start_date: nowIso().slice(0, 10),
+    start_date: todayLocal(),
     maturity_date: null,
     note: input.note?.trim() ?? "",
     color: input.color ?? "#2563eb",

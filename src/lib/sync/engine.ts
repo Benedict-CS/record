@@ -11,12 +11,14 @@ import { db } from "@/lib/db/schema";
 import {
   FULL_PULL_VERSION,
   PULL_PAGE_SIZE,
+  autoWriteNeedsPull,
   fullPullIsDue,
   incrementalSince,
   needsFullCloudPull,
   pullIsFresh,
   takePullPage,
 } from "@/lib/sync/pull-page";
+import { emptyTwinHoldings, lastEditedBefore } from "@/lib/sync/legacy-cleanup";
 import { withTabLockOrSkip } from "@/lib/sync/tab-lock";
 import {
   missingColumnName,
@@ -106,16 +108,11 @@ let initialSyncSettled = false;
 const settledWaiters = new Set<() => void>();
 
 /**
- * True once this session's first sync attempt finished (synced, failed,
- * offline or signed out). Automatic writers (recurring posts, settlements,
- * quote prices) wait for it so they never act on stale local data and then
+ * Resolves when this session's first sync attempt finished (synced, failed,
+ * offline or signed out), or after `timeoutMs` at the latest. Automatic
+ * writers wait for it so they never act on stale local data and then
  * overwrite newer cloud rows with a fresh timestamp.
  */
-export function isInitialSyncSettled() {
-  return initialSyncSettled;
-}
-
-/** Resolves when the first sync settles, or after `timeoutMs` at the latest. */
 export function whenInitialSyncSettled(timeoutMs = 20_000): Promise<void> {
   if (initialSyncSettled) return Promise.resolve();
   return new Promise<void>((resolve) => {
@@ -127,6 +124,42 @@ export function whenInitialSyncSettled(timeoutMs = 20_000): Promise<void> {
     const timer = setTimeout(done, timeoutMs);
     settledWaiters.add(done);
   });
+}
+
+const autoWriteAsked = new Set<string>();
+
+/**
+ * Call right before automatic writes with one key per item that is due.
+ * Pulls first when this device's data is old (see autoWriteNeedsPull); gives
+ * up waiting after `timeoutMs` so a hung request cannot block posting forever.
+ */
+export async function pullBeforeAutoWrites(
+  dueKeys: readonly string[],
+  timeoutMs = 20_000,
+): Promise<void> {
+  const ownerId = getOwnerId();
+  if (!ownerId || !dueKeys.length || !isSupabaseConfigured()) return;
+  const keys = dueKeys.map((key) => `${ownerId}:${key}`);
+  const needed = autoWriteNeedsPull({
+    signedIn: true,
+    online: navigator.onLine,
+    dueKeys: keys,
+    askedKeys: autoWriteAsked,
+    state: await db.sync_state.get(syncStateKey(ownerId)),
+    nowMs: Date.now(),
+  });
+  if (!needed) return;
+  keys.forEach((key) => autoWriteAsked.add(key));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    // Joining a sync already under way is enough: it started with a pull, and
+    // runSync() would queue a second round after it.
+    inFlight ?? runSync(),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer);
 }
 
 function setStatus(status: SyncUiStatus, message?: string) {
@@ -304,33 +337,35 @@ async function collapseDuplicateBooks() {
   await dedupeSeedDuplicates();
 }
 
-/** Keep one holding per book+name+kind+institution; prefer higher principal. */
+/** Drop empty seed twins that landed next to a real holding of the same name. */
 async function collapseDuplicateHoldings(userId: string) {
   const live = (await db.holdings.toArray()).filter(
     (row) => !row.deleted_at && row.user_id === userId,
   );
-  const groups = new Map<string, typeof live>();
-  for (const row of live) {
-    const key = `${row.book_id}\0${row.kind}\0${row.name.trim()}\0${(row.institution ?? "").trim()}`;
-    const list = groups.get(key) ?? [];
-    list.push(row);
-    groups.set(key, list);
+  const extras = emptyTwinHoldings(live);
+  if (!extras.length) return;
+
+  // An emptied account that rows still point at is not a leftover shell.
+  const linked = new Set<string | null | undefined>();
+  for (const row of await db.transactions.toArray()) {
+    if (row.deleted_at) continue;
+    linked.add(row.holding_id).add(row.target_holding_id).add(row.reimbursement_holding_id);
+  }
+  for (const row of await db.stock_trades.toArray()) {
+    if (!row.deleted_at) linked.add(row.holding_id).add(row.bank_holding_id);
+  }
+  for (const row of await db.recurring_rules.toArray()) {
+    if (!row.deleted_at) linked.add(row.holding_id).add(row.target_holding_id);
   }
 
   const stamp = new Date().toISOString();
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
-    group.sort((a, b) => {
-      if (b.amount !== a.amount) return b.amount - a.amount;
-      return b.updated_at.localeCompare(a.updated_at);
+  for (const extra of extras) {
+    if (linked.has(extra.id)) continue;
+    await db.holdings.update(extra.id, {
+      deleted_at: stamp,
+      updated_at: stamp,
+      sync_status: "pending",
     });
-    for (const extra of group.slice(1)) {
-      await db.holdings.update(extra.id, {
-        deleted_at: stamp,
-        updated_at: stamp,
-        sync_status: "pending",
-      });
-    }
   }
 }
 
@@ -352,7 +387,11 @@ async function retireTransfersLocally(userId: string) {
   );
   const transfers = await db.transactions
     .filter(
-      (row) => !row.deleted_at && row.type === "transfer" && row.user_id === userId,
+      (row) =>
+        !row.deleted_at &&
+        row.type === "transfer" &&
+        row.user_id === userId &&
+        lastEditedBefore(row),
     )
     .toArray();
   for (const row of transfers) {
@@ -370,7 +409,11 @@ async function retireTransfersLocally(userId: string) {
   }
   const transferTemplates = await db.templates
     .filter(
-      (row) => !row.deleted_at && row.type === "transfer" && row.user_id === userId,
+      (row) =>
+        !row.deleted_at &&
+        row.type === "transfer" &&
+        row.user_id === userId &&
+        lastEditedBefore(row),
     )
     .toArray();
   for (const row of transferTemplates) {
@@ -402,7 +445,8 @@ async function purgeEmptyHoldings(userId: string) {
       (row) =>
         !row.deleted_at &&
         Number(row.amount) === 0 &&
-        row.user_id === userId,
+        row.user_id === userId &&
+        lastEditedBefore(row),
     )
     .toArray();
   for (const row of empties) {
@@ -430,8 +474,7 @@ async function purgeInventedLocalData(userId: string) {
   const junk = await db.transactions
     .filter((row) => {
       if (row.deleted_at || row.user_id !== userId) return false;
-      if (row.note.includes("示範")) return true;
-      return false;
+      return row.note.includes("示範") && lastEditedBefore(row);
     })
     .toArray();
 
@@ -1793,21 +1836,6 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
   } finally {
     syncing = false;
   }
-}
-
-let mutationSyncTimer: ReturnType<typeof setTimeout> | null = null;
-
-/**
- * Debounced background sync after local mutations so rapid consecutive edits
- * coalesce into a single push/pull cycle, saving Supabase egress & quota.
- */
-export function scheduleMutationSync(delayMs = 1200): void {
-  if (typeof window === "undefined") return;
-  if (mutationSyncTimer) clearTimeout(mutationSyncTimer);
-  mutationSyncTimer = setTimeout(() => {
-    mutationSyncTimer = null;
-    void runSync();
-  }, delayMs);
 }
 
 /** Queue a background sync, throttled for visibility/online auto triggers. */
