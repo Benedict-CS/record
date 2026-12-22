@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { latestTwCloseDate, latestUsCloseDate, shouldRefetchQuotes } from "./market-close";
+import {
+  closeCacheControl,
+  isCloseOverdue,
+  latestTwCloseDate,
+  latestUsCloseDate,
+  markLiveToday,
+  shouldRefetchQuotes,
+} from "./market-close";
 
 // Taipei times (UTC+8).
 const tpe = (iso: string) => new Date(`${iso}+08:00`);
@@ -26,6 +33,25 @@ assert.equal(shouldRefetchQuotes({ cachedDates: ["2026-12-16"], fetchedAt: now -
 assert.equal(shouldRefetchQuotes({ cachedDates: ["2026-12-15"], fetchedAt: now - 2 * hour, expectedDate: "2026-12-16", now }), true);
 // Source not updated yet: retry at most hourly.
 assert.equal(shouldRefetchQuotes({ cachedDates: ["2026-12-15"], fetchedAt: now - 10 * 60 * 1000, expectedDate: "2026-12-16", now }), false);
+
+// Typhoon day: the live feed repeats yesterday's last price → a close, not 盤中.
+const live = (date: string) => ({ code: "0050", date, close: 90, live: true, time: "13:30" });
+assert.deepEqual(markLiveToday([live("2026-12-15")], "TW", tpe("2026-12-16T10:00:00")), [{ code: "0050", date: "2026-12-15", close: 90 }]);
+assert.deepEqual(markLiveToday([live("2026-12-16")], "TW", tpe("2026-12-16T10:00:00")), [live("2026-12-16")]);
+// Taipei 01:00 on the 17th is still the 16th in New York.
+assert.equal(markLiveToday([live("2026-12-16")], "US", tpe("2026-12-17T01:00:00"))[0].live, true);
+
+// Yesterday's close is current until 13:30, overdue after it, and fine all weekend.
+assert.equal(isCloseOverdue("2026-12-15", "TW", tpe("2026-12-16T13:00:00")), false);
+assert.equal(isCloseOverdue("2026-12-15", "TW", tpe("2026-12-16T13:40:00")), true);
+assert.equal(isCloseOverdue("2026-12-16", "TW", tpe("2026-12-16T14:10:00")), false);
+assert.equal(isCloseOverdue("2026-12-18", "TW", tpe("2026-12-20T20:00:00")), false);
+assert.equal(isCloseOverdue("2026-12-16", "US", tpe("2026-12-17T06:00:00")), false);
+assert.equal(isCloseOverdue("2026-12-15", "US", tpe("2026-12-17T06:00:00")), true);
+// An overdue answer must never be served stale; every answer is cached a little.
+assert.ok(!closeCacheControl({ complete: true, overdue: true }).includes("stale"));
+assert.match(closeCacheControl({ complete: true, overdue: false }), /s-maxage=1800/);
+assert.match(closeCacheControl({ complete: false, overdue: false }), /s-maxage=300/);
 
 console.log("market close tests passed");
 

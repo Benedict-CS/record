@@ -3,6 +3,7 @@ import { parseTwseExDividends, TWSE_EX_DIVIDEND_URL } from "@/lib/quotes/twse-di
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 20;
 
 /**
  * GET /api/dividends/tw?codes=0050,0056 → announced upcoming ex-dividend

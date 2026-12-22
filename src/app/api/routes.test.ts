@@ -1,0 +1,106 @@
+/** API routes against a stubbed fetch: no request leaves this process. */
+import assert from "node:assert/strict";
+import { GET as dividends } from "./dividends/tw/route";
+import { GET as fx } from "./fx/usdtwd/route";
+import { GET as tw } from "./quotes/tw/route";
+import { GET as us } from "./quotes/us/route";
+
+let calls: string[] = [];
+function stub(answer: (url: string) => Response | Promise<Response>) {
+  calls = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    calls.push(url);
+    return answer(url);
+  }) as typeof fetch;
+}
+const down = () => stub(() => { throw new Error("network down"); });
+const get = (path: string) => new Request(`https://app.test${path}`);
+const cache = (response: Response) => response.headers.get("cache-control") ?? "";
+const csv = (codes: string[]) => [
+  "日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數",
+  ...codes.map((code) => `"1151216","${code}","名稱","1","1","84.10","86.50","82.05","86.50","1.5000","1"`),
+].join("\r\n");
+
+async function main() {
+  // --- validation happens before any upstream call
+  stub(() => Response.json({}));
+  for (const path of ["", "?codes=", "?codes=0056,0050", "?codes=0050&x=1", "?codes=0050&live=2", "?codes=VOO", "?codes=0050,0050"]) {
+    assert.equal((await tw(get(`/api/quotes/tw${path}`))).status, 400, path);
+  }
+  for (const path of ["", "?symbols=voo", "?symbols=VOO&t=1", "?symbols=VOO,QQQ"]) {
+    assert.equal((await us(get(`/api/quotes/us${path}`))).status, 400, path);
+  }
+  assert.equal((await dividends(get("/api/dividends/tw?codes=0050&x=1"))).status, 400);
+  assert.equal((await fx(get("/api/fx/usdtwd?x=1"))).status, 400);
+  assert.equal(calls.length, 0);
+
+  // --- 台股: website file, then the OpenAPI copy when it is down
+  stub(() => new Response(csv(["0050", "0056"])));
+  let response = await tw(get("/api/quotes/tw?codes=0050,0056"));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).quotes.length, 2);
+  assert.match(cache(response), /s-maxage=/);
+  assert.equal(calls.length, 1);
+
+  stub((url) => url.includes("openapi")
+    ? Response.json([{ Date: "1151216", Code: "0050", Name: "x", ClosingPrice: "86.50", Change: "1.5" }])
+    : new Response("<html>blocked</html>", { status: 403 }));
+  response = await tw(get("/api/quotes/tw?codes=0050"));
+  assert.equal((await response.json()).quotes[0].close, 86.5);
+
+  // A code TWSE does not know: short shared cache, so it cannot hammer the source.
+  stub((url) => (url.includes("openapi") ? Response.json([]) : new Response(csv(["0050"]))));
+  response = await tw(get("/api/quotes/tw?codes=0050,9999"));
+  assert.equal((await response.json()).quotes.length, 1);
+  assert.equal(cache(response), "public, s-maxage=300");
+
+  // --- 盤中 answer whose date is an earlier session is not live
+  stub(() => Response.json({ msgArray: [{ c: "0050", n: "x", z: "86.5", y: "85", d: "20201216", t: "13:30:00" }] }));
+  response = await tw(get("/api/quotes/tw?codes=0050&live=1"));
+  const quote = (await response.json()).quotes[0];
+  assert.equal(quote.date, "2020-12-16");
+  assert.equal(quote.live, undefined);
+
+  // --- 美股
+  delete process.env.FINNHUB_API_KEY;
+  assert.equal((await us(get("/api/quotes/us?symbols=VOO"))).status, 503);
+  process.env.FINNHUB_API_KEY = "test-key";
+  stub((url) => url.includes("QQQ")
+    ? new Response("limit", { status: 429 })
+    : Response.json({ c: 650, d: 1, dp: 0.2, t: Date.parse("2026-12-16T21:00:00Z") / 1000 }));
+  response = await us(get("/api/quotes/us?symbols=QQQ,VOO"));
+  assert.deepEqual((await response.json()).quotes.map((q: { code: string }) => q.code), ["VOO"]);
+  assert.ok(calls.every((url) => !url.includes("test-key")), "the key must not be in a URL");
+  stub(() => new Response("limit", { status: 429 }));
+  response = await us(get("/api/quotes/us?symbols=VOO"));
+  assert.equal(response.status, 502);
+  assert.equal(cache(response), "");
+
+  // --- 匯率: out-of-range or failed data is an error, never a rate
+  stub(() => Response.json({ result: "success", rates: { TWD: 31.23456 }, time_last_update_unix: 1797379200 }));
+  assert.equal((await (await fx(get("/api/fx/usdtwd"))).json()).rate, 31.2346);
+  stub(() => Response.json({ result: "success", rates: { TWD: 0.03 } }));
+  assert.equal((await fx(get("/api/fx/usdtwd"))).status, 502);
+  stub(() => new Response("not json"));
+  assert.equal((await fx(get("/api/fx/usdtwd"))).status, 502);
+
+  // --- everything down: 502 from every route, no throw
+  down();
+  for (const run of [
+    tw(get("/api/quotes/tw?codes=0050")),
+    tw(get("/api/quotes/tw?codes=0050&live=1")),
+    us(get("/api/quotes/us?symbols=VOO")),
+    fx(get("/api/fx/usdtwd")),
+    dividends(get("/api/dividends/tw?codes=0050")),
+  ]) {
+    assert.equal((await run).status, 502);
+  }
+
+  console.log("api route tests passed");
+}
+
+void main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -103,20 +103,33 @@ self.addEventListener("periodicsync", (event) => {
   }
 });
 
+/** The reminder clock must know the push already told the user today. */
+async function markNotifiedToday() {
+  const clock = await readClock();
+  if (!clock) return;
+  await writeClock({ ...clock, notifiedOn: localDateKey(new Date()) });
+}
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try {
-    payload = event.data ? event.data.json() : {};
+    payload = (event.data && event.data.json()) || {};
   } catch {
     payload = { body: event.data ? event.data.text() : "" };
   }
+  const tag = payload.tag || REMINDER_TAG;
   event.waitUntil(
-    self.registration.showNotification(payload.title || REMINDER_TITLE, {
-      body: payload.body || REMINDER_BODY,
-      tag: REMINDER_TAG,
-      icon: "/icons/icon-192.png",
-      data: { url: payload.url || REMINDER_URL },
-    }),
+    self.registration
+      .showNotification(payload.title || REMINDER_TITLE, {
+        body: payload.body || REMINDER_BODY,
+        tag,
+        // Yesterday's unread notification has the same tag: alert again
+        // instead of swapping its text silently.
+        renotify: true,
+        icon: "/icons/icon-192.png",
+        data: { url: payload.url || REMINDER_URL },
+      })
+      .then(() => (tag === REMINDER_TAG ? markNotifiedToday().catch(() => undefined) : undefined)),
   );
 });
 
@@ -128,19 +141,88 @@ self.addEventListener("notificationclick", (event) => {
   ).href;
 
   event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((windows) => {
-        for (const client of windows) {
-          if ("focus" in client) {
-            if ("navigate" in client) {
-              return client.navigate(target).then((next) => (next || client).focus());
-            }
-            return client.focus();
-          }
-        }
-        if (self.clients.openWindow) return self.clients.openWindow(target);
-        return undefined;
-      }),
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const client =
+        windows.find((item) => item.focused) ||
+        windows.find((item) => item.visibilityState === "visible") ||
+        windows[0];
+      if (!client) return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
+      // Already there: a reload would only throw away what is on screen.
+      if (client.url === target || !client.navigate) return client.focus();
+      // navigate() rejects for a window this worker does not control.
+      const next = await client.navigate(target).catch(() => null);
+      return (next || client).focus();
+    })(),
   );
+});
+
+/* ------------------------------------------------------------------ *
+ * Offline copies of the main pages
+ *
+ * Page HTML names the script files of its own build. When a new worker
+ * activates, workbox drops the old build's scripts, so HTML cached by the
+ * old build would open as a blank page offline. Each new worker therefore
+ * downloads the main pages while installing and swaps them in when it takes
+ * over. One request per page per release, all static files from the CDN.
+ * ------------------------------------------------------------------ */
+
+const PAGES_CACHE = "pages";
+const NEXT_PAGES_CACHE = "pages-next";
+/** Caches that can hold HTML / RSC of the previous build, or old API answers. */
+const STALE_CACHES = [PAGES_CACHE, "pages-rsc", "pages-rsc-prefetch", "start-url", "apis"];
+const SHELL_PAGES = [
+  "/",
+  "/calendar",
+  "/holdings",
+  "/reports",
+  "/more",
+  "/today",
+  "/pending",
+  "/search",
+  "/budgets",
+  "/recurring",
+  "/categories",
+  "/settings",
+  "/notifications",
+  "/backup",
+];
+
+async function downloadShellPages() {
+  await caches.delete(NEXT_PAGES_CACHE);
+  const cache = await caches.open(NEXT_PAGES_CACHE);
+  await Promise.all(
+    SHELL_PAGES.map(async (path) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(path, { cache: "no-cache", signal: controller.signal });
+        if (response.ok && !response.redirected) await cache.put(path, response);
+      } catch {
+        // Offline copy missing for this page only; a visit stores it later.
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+}
+
+async function swapShellPages() {
+  await Promise.all(STALE_CACHES.map((name) => caches.delete(name)));
+  const next = await caches.open(NEXT_PAGES_CACHE);
+  const pages = await caches.open(PAGES_CACHE);
+  for (const request of await next.keys()) {
+    const response = await next.match(request);
+    if (response) await pages.put(request, response);
+  }
+  await caches.delete(NEXT_PAGES_CACHE);
+}
+
+// Neither step may block the update itself.
+self.addEventListener("install", (event) => {
+  event.waitUntil(downloadShellPages().catch(() => undefined));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(swapShellPages().catch(() => undefined));
 });

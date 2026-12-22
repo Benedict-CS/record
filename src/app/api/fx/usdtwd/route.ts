@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 20;
 
 /** Free daily reference rates (no key); updated about once a day. */
 const SOURCE = "https://open.er-api.com/v6/latest/USD";

@@ -41,6 +41,55 @@ export function isUsMarketOpen(at: Date = new Date()): boolean {
   return isUsTradingDay(date) && minutes >= 9 * 60 + 30 && minutes < 16 * 60 + 5;
 }
 
+export type Market = "TW" | "US";
+
+/** Today's date where the market trades. */
+export function marketToday(market: Market, at: Date = new Date()): string {
+  return partsIn(market === "TW" ? "Asia/Taipei" : "America/New_York", at).date;
+}
+
+/**
+ * Only a price traded today is 盤中. On an unplanned closure (typhoon day)
+ * the live feeds answer with the last session, which is simply its close.
+ */
+export function markLiveToday<T extends { date: string; live?: boolean; time?: string }>(
+  quotes: readonly T[],
+  market: Market,
+  at: Date = new Date(),
+): T[] {
+  const today = marketToday(market, at);
+  return quotes.map((quote) => {
+    if (quote.date === today) return quote;
+    const close = { ...quote };
+    delete close.live;
+    delete close.time;
+    return close;
+  });
+}
+
+/** Session over (台股 13:30, 美股 16:00) but this quote is from an earlier one. */
+export function isCloseOverdue(newestDate: string, market: Market, at: Date = new Date()): boolean {
+  const { date, minutes } = partsIn(market === "TW" ? "Asia/Taipei" : "America/New_York", at);
+  const closed = minutes >= (market === "TW" ? 13 * 60 + 30 : 16 * 60);
+  const expected = latestCloseDate(date, closed ? 1 : 0, 1, market === "TW" ? isTwTradingDay : isUsTradingDay);
+  return newestDate < expected;
+}
+
+/**
+ * CDN lifetime of a closing-price answer. Complete and current: 30 minutes.
+ * While the new close is still to come: 10 minutes and never served stale,
+ * or the app would be handed yesterday's price again. Incomplete: 5 minutes,
+ * enough to protect the source from repeated requests.
+ */
+export function closeCacheControl(input: { complete: boolean; overdue: boolean }): string {
+  if (!input.complete) return "public, s-maxage=300";
+  if (input.overdue) return "public, s-maxage=600";
+  return "public, s-maxage=1800, stale-while-revalidate=3600";
+}
+
+/** Intraday answers are shared for a minute, complete or not. */
+export const LIVE_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidate=60";
+
 function previousDay(iso: string) {
   const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);

@@ -1,4 +1,10 @@
 import {
+  closeCacheControl,
+  isCloseOverdue,
+  LIVE_CACHE_CONTROL,
+  markLiveToday,
+} from "@/lib/quotes/market-close";
+import {
   normaliseTwCodes,
   parseTwseCsv,
   parseTwseLive,
@@ -11,6 +17,7 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 async function fromWebsiteCsv(codes: string[]): Promise<TwQuote[]> {
   const response = await fetch(TWSE_DAY_ALL_CSV_URL, {
@@ -37,7 +44,7 @@ const newest = (quotes: TwQuote[]) => quotes.reduce((max, q) => (q.date > max ? 
 /**
  * GET /api/quotes/tw?codes=0050,0056 → latest TWSE closing quotes.
  * The website file has the same day's close by mid-afternoon; the OpenAPI
- * copy is the fallback. CDN-cached 30 minutes; no Supabase access, no secrets.
+ * copy is the fallback. CDN-cached (see closeCacheControl); no Supabase access, no secrets.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -62,11 +69,11 @@ export async function GET(request: Request) {
         headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (Record app)" },
         signal: AbortSignal.timeout(8_000),
       });
-      const quotes = response.ok ? parseTwseLive(await response.json(), codes) : [];
+      const quotes = response.ok ? markLiveToday(parseTwseLive(await response.json(), codes), "TW") : [];
       if (quotes.length === 0) return Response.json({ error: "unavailable" }, { status: 502 });
       return Response.json(
         { quotes, source: "TWSE-live", fetchedAt: new Date().toISOString() },
-        { headers: { "Cache-Control": quotes.length === codes.length ? "public, s-maxage=60, stale-while-revalidate=60" : "no-store" } },
+        { headers: { "Cache-Control": LIVE_CACHE_CONTROL } },
       );
     } catch {
       return Response.json({ error: "unavailable" }, { status: 502 });
@@ -89,8 +96,10 @@ export async function GET(request: Request) {
   if (quotes.length === 0) {
     return Response.json({ error: "unavailable" }, { status: 502 });
   }
-  // Never cache a partial answer for 30 minutes.
-  const cache = quotes.length === codes.length ? "public, s-maxage=1800, stale-while-revalidate=3600" : "no-store";
+  const cache = closeCacheControl({
+    complete: quotes.length === codes.length,
+    overdue: isCloseOverdue(newest(quotes), "TW"),
+  });
   return Response.json(
     { quotes, source: "TWSE", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": cache } },

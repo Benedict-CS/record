@@ -43,6 +43,10 @@ function writeStored(key: string, value: StoredQuotes) {
 const LIVE_REFRESH_MS = 5 * 60 * 1000;
 /** After the bell: how soon to ask again while the official close is not out yet. */
 const CLOSE_RETRY_MS = 10 * 60 * 1000;
+/** After an empty or error answer: without this, a down source was asked every minute. */
+const FAILED_RETRY_MS = 5 * 60 * 1000;
+/** Last failed answer per endpoint + codes, shared by every page of this tab. */
+const lastFailure = new Map<string, number>();
 
 /**
  * One market's quotes. Market open + page visible → intraday price every
@@ -92,18 +96,24 @@ function useMarketQuotes(
           expectedDate: latestCloseDate(),
         });
       }
-      if (!due) return;
+      const requestKey = `${endpoint}|${codes}`;
+      if (!due || Date.now() - (lastFailure.get(requestKey) ?? 0) < FAILED_RETRY_MS) return;
       inFlight = true;
-      void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}${open ? "&live=1" : ""}`)
+      void fetch(`${endpoint}?${param}=${encodeURIComponent(codes)}${open ? "&live=1" : ""}`, {
+        // A hung request would block every later refresh of this page.
+        signal: AbortSignal.timeout?.(35_000),
+      })
         .then((response) => (response.ok ? response.json() : null))
         .then((body: { quotes?: StockQuote[] } | null) => {
-          if (cancelled) return;
           const next = body?.quotes ?? [];
+          if (next.length === 0) lastFailure.set(requestKey, Date.now());
+          else lastFailure.delete(requestKey);
+          if (cancelled) return;
           const previous = sameCodes ? current?.quotes ?? [] : [];
           const newest = (list: StockQuote[]) => list.reduce((max, q) => (q.date > max ? q.date : max), "");
-          // A close older than the intraday price we already show is not news yet.
-          if (next.length === 0 || (!open && newest(next) < newest(previous))) {
-            if (current) writeStored(storageKey, { ...current, fetchedAt: Date.now() });
+          // Older than the price we already show: not news yet.
+          if (next.length === 0 || newest(next) < newest(previous)) {
+            if (current && sameCodes) writeStored(storageKey, { ...current, fetchedAt: Date.now() });
             return;
           }
           // A code with no trade yet this session keeps its previous price.

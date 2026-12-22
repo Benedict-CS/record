@@ -9,9 +9,14 @@ export type ReminderCronResult = {
   checked: number;
   sent: number;
   skipped: number;
+  /** Expired push subscriptions removed. */
   gone: number;
+  /** Users not handled because a query or every push failed. */
+  failed: number;
   reason?: string;
 };
+
+type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
 
 type PrefRow = {
   user_id: string;
@@ -29,6 +34,29 @@ type SubRow = {
   auth: string;
 };
 
+type PushMessage = { title: string; body: string; url: string; tag: string };
+
+type SendPush = (
+  device: Pick<SubRow, "endpoint" | "p256dh" | "auth">,
+  payload: string,
+  options: { TTL: number; urgency: "high"; topic: string; timeout: number },
+) => Promise<unknown>;
+
+/** Test seam: the real cron always uses the service-role client and web-push. */
+export type CronDeps = { admin: Admin; send: SendPush };
+
+/** The evening tag is shared with the page and the service worker. */
+export const EVENING_TAG = "ledger-daily-reminder";
+/** Own tag, so the evening push no longer silently replaces the morning one. */
+export const DIGEST_TAG = "record-morning-digest";
+
+/** Both messages are about today: a phone that was off must not get them tomorrow. */
+const EVENING_TTL_SECONDS = 2 * 60 * 60;
+const DIGEST_TTL_SECONDS = 12 * 60 * 60;
+
+/** PostgREST returns at most 1000 rows per request. */
+const PAGE_SIZE = 1000;
+
 function configureVapid() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -41,168 +69,209 @@ function configureVapid() {
   return true;
 }
 
+function resolveDeps(deps?: CronDeps): CronDeps | "no-admin" | "no-vapid" {
+  if (deps) return deps;
+  const admin = createAdminClient();
+  if (!admin) return "no-admin";
+  if (!configureVapid()) return "no-vapid";
+  return {
+    admin,
+    send: (device, payload, options) =>
+      webPush.sendNotification(
+        { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
+        payload,
+        options,
+      ),
+  };
+}
+
+/** Rows of a query, or a throw: a failed read must never look like "no rows". */
+async function rowsOf<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as T[];
+}
+
+/** Every page of a query. `page` must apply a stable order and the given range. */
+async function allRowsOf<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const next = await rowsOf<T>(page(rows.length, rows.length + PAGE_SIZE - 1));
+    rows.push(...next);
+    if (next.length < PAGE_SIZE) return rows;
+  }
+}
+
+/** Push to every device of one user; expired subscriptions are removed. */
+async function pushToDevices(
+  { admin, send }: CronDeps,
+  devices: readonly SubRow[],
+  message: PushMessage,
+  ttl: number,
+) {
+  let delivered = 0;
+  let gone = 0;
+  for (const device of devices) {
+    try {
+      await send(device, JSON.stringify(message), {
+        TTL: ttl,
+        urgency: "high",
+        topic: message.tag,
+        timeout: 10_000,
+      });
+      delivered += 1;
+    } catch (error) {
+      const status = (error as { statusCode?: number }).statusCode;
+      if (status === 404 || status === 410) {
+        await admin.from("push_subscriptions").delete().eq("endpoint", device.endpoint);
+        gone += 1;
+      } else {
+        console.warn("[cron] push failed", status ?? "no response");
+      }
+    }
+  }
+  return { delivered, gone };
+}
+
 export async function runReminderCron(
   now = new Date(),
   /** Taipei hour of this run (20/21/22): only users who picked that time. */
   slotHour?: number,
+  injected?: CronDeps,
 ): Promise<ReminderCronResult> {
-  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0 };
-  const admin = createAdminClient();
-  if (!admin) return { ...empty, reason: "no-admin" };
-  if (!configureVapid()) return { ...empty, reason: "no-vapid" };
+  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0, failed: 0 };
+  const deps = resolveDeps(injected);
+  if (typeof deps === "string") return { ...empty, reason: deps };
+  const { admin } = deps;
 
-  const { data: prefs, error: prefError } = await admin
-    .from("reminder_prefs")
-    .select("user_id, enabled, time, timezone, notified_on, dismissed_on")
-    .eq("enabled", true);
-  if (prefError) return { ...empty, reason: prefError.message };
-  // The free plan's daily job can drift ±1h, so match the picked hour, not minutes.
-  const rows = ((prefs ?? []) as PrefRow[]).filter(
-    (pref) => slotHour === undefined || Number(String(pref.time).slice(0, 2)) === slotHour,
-  );
-  if (rows.length === 0) return empty;
-
-  const { data: subs } = await admin
-    .from("push_subscriptions")
-    .select("user_id, endpoint, p256dh, auth");
+  let rows: PrefRow[];
   const byUser = new Map<string, SubRow[]>();
-  for (const row of (subs ?? []) as SubRow[]) {
-    const list = byUser.get(row.user_id) ?? [];
-    list.push(row);
-    byUser.set(row.user_id, list);
+  try {
+    const prefs = await rowsOf<PrefRow>(
+      admin
+        .from("reminder_prefs")
+        .select("user_id, enabled, time, timezone, notified_on, dismissed_on")
+        .eq("enabled", true),
+    );
+    // The free plan's daily job can drift ±1h, so match the picked hour, not minutes.
+    rows = prefs.filter(
+      (pref) => slotHour === undefined || Number(String(pref.time).slice(0, 2)) === slotHour,
+    );
+    if (rows.length === 0) return empty;
+    const subs = await rowsOf<SubRow>(
+      admin.from("push_subscriptions").select("user_id, endpoint, p256dh, auth"),
+    );
+    for (const row of subs) {
+      const list = byUser.get(row.user_id) ?? [];
+      list.push(row);
+      byUser.set(row.user_id, list);
+    }
+  } catch (error) {
+    return { ...empty, reason: (error as Error).message };
   }
 
   const result = { ...empty, checked: rows.length };
 
   for (const pref of rows) {
-    const clock = zonedClock(now, pref.timezone);
-    const due = reminderShouldNotifyAt({
-      enabled: pref.enabled,
-      time: pref.time,
-      lastEntryDate: null,
-      notifiedOn: pref.notified_on,
-      dismissedOn: pref.dismissed_on,
-      dateKey: clock.dateKey,
-      minutes: slotHour === undefined ? clock.minutes : 24 * 60,
-    });
-    if (!due) {
-      result.skipped += 1;
-      continue;
-    }
-
-    const todayCount = await countToday(admin, pref.user_id, clock.dateKey);
-    if (todayCount > 0) {
-      result.skipped += 1;
-      continue;
-    }
-
-    const budgetUsedPct = await budgetUsedPctFor(
-      admin,
-      pref.user_id,
-      clock.year,
-      clock.month,
-    );
-    const copy = reminderNotificationCopy({ todayCount, budgetUsedPct });
-    const devices = byUser.get(pref.user_id) ?? [];
-    if (devices.length === 0) {
-      result.skipped += 1;
-      continue;
-    }
-
-    let delivered = 0;
-    for (const device of devices) {
-      try {
-        await webPush.sendNotification(
-          {
-            endpoint: device.endpoint,
-            keys: { p256dh: device.p256dh, auth: device.auth },
-          },
-          JSON.stringify({
-            title: copy.title,
-            body: copy.body,
-            url: "/#quick-add",
-          }),
-        );
-        delivered += 1;
-      } catch (error) {
-        const status = (error as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) {
-          await admin
-            .from("push_subscriptions")
-            .delete()
-            .eq("endpoint", device.endpoint);
-          result.gone += 1;
-        }
+    try {
+      const devices = byUser.get(pref.user_id) ?? [];
+      const clock = zonedClock(now, pref.timezone);
+      const due = reminderShouldNotifyAt({
+        enabled: pref.enabled,
+        time: pref.time,
+        lastEntryDate: null,
+        notifiedOn: pref.notified_on,
+        dismissedOn: pref.dismissed_on,
+        dateKey: clock.dateKey,
+        minutes: slotHour === undefined ? clock.minutes : 24 * 60,
+      });
+      // No device: skip before spending any query on this user.
+      if (!due || devices.length === 0 || (await countToday(admin, pref.user_id, clock.dateKey)) > 0) {
+        result.skipped += 1;
+        continue;
       }
-    }
 
-    if (delivered === 0) {
-      result.skipped += 1;
-      continue;
-    }
+      const budgetUsedPct = await budgetUsedPctFor(admin, pref.user_id, clock.year, clock.month);
+      const copy = reminderNotificationCopy({ todayCount: 0, budgetUsedPct });
+      const { delivered, gone } = await pushToDevices(
+        deps,
+        devices,
+        { title: copy.title, body: copy.body, url: "/#quick-add", tag: EVENING_TAG },
+        EVENING_TTL_SECONDS,
+      );
+      result.gone += gone;
+      if (delivered === 0) {
+        if (gone === devices.length) result.skipped += 1;
+        else result.failed += 1;
+        continue;
+      }
 
-    await admin
-      .from("reminder_prefs")
-      .update({
-        notified_on: clock.dateKey,
-        updated_at: now.toISOString(),
-      })
-      .eq("user_id", pref.user_id);
-    result.sent += 1;
+      result.sent += 1;
+      await admin
+        .from("reminder_prefs")
+        .update({
+          notified_on: clock.dateKey,
+          updated_at: now.toISOString(),
+        })
+        .eq("user_id", pref.user_id);
+    } catch (error) {
+      // One user's failure must not stop the others.
+      console.warn("[cron] reminder failed", (error as Error).message);
+      result.failed += 1;
+    }
   }
 
   return result;
 }
 
-async function countToday(
-  admin: NonNullable<ReturnType<typeof createAdminClient>>,
-  userId: string,
-  dateKey: string,
-) {
-  const { count } = await admin
+async function countToday(admin: Admin, userId: string, dateKey: string) {
+  const { count, error } = await admin
     .from("transactions")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("date", dateKey)
     .is("deleted_at", null)
     .neq("type", "transfer");
-  return count ?? 0;
+  // Unknown is not zero: do not claim 今天還沒記 when the count failed.
+  if (error || count == null) throw new Error(error?.message || "count failed");
+  return count;
 }
 
-async function budgetUsedPctFor(
-  admin: NonNullable<ReturnType<typeof createAdminClient>>,
-  userId: string,
-  year: number,
-  month: number,
-) {
+async function budgetUsedPctFor(admin: Admin, userId: string, year: number, month: number) {
   const start = `${year}-${String(month).padStart(2, "0")}-01`;
   const endMonth = month === 12 ? 1 : month + 1;
   const endYear = month === 12 ? year + 1 : year;
   const end = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
 
-  const { data: budgets } = await admin
-    .from("budgets")
-    .select("book_id, amount")
-    .eq("user_id", userId)
-    .eq("year", year)
-    .eq("month", month)
-    .is("category_id", null)
-    .is("deleted_at", null);
-
-  const rows = (budgets ?? []) as { book_id: string | null; amount: number }[];
+  const rows = await rowsOf<{ book_id: string | null; amount: number }>(
+    admin
+      .from("budgets")
+      .select("book_id, amount")
+      .eq("user_id", userId)
+      .eq("year", year)
+      .eq("month", month)
+      .is("category_id", null)
+      .is("deleted_at", null),
+  );
   if (rows.length === 0) return null;
 
-  const { data: expenses } = await admin
-    .from("transactions")
-    .select("book_id, amount")
-    .eq("user_id", userId)
-    .eq("type", "expense")
-    .is("deleted_at", null)
-    .gte("date", start)
-    .lt("date", end);
+  const expenses = await allRowsOf<{ book_id: string | null; amount: number }>((from, to) =>
+    admin
+      .from("transactions")
+      .select("book_id, amount")
+      .eq("user_id", userId)
+      .eq("type", "expense")
+      .is("deleted_at", null)
+      .gte("date", start)
+      .lt("date", end)
+      .order("id")
+      .range(from, to),
+  );
 
   const usedByBook = new Map<string, number>();
-  for (const row of (expenses ?? []) as { book_id: string | null; amount: number }[]) {
+  for (const row of expenses) {
     const key = row.book_id ?? "";
     usedByBook.set(key, (usedByBook.get(key) ?? 0) + Number(row.amount ?? 0));
   }
@@ -220,23 +289,29 @@ async function budgetUsedPctFor(
 
 const num = (value: unknown) => (value == null ? value : Number(value));
 
+type Row = Record<string, unknown>;
+
 /**
  * Morning push (≈08:30 Taipei): one notification listing what to act on
  * today — 0050 buy day, VOO deposit / 確認實扣, card bill and due date.
  * Sent only to users with reminders on and a push device; quiet days send
  * nothing. Reads only stock rows and card-related rows per user.
  */
-export async function runDigestCron(now = new Date()): Promise<ReminderCronResult> {
-  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0 };
-  const admin = createAdminClient();
-  if (!admin) return { ...empty, reason: "no-admin" };
-  if (!configureVapid()) return { ...empty, reason: "no-vapid" };
+export async function runDigestCron(now = new Date(), injected?: CronDeps): Promise<ReminderCronResult> {
+  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0, failed: 0 };
+  const deps = resolveDeps(injected);
+  if (typeof deps === "string") return { ...empty, reason: deps };
+  const { admin } = deps;
 
-  // select("*"): works before migration 031 adds the digest column.
-  const { data: prefRows, error } = await admin.from("reminder_prefs").select("*");
-  if (error) return { ...empty, reason: error.message };
   type DigestPref = { user_id: string; timezone: string; enabled: boolean; digest?: { stocks?: boolean; voo?: boolean; cards?: boolean } | null };
-  const prefs = ((prefRows ?? []) as DigestPref[])
+  let prefRows: DigestPref[];
+  try {
+    // select("*"): works before migration 031 adds the digest column.
+    prefRows = await rowsOf<DigestPref>(admin.from("reminder_prefs").select("*"));
+  } catch (error) {
+    return { ...empty, reason: (error as Error).message };
+  }
+  const prefs = prefRows
     .map((row) => ({
       ...row,
       // No digest column yet: the old single switch meant every topic.
@@ -248,78 +323,92 @@ export async function runDigestCron(now = new Date()): Promise<ReminderCronResul
   const result = { ...empty, checked: prefs.length };
 
   for (const pref of prefs) {
-    const { data: devices } = await admin
-      .from("push_subscriptions")
-      .select("user_id, endpoint, p256dh, auth")
-      .eq("user_id", pref.user_id);
-    if (!devices?.length) {
-      result.skipped += 1;
-      continue;
-    }
-    const today = zonedClock(now, pref.timezone || "Asia/Taipei").dateKey;
-    const [books, holdings, trades, accounts] = await Promise.all([
-      admin.from("books").select("id, name, deleted_at").eq("user_id", pref.user_id).is("deleted_at", null),
-      admin.from("holdings").select("*").eq("user_id", pref.user_id).eq("kind", "stock").is("deleted_at", null),
-      admin.from("stock_trades").select("*").eq("user_id", pref.user_id).is("deleted_at", null),
-      admin.from("accounts").select("*").eq("user_id", pref.user_id).eq("type", "credit").is("deleted_at", null),
-    ]);
-    const creditIds = (accounts.data ?? []).map((row) => row.id as string);
-    let cardRows: Record<string, unknown>[] = [];
-    if (creditIds.length > 0) {
-      const list = creditIds.join(",");
-      const { data } = await admin
-        .from("transactions")
-        .select("id, book_id, type, amount, account_id, transfer_account_id, date, deleted_at, borrowed_from, borrowed_settled")
-        .eq("user_id", pref.user_id)
-        .is("deleted_at", null)
-        .or(`account_id.in.(${list}),transfer_account_id.in.(${list})`);
-      cardRows = data ?? [];
-    }
-    const lines = morningDigestLines({
-      today,
-      books: (books.data ?? []) as never,
-      holdings: (holdings.data ?? []).map((row) => ({ ...row, shares: num(row.shares), market_price: num(row.market_price) })) as never,
-      trades: (trades.data ?? []).map((row) => ({
-        ...row,
-        shares: num(row.shares),
-        price: num(row.price),
-        total_amount: num(row.total_amount),
-      })) as never,
-      accounts: (accounts.data ?? []).map((row) => ({
-        ...row,
-        opening_balance: Number(row.opening_balance ?? 0),
-        card_unbilled_amount: num(row.card_unbilled_amount),
-      })) as never,
-      cardTransactions: cardRows.map((row) => ({ ...row, amount: Number(row.amount) })) as never,
-      options: pref.options,
-    });
-    if (lines.length === 0) {
-      result.skipped += 1;
-      continue;
-    }
-
-    let delivered = 0;
-    for (const device of devices as SubRow[]) {
-      try {
-        await webPush.sendNotification(
-          { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
-          JSON.stringify({
-            title: lines.length === 1 ? "記帳本提醒" : `記帳本：今天 ${lines.length} 件事`,
-            body: lines.map((line) => `・${line}`).join("\n"),
-            url: "/",
-          }),
-        );
-        delivered += 1;
-      } catch (error) {
-        const status = (error as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) {
-          await admin.from("push_subscriptions").delete().eq("endpoint", device.endpoint);
-          result.gone += 1;
-        }
+    try {
+      const devices = await rowsOf<SubRow>(
+        admin
+          .from("push_subscriptions")
+          .select("user_id, endpoint, p256dh, auth")
+          .eq("user_id", pref.user_id),
+      );
+      if (devices.length === 0) {
+        result.skipped += 1;
+        continue;
       }
+      const today = zonedClock(now, pref.timezone || "Asia/Taipei").dateKey;
+      const lines = await digestLinesFor(admin, pref.user_id, today, pref.options);
+      if (lines.length === 0) {
+        result.skipped += 1;
+        continue;
+      }
+
+      const { delivered, gone } = await pushToDevices(
+        deps,
+        devices,
+        {
+          title: lines.length === 1 ? "記帳本提醒" : `記帳本：今天 ${lines.length} 件事`,
+          body: lines.map((line) => `・${line}`).join("\n"),
+          url: "/",
+          tag: DIGEST_TAG,
+        },
+        DIGEST_TTL_SECONDS,
+      );
+      result.gone += gone;
+      if (delivered > 0) result.sent += 1;
+      else if (gone === devices.length) result.skipped += 1;
+      else result.failed += 1;
+    } catch (error) {
+      console.warn("[cron] digest failed", (error as Error).message);
+      result.failed += 1;
     }
-    if (delivered > 0) result.sent += 1;
-    else result.skipped += 1;
   }
   return result;
+}
+
+async function digestLinesFor(
+  admin: Admin,
+  userId: string,
+  today: string,
+  options: { stocks: boolean; voo: boolean; cards: boolean },
+) {
+  const [books, holdings, trades, accounts] = await Promise.all([
+    rowsOf<Row>(admin.from("books").select("id, name, deleted_at").eq("user_id", userId).is("deleted_at", null)),
+    rowsOf<Row>(admin.from("holdings").select("*").eq("user_id", userId).eq("kind", "stock").is("deleted_at", null)),
+    allRowsOf<Row>((from, to) =>
+      admin.from("stock_trades").select("*").eq("user_id", userId).is("deleted_at", null).order("id").range(from, to),
+    ),
+    rowsOf<Row>(admin.from("accounts").select("*").eq("user_id", userId).eq("type", "credit").is("deleted_at", null)),
+  ]);
+  let cardRows: Row[] = [];
+  if (options.cards && accounts.length > 0) {
+    const list = accounts.map((row) => row.id as string).join(",");
+    // The unpaid bill is a running total, so it needs every card row, not the first 1000.
+    cardRows = await allRowsOf<Row>((from, to) =>
+      admin
+        .from("transactions")
+        .select("id, book_id, type, amount, account_id, transfer_account_id, date, deleted_at, borrowed_from, borrowed_settled")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .or(`account_id.in.(${list}),transfer_account_id.in.(${list})`)
+        .order("id")
+        .range(from, to),
+    );
+  }
+  return morningDigestLines({
+    today,
+    books: books as never,
+    holdings: holdings.map((row) => ({ ...row, shares: num(row.shares), market_price: num(row.market_price) })) as never,
+    trades: trades.map((row) => ({
+      ...row,
+      shares: num(row.shares),
+      price: num(row.price),
+      total_amount: num(row.total_amount),
+    })) as never,
+    accounts: accounts.map((row) => ({
+      ...row,
+      opening_balance: Number(row.opening_balance ?? 0),
+      card_unbilled_amount: num(row.card_unbilled_amount),
+    })) as never,
+    cardTransactions: cardRows.map((row) => ({ ...row, amount: Number(row.amount) })) as never,
+    options,
+  });
 }

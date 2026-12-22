@@ -1,5 +1,11 @@
 import { FINNHUB_QUOTE_URL, normaliseUsSymbols, parseFinnhubQuote, type StockQuote } from "@/lib/quotes/finnhub";
-import { isUsMarketOpen } from "@/lib/quotes/market-close";
+import {
+  closeCacheControl,
+  isCloseOverdue,
+  isUsMarketOpen,
+  LIVE_CACHE_CONTROL,
+  markLiveToday,
+} from "@/lib/quotes/market-close";
 
 /** Current New York time "HH:MM" for the 盤中 label. */
 function nyTime() {
@@ -8,6 +14,22 @@ function nyTime() {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 30;
+
+async function fetchQuote(symbol: string, key: string): Promise<StockQuote | null> {
+  try {
+    const upstream = await fetch(`${FINNHUB_QUOTE_URL}?symbol=${encodeURIComponent(symbol)}`, {
+      cache: "no-store",
+      // Header auth keeps the key out of upstream URL logs.
+      headers: { accept: "application/json", "X-Finnhub-Token": key },
+      signal: AbortSignal.timeout(8_000),
+    });
+    return upstream.ok ? parseFinnhubQuote(symbol, await upstream.json()) : null;
+  } catch {
+    // Skip this symbol; the others can still be priced.
+    return null;
+  }
+}
 
 /**
  * GET /api/quotes/us?symbols=VOO → latest US quotes via Finnhub.
@@ -34,31 +56,21 @@ export async function GET(request: Request) {
   if (!key) {
     return Response.json({ error: "not configured" }, { status: 503 });
   }
-  const quotes: StockQuote[] = [];
-  for (const symbol of symbols) {
-    try {
-      const url = `${FINNHUB_QUOTE_URL}?symbol=${encodeURIComponent(symbol)}`;
-      const upstream = await fetch(url, {
-        cache: "no-store",
-        // Header auth keeps the key out of upstream URL logs.
-        headers: { accept: "application/json", "X-Finnhub-Token": key },
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (!upstream.ok) continue;
-      const quote = parseFinnhubQuote(symbol, await upstream.json());
-      if (quote) {
-        quotes.push(open ? { ...quote, live: true, time: nyTime() } : quote);
-      }
-    } catch {
-      // Skip this symbol; the others can still be priced.
-    }
+  // At most 5 symbols, so asking for them together stays far below 60/minute.
+  const found = (await Promise.all(symbols.map((symbol) => fetchQuote(symbol, key))))
+    .filter((quote): quote is StockQuote => quote !== null);
+  if (found.length === 0) {
+    return Response.json({ error: "unavailable" }, { status: 502 });
   }
-  // A partial answer (rate limit, timeout) is not cached for 30 minutes.
-  const cache = quotes.length !== symbols.length
-    ? "no-store"
-    : open
-      ? "public, s-maxage=60, stale-while-revalidate=60"
-      : "public, s-maxage=1800, stale-while-revalidate=3600";
+  const quotes = open
+    ? markLiveToday(found.map((quote) => ({ ...quote, live: true, time: nyTime() })), "US")
+    : found;
+  const cache = open
+    ? LIVE_CACHE_CONTROL
+    : closeCacheControl({
+        complete: quotes.length === symbols.length,
+        overdue: isCloseOverdue(quotes.reduce((max, q) => (q.date > max ? q.date : max), ""), "US"),
+      });
   return Response.json(
     { quotes, source: "Finnhub", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": cache } },

@@ -11,6 +11,9 @@ const withPWA = withPWAInit({
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
   reloadOnOnline: false,
+  // "/" goes through the same "pages" cache as every other page (below).
+  cacheStartUrl: false,
+  dynamicStartUrl: false,
   extendDefaultRuntimeCaching: true,
   workboxOptions: {
     disableDevLogs: true,
@@ -40,14 +43,84 @@ const withPWA = withPWAInit({
           cacheName: "auth-network-only",
         },
       },
+      {
+        // Quotes and rates are already cached by the CDN and in localStorage
+        // with their own dates; a copy here could show an old price as new.
+        urlPattern: ({ sameOrigin, url }) =>
+          sameOrigin && url.pathname.startsWith("/api/"),
+        handler: "NetworkOnly",
+        method: "GET",
+        options: {
+          // Replaces the next-pwa default rule of the same name.
+          cacheName: "apis",
+        },
+      },
+      {
+        // In-app navigation payloads. Every page is a static shell (the data
+        // lives in IndexedDB), so on a bad connection the stored copy is as
+        // good as the network one: stop waiting after 4 seconds.
+        urlPattern: ({ request, sameOrigin, url }) =>
+          request.headers.get("RSC") === "1" &&
+          request.headers.get("Next-Router-Prefetch") !== "1" &&
+          sameOrigin &&
+          !url.pathname.startsWith("/api/"),
+        handler: "NetworkFirst",
+        method: "GET",
+        options: {
+          cacheName: "pages-rsc",
+          networkTimeoutSeconds: 4,
+          expiration: { maxEntries: 64, maxAgeSeconds: 30 * 24 * 60 * 60 },
+        },
+      },
+      {
+        // Page HTML. worker/index.js fills and replaces this cache on every
+        // release, so 30 days offline works and never mixes two builds.
+        urlPattern: ({ request, sameOrigin }) =>
+          sameOrigin && request.mode === "navigate",
+        handler: "NetworkFirst",
+        method: "GET",
+        options: {
+          cacheName: "pages",
+          networkTimeoutSeconds: 4,
+          expiration: { maxEntries: 64, maxAgeSeconds: 30 * 24 * 60 * 60 },
+          // /holdings?buyStock=… is the same static page as /holdings.
+          matchOptions: { ignoreSearch: true },
+        },
+      },
     ],
   },
 });
 
+/**
+ * Headers for every response. The CSP only has directives that cannot break
+ * Next's inline scripts or Supabase: no framing, no <base>/form hijacking.
+ */
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   reactStrictMode: true,
   turbopack: {},
   serverExternalPackages: ["web-push"],
+  async headers() {
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      {
+        // An HTTP-cached worker would delay every update.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
+      },
+    ];
+  },
 };
 
 export default withPWA(nextConfig);
