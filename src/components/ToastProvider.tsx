@@ -172,7 +172,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   toast.action?.onClick();
                   dismiss(toast.id);
                 }}
-                className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--paper)]"
+                className="tap-area inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--paper)]"
               >
                 {toast.action.label}
               </button>
@@ -181,7 +181,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="關閉通知"
-              className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base leading-none text-[var(--muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
+              className="tap-area -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base leading-none text-[var(--muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
             >
               <span aria-hidden>✕</span>
             </button>

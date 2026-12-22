@@ -42,10 +42,21 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Desktop: opening a dialog hides the scrollbar; keep its gutter so the page
+   behind does not jump sideways. */
+@media (min-width: 64rem) and (pointer: fine) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
 body {
   background-color: var(--paper);
   color: var(--foreground);
-  font-family: var(--font-body), "Segoe UI", sans-serif;
+  /* The web font is Latin only: name the CJK fonts, otherwise Windows picks a
+     fallback without real medium / bold weights. */
+  font-family: var(--font-body), "PingFang TC", "Microsoft JhengHei UI",
+    "Microsoft JhengHei", "Noto Sans TC", "Segoe UI", sans-serif;
   min-height: 100%;
   min-height: 100dvh;
   /* Side / top safe areas; bottom is handled by .bottom-nav */
@@ -112,6 +123,21 @@ h3 {
 .touch-target {
   min-height: 44px;
   min-width: 44px;
+}
+
+/* 44px hit area around a control that is drawn smaller. */
+.tap-area {
+  position: relative;
+}
+
+.tap-area::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 
 .bottom-nav {
@@ -217,7 +243,9 @@ h3 {
 }
 
 .sheet-enter {
-  animation: sheet-in 200ms ease-out both;
+  /* backwards, not both: a held transform would trap fixed children (nested
+     sheets) inside this one. */
+  animation: sheet-in 200ms ease-out backwards;
 }
 
 /* Loading placeholders */

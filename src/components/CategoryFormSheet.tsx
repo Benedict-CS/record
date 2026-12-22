@@ -236,7 +236,7 @@ export function CategoryFormSheet({
                   aria-pressed={selected}
                   onClick={() => setIcon(slug)}
                   className={[
-                    "flex min-h-12 min-w-12 items-center justify-center rounded-xl border transition",
+                    "flex min-h-12 min-w-0 items-center justify-center rounded-xl border transition",
                     selected
                       ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
                       : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)]",
@@ -266,7 +266,7 @@ export function CategoryFormSheet({
                   aria-label={`顏色：${COLOR_LABELS[swatch] ?? swatch}`}
                   aria-pressed={selected}
                   onClick={() => setColor(swatch)}
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-full"
+                  className="flex min-h-11 min-w-0 items-center justify-center rounded-full"
                 >
                   <span
                     aria-hidden
@@ -284,7 +284,7 @@ export function CategoryFormSheet({
           </div>
         </div>
 
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
       </form>
     </BottomSheet>
   );

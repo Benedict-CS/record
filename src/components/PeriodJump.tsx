@@ -12,13 +12,11 @@ export function PeriodJump({
   month,
   scope = "month",
   onChange,
-  className,
 }: {
   year: number;
   month: number;
   scope?: "month" | "year";
   onChange: (year: number, month: number) => void;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draftYear, setDraftYear] = useState(year);
@@ -54,10 +52,7 @@ export function PeriodJump({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`選擇${scope === "year" ? "年份" : "年月"}，目前${label}`}
-        className={
-          className ??
-          "text-sm font-semibold tracking-wide tabular-nums text-[var(--ink)]"
-        }
+        className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold tracking-wide tabular-nums text-[var(--ink)] transition hover:bg-[var(--paper)] active:bg-[var(--paper)]"
       >
         {label}
         <span className="ml-1 text-[10px] opacity-70" aria-hidden>
@@ -80,7 +75,7 @@ export function PeriodJump({
                 aria-pressed={selected}
                 onClick={() => pickYear(option)}
                 className={[
-                  "min-h-10 rounded-xl px-3 text-sm font-medium tabular-nums",
+                  "min-h-11 rounded-xl px-3 text-sm font-medium tabular-nums",
                   selected
                     ? "border-2 border-[#1E293B]/70 bg-white font-bold text-[#1E293B] shadow-2xs"
                     : "border border-[#E2E8F0] bg-white/80 text-[#556377] hover:text-[#1E293B]",

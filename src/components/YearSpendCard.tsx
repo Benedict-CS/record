@@ -20,7 +20,7 @@ export function YearSpendCard({ year }: { year: number }) {
   return (
     <div>
       <Link
-        href="/reports"
+        href={`/reports?scope=year&year=${year}`}
         className="flex min-h-10 items-center gap-2 text-xs"
       >
         <span className="shrink-0 font-medium text-[var(--ink)]">{year} 年</span>

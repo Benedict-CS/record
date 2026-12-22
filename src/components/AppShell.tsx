@@ -23,6 +23,8 @@ const MORE_PREFIXES = [
   "/accounts",
   "/categories",
   "/budgets",
+  "/notifications",
+  "/backup",
   "/login",
   "/settings",
   "/books",
@@ -56,7 +58,7 @@ export function AppShell({
   const pathname = usePathname();
 
   return (
-    <div className="app-frame min-h-full w-full lg:pl-[var(--side-nav-width)]">
+    <div className="app-frame min-h-dvh w-full lg:pl-[var(--side-nav-width)]">
       <a
         href="#main-content"
         className="sr-only rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-medium text-[var(--accent)] focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90]"
@@ -118,7 +120,7 @@ export function AppShell({
               {backHref ? (
                 <Link
                   href={backHref}
-                  className="-ml-1 inline-flex min-h-9 min-w-11 items-center gap-0.5 px-1 text-sm font-medium text-[var(--accent)] hover:underline"
+                  className="tap-area -ml-1 inline-flex min-h-9 min-w-11 items-center gap-0.5 px-1 text-sm font-medium text-[var(--accent)] hover:underline"
                 >
                   ‹ 返回
                 </Link>
@@ -138,7 +140,7 @@ export function AppShell({
                     href="/search"
                     aria-label="搜尋"
                     title="快速搜尋"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
+                    className="tap-area inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] transition hover:text-[var(--ink)] active:scale-95"
                   >
                     <svg
                       className="h-4 w-4"

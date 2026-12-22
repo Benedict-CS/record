@@ -5,7 +5,7 @@ import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { borrowedPayer, isBorrowed, isBorrowedPending } from "@/lib/borrowed";
 import { compareSameDayTransactions } from "@/lib/day-order";
-import { formatMoney, type MoneyCurrency } from "@/lib/format";
+import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
 import {
   expenseDisplayAmount,
   holdRefundIncomeIds,
@@ -214,7 +214,7 @@ export function CategoryDetailSheet({
                           : "text-rose-700"
                       }`}
                     >
-                      {tx.type === "income" ? "+" : "-"}
+                      {tx.type === "income" ? "+" : MINUS}
                       {formatMoney(rowAmount(tx), currency)}
                     </p>
                   </button>

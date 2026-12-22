@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { claimChunkReload } from "@/lib/chunk-reload";
 
 type Props = {
   children: ReactNode;
@@ -9,17 +10,23 @@ type Props = {
 
 type State = {
   error: Error | null;
+  /** The page is loading again by itself, so no error card. */
+  reloading: boolean;
 };
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, reloading: false };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    if (claimChunkReload(error)) {
+      this.setState({ reloading: true });
+      this.reload();
+    }
   }
 
   private reload = () => {
@@ -32,12 +39,22 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   render() {
-    const { error } = this.state;
+    const { error, reloading } = this.state;
     if (!error) return this.props.children;
+    if (reloading) {
+      return (
+        <p
+          role="status"
+          className="flex min-h-dvh items-center justify-center px-4 text-sm text-[var(--muted)]"
+        >
+          有新版本，正在重新載入…
+        </p>
+      );
+    }
     if (this.props.fallback) return this.props.fallback;
 
     return (
-      <main className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
+      <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm">
           <span
             className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-100 text-2xl leading-none text-rose-600"

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import {
   createRecurringRule,
@@ -22,6 +23,7 @@ import {
   scheduledMonthCount,
   upcomingChargeLabel,
 } from "@/lib/recurring";
+import { parseAmountText } from "@/lib/parse-amount";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
 import {
   preferredStoredId,
@@ -36,7 +38,6 @@ import {
   useHoldings,
 } from "@/lib/hooks/useLedgerData";
 import { liveQuery } from "dexie";
-import { useEffect } from "react";
 import { runSync } from "@/lib/sync/engine";
 import type { RecurringRule } from "@/lib/types";
 
@@ -75,7 +76,7 @@ function isCatchUpDue(rule: RecurringRule): boolean {
 }
 
 function useRules(bookId: string | null) {
-  const [rules, setRules] = useState<RecurringRule[]>([]);
+  const [rules, setRules] = useState<RecurringRule[] | null>(null);
   useEffect(() => {
     if (!bookId) return;
     const sub = liveQuery(() => listRecurringRules(bookId)).subscribe({
@@ -136,31 +137,12 @@ export function RecurringPage({
 
   if (prevBookId !== bookId) {
     setPrevBookId(bookId);
-    setSheetOpen(false);
-    setEditingId(null);
-    setName("");
-    setAmount("");
-    setKind("expense");
-    setDay(
-      String(
-        initialDay != null && initialDay >= 1 && initialDay <= 31
-          ? initialDay
-          : now.getDate(),
-      ),
-    );
-    setStartMonth(defaultMonth);
-    setEndMonth("");
-    setReimbursableOn(false);
-    setReimbursableAmount("");
-    setHoldOn(false);
-    setHoldAmount("");
-    setHoldName("");
-    setAccountId("");
-    setCategoryId("");
-    setHoldingId("");
-    setHoldingTouched(false);
-    setTargetId("");
-    setError(null);
+    // On a fresh load the book arrives after the first render. That is not a
+    // switch, and resetting then closed the sheet that ?new=1 had just opened.
+    if (prevBookId !== null) {
+      setSheetOpen(false);
+      clearForm();
+    }
   }
 
   // /recurring?new=1 (optionally &day=15) opens the create sheet directly,
@@ -237,13 +219,14 @@ export function RecurringPage({
   );
 
   const account = accounts.find((row) => row.id === chosenAccountId);
-  const parsedHold = holdOn ? Number(holdAmount || amount) : NaN;
+  const parsedAmount = parseAmountText(amount);
+  const parsedHold = holdOn ? parseAmountText(holdAmount || amount) : NaN;
   const wholeHeld =
     kind === "expense" &&
     holdOn &&
-    Number(amount) > 0 &&
+    parsedAmount > 0 &&
     Number.isFinite(parsedHold) &&
-    parsedHold >= Number(amount);
+    parsedHold >= parsedAmount;
   const bankLinked =
     account?.type === "bank" &&
     (kind === "income" || (kind === "expense" && !wholeHeld));
@@ -261,8 +244,8 @@ export function RecurringPage({
     event.preventDefault();
     setError(null);
     if (!bookId) return;
-    const parsed = Number(amount);
-    const dayOfMonth = Number(day);
+    const parsed = parsedAmount;
+    const dayOfMonth = parseAmountText(day);
     if (!name.trim()) {
       setError("請寫名稱，例如房貸或 0050");
       return;
@@ -288,7 +271,7 @@ export function RecurringPage({
     }
     let held: number | null = null;
     if (kind === "expense" && holdOn) {
-      held = Number(holdAmount || amount);
+      held = parseAmountText(holdAmount || amount);
       if (!Number.isFinite(held) || held <= 0) {
         setError("扣住金額需大於 0");
         return;
@@ -309,7 +292,7 @@ export function RecurringPage({
         setError("整筆都扣住時，不能再填可報銷");
         return;
       }
-      reimbursable = Number(reimbursableAmount || amount);
+      reimbursable = parseAmountText(reimbursableAmount || amount);
       if (!Number.isFinite(reimbursable) || reimbursable <= 0) {
         setError("可報銷金額需大於 0");
         return;
@@ -465,9 +448,15 @@ export function RecurringPage({
       destructive: true,
     });
     if (!ok) return;
-    await softDeleteRecurringRule(rule.id);
-    void runSync();
-    show("已停止", { variant: "info" });
+    try {
+      await softDeleteRecurringRule(rule.id);
+      void runSync();
+      show(`已停止「${rule.name}」`, { variant: "success" });
+    } catch (err) {
+      show(err instanceof Error && err.message ? err.message : "停止失敗", {
+        variant: "error",
+      });
+    }
   }
 
   const form = (
@@ -486,6 +475,7 @@ export function RecurringPage({
               <button
                 key={value}
                 type="button"
+                aria-pressed={kind === value}
                 onClick={() => {
                   setKind(value);
                   setCategoryId("");
@@ -736,7 +726,7 @@ export function RecurringPage({
             </label>
           ) : null}
 
-          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
           <button
             type="submit"
             disabled={saving}
@@ -749,7 +739,9 @@ export function RecurringPage({
 
   const list = (
         <section className="space-y-2">
-          {rules.length === 0 ? (
+          {rules === null ? (
+            <ListSkeleton rows={3} />
+          ) : rules.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-6 text-center text-sm text-[var(--muted)]">
               還沒有每月固定
             </p>
@@ -791,7 +783,7 @@ export function RecurringPage({
                       <p className="mt-1 text-xs text-rose-700">⚠️ {rule.last_error}</p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--line)]/60 pt-2 sm:border-t-0 sm:pt-0">
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--line)]/60 pt-1 sm:border-t-0 sm:pt-0">
                     {rule.last_error || isCatchUpDue(rule) ? (
                       <button
                         type="button"
@@ -805,14 +797,16 @@ export function RecurringPage({
                     <button
                       type="button"
                       onClick={() => beginEdit(rule)}
-                      className="min-h-10 px-2 text-xs text-[var(--accent)] active:scale-95"
+                      aria-label={`編輯 ${rule.name}`}
+                      className="touch-target rounded-lg px-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--paper)] active:scale-95"
                     >
                       編輯
                     </button>
                     <button
                       type="button"
                       onClick={() => void onDelete(rule)}
-                      className="min-h-10 px-2 text-xs text-rose-700 active:scale-95"
+                      aria-label={`停止 ${rule.name}`}
+                      className="touch-target rounded-lg px-2 text-xs font-medium text-rose-700 hover:bg-[var(--paper)] active:scale-95"
                     >
                       停止
                     </button>

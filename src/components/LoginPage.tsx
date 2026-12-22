@@ -103,8 +103,9 @@ export function LoginPage() {
                   setError(null);
                   setMessage(null);
                 }}
+                aria-pressed={mode === "signin"}
                 className={[
-                  "min-h-10 flex-1 rounded-xl px-3 text-sm font-medium",
+                  "min-h-11 flex-1 rounded-xl px-3 text-sm font-medium",
                   mode === "signin"
                     ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
                     : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
@@ -119,8 +120,9 @@ export function LoginPage() {
                   setError(null);
                   setMessage(null);
                 }}
+                aria-pressed={mode === "signup"}
                 className={[
-                  "min-h-10 flex-1 rounded-xl px-3 text-sm font-medium",
+                  "min-h-11 flex-1 rounded-xl px-3 text-sm font-medium",
                   mode === "signup"
                     ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
                     : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
@@ -153,7 +155,7 @@ export function LoginPage() {
                 value={account}
                 onChange={(event) => setAccount(event.target.value)}
                 className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none focus:border-[var(--accent)]"
-                placeholder="account"
+                placeholder="你的帳號"
               />
             </div>
 
@@ -206,14 +208,14 @@ export function LoginPage() {
           </form>
         )}
       </div>
-      <p className="text-center text-xs text-[var(--muted)]">
-        <Link href="/privacy" className="underline-offset-2 hover:underline">
+      <p className="mt-3 text-center text-xs text-[var(--muted)]">
+        <Link href="/privacy" className="inline-flex min-h-11 items-center px-2 underline-offset-2 hover:underline">
           隱私權說明
         </Link>
         <span aria-hidden> · </span>
         <Link
           href="/delete-account"
-          className="underline-offset-2 hover:underline"
+          className="inline-flex min-h-11 items-center px-2 underline-offset-2 hover:underline"
         >
           刪除帳號
         </Link>

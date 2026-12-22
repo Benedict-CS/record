@@ -92,6 +92,7 @@ export function BookFormSheet({
                     key={item.value}
                     type="button"
                     onClick={() => setCurrency(item.value)}
+                    aria-pressed={currency === item.value}
                     className={[
                       "min-h-11 rounded-full px-3 text-xs",
                       currency === item.value
@@ -110,7 +111,7 @@ export function BookFormSheet({
           </>
         )}
 
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
 
         <button
           type="submit"

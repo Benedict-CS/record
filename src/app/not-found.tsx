@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
+    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-12 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-xl">
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm">
         <span
           className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--paper)] text-lg leading-none font-semibold text-[var(--accent)]"
@@ -27,7 +27,7 @@ export default function NotFound() {
         <div className="mt-6 flex flex-col gap-2">
           <Link
             href="/"
-            className="touch-target inline-flex items-center justify-center rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--surface)] transition active:scale-[0.99]"
+            className="touch-target inline-flex items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99]"
           >
             回到記帳
           </Link>
@@ -35,7 +35,7 @@ export default function NotFound() {
             href="/more"
             className="touch-target inline-flex items-center justify-center rounded-xl border border-[var(--line)] px-4 text-sm text-[var(--ink)]"
           >
-            前往更多設定
+            前往更多
           </Link>
         </div>
       </div>
