@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useBook } from "@/components/BookProvider";
@@ -7,11 +8,8 @@ import { CategoryDetailSheet } from "@/components/CategoryDetailSheet";
 import { HoldStepButton } from "@/components/HoldStepButton";
 import { PeriodJump } from "@/components/PeriodJump";
 import { SimpleSummary } from "@/components/SimpleSummary";
-import { CategoryPieChart } from "@/components/CategoryPieChart";
 import { RangePickerSheet } from "@/components/RangePickerSheet";
-import { CardSkeleton, ListSkeleton } from "@/components/Skeleton";
-import { TrendLineChart } from "@/components/TrendLineChart";
-import { YearBarChart } from "@/components/YearBarChart";
+import { CardSkeleton, ListSkeleton, Skeleton } from "@/components/Skeleton";
 import {
   defaultCustomRange,
   getRangeBounds,
@@ -58,6 +56,35 @@ import {
   useStockTrades,
 } from "@/lib/hooks/useLedgerData";
 import type { CategoryBreakdownItem, CategoryKind } from "@/lib/types";
+
+// Recharts is by far the largest part of this page, so the totals above the
+// charts do not wait for it. Placeholders match the chart plus its legend.
+const TrendLineChart = dynamic(
+  () => import("@/components/TrendLineChart").then((mod) => mod.TrendLineChart),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[244px] w-full sm:h-[274px] md:h-[304px]" />,
+  },
+);
+const YearBarChart = dynamic(
+  () => import("@/components/YearBarChart").then((mod) => mod.YearBarChart),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[264px] w-full sm:h-[294px] md:h-[314px]" />,
+  },
+);
+const CategoryPieChart = dynamic(
+  () => import("@/components/CategoryPieChart").then((mod) => mod.CategoryPieChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-3">
+        <Skeleton className="h-[220px] w-full rounded-2xl sm:h-[250px] md:h-[280px]" />
+        <ListSkeleton rows={4} />
+      </div>
+    ),
+  },
+);
 
 type ReportScope = "month" | "year" | "range" | "all";
 
