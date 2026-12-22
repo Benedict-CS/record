@@ -83,6 +83,29 @@ export const PULL_OVERLAP_MS = 60_000;
  */
 export const PULL_FRESH_MS = 30_000;
 
+/** An automatic write may rely on local data pulled within this window. */
+export const AUTO_WRITE_FRESH_MS = 2 * 60_000;
+
+/**
+ * True when the app must pull before it writes money on its own (a recurring
+ * post, a settlement). A phone app left suspended for days, or an account
+ * signed in again, wakes with old bank balances; posting on those stamps the
+ * stale balance as the newest and it overwrites the cloud. Each due item asks
+ * at most once per session, so one that keeps failing never causes polling.
+ */
+export function autoWriteNeedsPull(input: {
+  signedIn: boolean;
+  online: boolean;
+  dueKeys: readonly string[];
+  askedKeys: ReadonlySet<string>;
+  state: Parameters<typeof pullIsFresh>[0];
+  nowMs: number;
+}): boolean {
+  if (!input.signedIn || !input.online) return false;
+  if (!input.dueKeys.some((key) => !input.askedKeys.has(key))) return false;
+  return !pullIsFresh(input.state, input.nowMs, AUTO_WRITE_FRESH_MS);
+}
+
 export function incrementalSince(
   since: string | null | undefined,
   overlapMs = PULL_OVERLAP_MS,

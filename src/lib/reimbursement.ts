@@ -90,6 +90,51 @@ export function isReimbursementReceived(
   );
 }
 
+/** Deposit a received reimbursement currently has sitting in a savings holding. */
+export interface ReimbursementCredit {
+  holdingId: string | null;
+  amount: number;
+}
+
+/**
+ * Money this row has put into a savings holding. A deleted row holds nothing,
+ * and older received rows without a stored holding never moved money.
+ */
+export function reimbursementCredit(
+  tx: Pick<Transaction, "type" | "reimbursable_amount" | "reimbursement_status"> &
+    Partial<Pick<Transaction, "reimbursement_holding_id" | "deleted_at">>,
+): ReimbursementCredit {
+  const amount = tx.reimbursable_amount ?? 0;
+  if (
+    tx.deleted_at ||
+    tx.type !== "expense" ||
+    tx.reimbursement_status !== "received" ||
+    !tx.reimbursement_holding_id ||
+    amount <= 0
+  ) {
+    return { holdingId: null, amount: 0 };
+  }
+  return { holdingId: tx.reimbursement_holding_id, amount };
+}
+
+/** Balance moves for a change of credit. Empty when nothing has to be written. */
+export function reimbursementCreditMoves(
+  previous: ReimbursementCredit,
+  next: ReimbursementCredit,
+): { holdingId: string; delta: number }[] {
+  const moves =
+    previous.holdingId === next.holdingId
+      ? [{ holdingId: next.holdingId, delta: roundMoney(next.amount - previous.amount) }]
+      : [
+          { holdingId: previous.holdingId, delta: -previous.amount },
+          { holdingId: next.holdingId, delta: next.amount },
+        ];
+  return moves.filter(
+    (move): move is { holdingId: string; delta: number } =>
+      Boolean(move.holdingId) && move.delta !== 0,
+  );
+}
+
 /** Reimbursements are only ever paid into the 國泰 (Cathay) savings account. */
 export const REIMBURSEMENT_BANK_PATTERN = /國泰/;
 

@@ -5,6 +5,7 @@ import { sortCategories } from "@/lib/category-order";
 import { todayLocal } from "@/lib/format";
 import { daysInMonth } from "@/lib/recurring";
 import { db } from "@/lib/db/schema";
+import { EARLY_POST_CLEANUP_BEFORE, lastEditedBefore } from "@/lib/sync/legacy-cleanup";
 import type { Account, Book, BookCurrency, Category } from "@/lib/types";
 
 const BOOK_DEFS: {
@@ -505,6 +506,7 @@ async function runLegacyRepairs(
         !tx.deleted_at &&
         sameOwner(tx.user_id, ownerId) &&
         tx.date > today &&
+        lastEditedBefore(tx, EARLY_POST_CLEANUP_BEFORE) &&
         (tx.note === "房租" || tx.note === "電費預繳" || tx.note === "健身房"),
     )
     .toArray();
@@ -586,9 +588,12 @@ async function migrateHaircutAndLaundryCategories(ownerId: string | null) {
     .filter((row) => !row.deleted_at && owned(row));
 
   for (const book of liveBooks) {
-    const haircutCat = await db.categories
-      .where({ book_id: book.id, name: "剪頭髮" })
-      .first();
+    // Live or deleted, under any name: a renamed 剪頭髮 keeps its icon, and
+    // matching by name alone re-added the default on every sync.
+    const existing = await db.categories.where("book_id").equals(book.id).toArray();
+    const haircutCat = existing.find(
+      (row) => row.name === "剪頭髮" || row.icon === "scissors",
+    );
     if (!haircutCat) {
       await db.categories.add({
         id: crypto.randomUUID(),
@@ -606,9 +611,9 @@ async function migrateHaircutAndLaundryCategories(ownerId: string | null) {
       });
     }
 
-    const laundryCat = await db.categories
-      .where({ book_id: book.id, name: "洗衣" })
-      .first();
+    const laundryCat = existing.find(
+      (row) => row.name === "洗衣" || row.icon === "shirt",
+    );
     if (!laundryCat) {
       await db.categories.add({
         id: crypto.randomUUID(),

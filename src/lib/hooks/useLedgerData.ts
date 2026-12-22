@@ -26,7 +26,6 @@ import {
   listHoldings,
   listInvestTransactions,
   listOpenItems,
-  outstandingHeldTotal,
   searchTransactions,
   type SearchTransactionsOptions,
 } from "@/lib/db/crud";
@@ -367,16 +366,6 @@ function useLiveValue<T>(factory: () => Promise<T>, fallback: T, deps: unknown[]
   }, deps);
 
   return value;
-}
-
-/** Outstanding 扣住 amount (not yet refunded). */
-export function useOutstandingHeld() {
-  const { bookId } = useBook();
-  return useLiveValue(
-    () => (bookId ? outstandingHeldTotal(bookId) : Promise.resolve(0)),
-    0,
-    [bookId],
-  );
 }
 
 export function useAccountTransactions(accountId: string | null) {

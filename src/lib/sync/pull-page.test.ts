@@ -3,6 +3,7 @@ import {
   PULL_PAGE_SIZE,
   PULL_FRESH_MS,
   FULL_PULL_INTERVAL_MS,
+  autoWriteNeedsPull,
   fullPullIsDue,
   incrementalSince,
   needsFullCloudPull,
@@ -87,3 +88,28 @@ assert(
 assert(needsFullCloudPull({ ...caughtUp, fullPullDue: true }), "a due daily full pull forces full");
 
 console.log("pull-page tests ok");
+
+{
+  const nowMs = Date.parse("2026-12-15T08:00:00.000Z");
+  const base = {
+    signedIn: true,
+    online: true,
+    dueKeys: ["rule:rent:2026-12"],
+    askedKeys: new Set<string>(),
+    state: { last_pulled_at: "2026-12-12T08:00:00.000Z", pull_version: FULL_PULL_VERSION },
+    nowMs,
+  };
+  const fresh = { ...base.state, last_pulled_at: "2026-12-15T07:59:00.000Z" };
+  assert(autoWriteNeedsPull(base), "a phone asleep for three days pulls before posting rent");
+  assert(autoWriteNeedsPull({ ...base, state: undefined }), "a device that never pulled pulls first");
+  assert(!autoWriteNeedsPull({ ...base, state: fresh }), "a pull a minute ago is enough");
+  assert(!autoWriteNeedsPull({ ...base, dueKeys: [] }), "nothing due, no request");
+  assert(!autoWriteNeedsPull({ ...base, signedIn: false }), "a local ledger has nothing to pull");
+  assert(!autoWriteNeedsPull({ ...base, online: false }), "offline posting still works");
+  assert(
+    !autoWriteNeedsPull({ ...base, askedKeys: new Set(base.dueKeys) }),
+    "an item that keeps failing does not pull every minute",
+  );
+}
+
+console.log("auto write freshness tests passed");

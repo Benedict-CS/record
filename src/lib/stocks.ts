@@ -559,23 +559,6 @@ export function formatShares(shares: number): string {
   })} 股`;
 }
 
-export function settlementHint(
-  trade: Pick<StockTrade, "action" | "trade_date" | "settlement_date" | "settlement_status">,
-  today: string,
-): string | null {
-  if (trade.action === "dividend") return null;
-  const due = trade.settlement_date || defaultSettlementDate(trade.trade_date);
-  const shortDue = due.slice(5).replace("-", "/");
-  if (trade.settlement_status === "settled") {
-    return due > today
-      ? `已預扣（${shortDue} 交割）`
-      : `已交割（${shortDue}）`;
-  }
-  if (due < today) return `交割日 ${shortDue}（請確認扣款）`;
-  if (due === today) return `今日 ${shortDue} 上午 10:00 前扣款`;
-  return `待交割 · ${shortDue} 扣款`;
-}
-
 /**
  * Pending trades whose settlement date has arrived. Settlement happens at the
  * bank automatically, so the app settles them too. Trades without a funding

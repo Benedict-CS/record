@@ -5,7 +5,7 @@ import {
   monthlyTaiwanBusinessDay,
   toTaiwanDateKey,
 } from "./taiwan-business-day";
-import type { Account, AccountBalance, Transaction } from "./types";
+import type { Account, Transaction } from "./types";
 
 type CreditAccountLike = Pick<
   Account,
@@ -387,5 +387,3 @@ export function isCreditCardPayment(
       account.id === tx.transfer_account_id && account.type === "credit",
   );
 }
-
-export type CreditCardBalanceRow = AccountBalance;

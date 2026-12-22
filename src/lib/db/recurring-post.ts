@@ -16,6 +16,7 @@ import {
   recurringRowExists,
   recurringTransactionId,
 } from "@/lib/recurring";
+import { pullBeforeAutoWrites } from "@/lib/sync/engine";
 import { withTabLock } from "@/lib/sync/tab-lock";
 import type { RecurringRule } from "@/lib/types";
 
@@ -208,6 +209,9 @@ async function postInvest(rule: RecurringRule, period: string) {
     db.recurring_rules,
     db.transactions,
     db.holdings,
+    // alignInvest opens a nested transaction that includes accounts; Dexie
+    // rejects it unless this parent covers the same tables.
+    db.accounts,
     async () => {
       const existing = await db.transactions.get(id);
       if (!existing) {
@@ -216,6 +220,25 @@ async function postInvest(rule: RecurringRule, period: string) {
       await markRule(rule, { last_posted: period, last_error: null });
     },
   );
+}
+
+/** One key per month a run would post now. */
+async function dueRecurringKeys(
+  bookId: string,
+  today: string,
+): Promise<string[]> {
+  const rules = await db.recurring_rules.where("book_id").equals(bookId).toArray();
+  return rules
+    .filter((rule) => !rule.deleted_at)
+    .flatMap((rule) =>
+      periodsDue({
+        startMonth: rule.start_month,
+        endMonth: rule.end_month,
+        dayOfMonth: rule.day_of_month,
+        lastPosted: rule.last_posted,
+        today,
+      }).map((period) => `rule:${rule.id}:${period}`),
+    );
 }
 
 const bookPostingChains = new Map<string, Promise<unknown>>();
@@ -318,6 +341,9 @@ export function postDueRecurring(
   const prev = bookPostingChains.get(bookId) ?? Promise.resolve();
   const run = prev
     .catch(() => undefined)
+    // Every page can start a run. Refresh old local balances first, so a phone
+    // that slept for days does not post rent on last week's bank balance.
+    .then(async () => pullBeforeAutoWrites(await dueRecurringKeys(bookId, today)))
     .then(() =>
       withTabLock(`record-recurring-post:${bookId}`, () =>
         runPostDueRecurring(bookId, today, ruleId),
