@@ -42,6 +42,9 @@ import { CardStatementCheckCard } from "@/components/CardStatementCheckCard";
 import { DividendNoticeCard } from "@/components/DividendNoticeCard";
 import { whenInitialSyncSettled } from "@/lib/sync/engine";
 
+/** Stable empty list, so filtering does not regroup the ledger every render. */
+const NO_MOVEMENTS: LedgerMovementEntry[] = [];
+
 export function HomePage() {
   const ready = useSeedReady();
   const { book, bookId } = useBook();
@@ -57,6 +60,8 @@ export function HomePage() {
   const [typeFilter, setTypeFilter] = useState<
     "all" | "expense" | "income" | "hold"
   >("all");
+  /** Day to bring into view after a jump or a save. */
+  const [scrollDate, setScrollDate] = useState<string | null>(null);
   const { show } = useToast();
   const openedForBook = useRef<string | null>(null);
   const pinnedPeriod = useRef(false);
@@ -125,6 +130,18 @@ export function HomePage() {
     return () => window.clearTimeout(timeout);
   }, [ready, txLoading, transactions, year, month]);
 
+  // Scroll to a day once its month has loaded (another month takes longer).
+  useEffect(() => {
+    if (!scrollDate || txLoading) return;
+    const timeout = window.setTimeout(() => {
+      document
+        .getElementById(`day-${scrollDate}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setScrollDate(null);
+    }, 80);
+    return () => window.clearTimeout(timeout);
+  }, [scrollDate, txLoading, transactions]);
+
   // Ensure due recurring transactions are posted whenever user lands on home
   useEffect(() => {
     if (!ready || !bookId) return;
@@ -187,7 +204,7 @@ export function HomePage() {
   }, [stockTrades, holdings, year, month]);
 
   const isCurrentMonth = year === currentYear && month === currentMonth;
-  const visibleMovements = typeFilter === "all" ? settledStockMovements : [];
+  const visibleMovements = typeFilter === "all" ? settledStockMovements : NO_MOVEMENTS;
   const visibleCount = visibleTransactions.length + visibleMovements.length;
   const todayHasRows =
     visibleTransactions.some((tx) => tx.date === today) ||
@@ -218,11 +235,7 @@ export function HomePage() {
     const nextMonth = Number(isoDate.slice(5, 7));
     if (!nextYear || !nextMonth) return;
     jumpTo(nextYear, nextMonth);
-    window.setTimeout(() => {
-      document
-        .getElementById(`day-${isoDate}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 80);
+    setScrollDate(isoDate);
   }
 
   const addDay = addDate ? Number(addDate.slice(8, 10)) : undefined;
@@ -370,7 +383,7 @@ export function HomePage() {
                 categories={categories}
                 onEdit={setEditing}
                 onAddForDate={openAdd}
-                movementEntries={visibleMovements.map((movement) => movement satisfies LedgerMovementEntry)}
+                movementEntries={visibleMovements}
                 groupByDay
                 emptyMessage="這個月還沒有紀錄，點下方 + 開始。"
               />

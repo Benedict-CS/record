@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { BottomSheet } from "@/components/BottomSheet";
 import { CategoryIcon } from "@/components/CategoryIcon";
@@ -54,7 +54,7 @@ import { TREAT_TAG } from "@/lib/transaction-tag";
 import { runSync } from "@/lib/sync/engine";
 import { formatShares, formatStockPrice } from "@/lib/stocks";
 import type { StockSettlementMovement } from "@/lib/stock-settlement-movements";
-import type { Account, Category, Transaction } from "@/lib/types";
+import type { Account, Category, Holding, Transaction } from "@/lib/types";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = {
   income: "收入",
@@ -160,6 +160,582 @@ const menuItem =
   "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]";
 const menuItemMuted =
   "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--muted)] active:bg-[var(--paper)]";
+
+type RowActions = {
+  edit: (tx: Transaction) => void;
+  toggleSelect: (id: string) => void;
+  toggleMenu: (id: string, button: HTMLElement) => void;
+  closeMenu: () => void;
+  onRelease: (tx: Transaction) => Promise<void>;
+  onMarkReimbursed: (tx: Transaction) => Promise<void>;
+  onUndoReimbursed: (tx: Transaction) => Promise<void>;
+  onSettleSplit: (tx: Transaction, personName: string) => Promise<void>;
+  onSettleAllSplits: (tx: Transaction) => Promise<void>;
+  onResetAllSplits: (tx: Transaction) => Promise<void>;
+  onMarkBorrowed: (tx: Transaction) => Promise<void>;
+  onUndoBorrowed: (tx: Transaction) => Promise<void>;
+  onDuplicate: (tx: Transaction) => Promise<void>;
+  onDelete: (tx: Transaction) => Promise<void>;
+};
+
+/**
+ * One record. Memoised: a search shows hundreds of rows, and opening one ⋯ menu
+ * or ticking one row must not render all of them again.
+ */
+const TransactionRow = memo(function TransactionRow({
+  tx,
+  accounts,
+  accountMap,
+  categoryMap,
+  holdingName,
+  reimbHolding,
+  currency,
+  groupByDay,
+  framed,
+  selectable,
+  isSelected,
+  editable,
+  dayLink,
+  menuOpen,
+  menuUp,
+  actions,
+}: {
+  tx: Transaction;
+  accounts: Account[];
+  accountMap: Record<string, string>;
+  categoryMap: Record<string, Category>;
+  holdingName: Record<string, string>;
+  reimbHolding: Holding | null;
+  currency?: string;
+  groupByDay: boolean;
+  framed: boolean;
+  selectable: boolean;
+  isSelected: boolean;
+  editable: boolean;
+  dayLink?: string;
+  menuOpen: boolean;
+  menuUp: boolean;
+  /** Latest handlers; a ref so they never invalidate the memo. */
+  actions: RefObject<RowActions>;
+}) {
+  const asCard = groupByDay || framed;
+  const reimbDestName = reimbHolding?.name ?? "";
+  const isTransfer = tx.type === "transfer";
+  const isCreditPayment = isCreditCardPayment(tx, accounts);
+  const isHold = tx.type === "hold";
+  const holdReleased =
+    isHold && tx.hold_status === "released";
+  const reimbAmount =
+    tx.type === "expense" &&
+    tx.reimbursable_amount != null &&
+    tx.reimbursable_amount > 0
+      ? tx.reimbursable_amount
+      : null;
+  const reimbPending =
+    reimbAmount != null &&
+    tx.reimbursement_status === "pending";
+  const reimbReceived =
+    reimbAmount != null &&
+    tx.reimbursement_status === "received";
+  const selfPay =
+    reimbAmount != null
+      ? Math.max(0, tx.amount - reimbAmount)
+      : null;
+  const isSplit = tx.type === "expense" && Boolean(tx.splits?.length);
+  const splitSettled = isSplit ? splitSettledTotal(tx.splits) : 0;
+  const splitPendingRows = isSplit
+    ? tx.splits!.filter((s) => !s.settled && s.amount > 0)
+    : [];
+  const isBorrowedTx = isBorrowed(tx);
+  const borrowedPending = isBorrowedPending(tx);
+  const borrowedSettled = isBorrowedSettled(tx);
+  const borrowedAmt = isBorrowedTx ? borrowedAmount(tx) : 0;
+  const borrowedPayerName = borrowedPayer(tx);
+  const discounted = hasDiscount(tx);
+  const discountSrc = discounted
+    ? tx.discount_source?.trim() || null
+    : null;
+  // Pending: full cash. After 報銷 / 分帳收回: self-pay.
+  const displayAmount = expenseDisplayAmount(tx);
+  const amountDirection: "in" | "out" | undefined =
+    tx.type === "income"
+      ? "in"
+      : tx.type === "expense" || isHold
+        ? "out"
+        : undefined;
+  const amountText = amountDirection
+    ? signedMoney(displayAmount, currency, amountDirection)
+    : formatMoney(displayAmount, currency);
+  const color = holdReleased
+    ? "text-[var(--muted)] line-through"
+    : tx.type === "income"
+      ? "text-emerald-700"
+      : tx.type === "expense"
+        ? "text-rose-700"
+        : isHold
+          ? "text-blue-600 font-semibold"
+          : isCreditPayment
+            ? "text-sky-700"
+            : "text-[var(--ink)]";
+  const category = tx.category_id
+    ? categoryMap[tx.category_id]
+    : undefined;
+  const transferSourceName =
+    (tx.holding_id ? holdingName[tx.holding_id] : null) ||
+    accountMap[tx.account_id] ||
+    "銀行存款";
+  const transferTargetName =
+    accountMap[tx.transfer_account_id ?? ""] ?? "帳戶";
+  const title = isTransfer
+    ? isCreditPayment
+      ? tx.note.trim() || "繳信用卡費"
+      : `${transferSourceName} → ${transferTargetName}`
+    : isHold
+      ? tx.note.trim() || "暫時扣住"
+      : tx.type === "invest"
+        ? tx.note.trim() || "定期定額"
+        : category?.name ?? TYPE_LABEL[tx.type];
+
+  const note = isHold ? "" : tx.note.trim();
+  const accountName = accountMap[tx.account_id] ?? "帳戶";
+  const investMove =
+    tx.type === "invest"
+      ? [tx.holding_id, tx.target_holding_id]
+          .map((id) => (id ? holdingName[id] : ""))
+          .filter(Boolean)
+          .join(" → ")
+      : "";
+  const subtitleParts = isTransfer
+    ? [
+        !groupByDay && !framed ? tx.date : null,
+        isCreditPayment
+          ? `從 ${transferSourceName} 繳卡費 · 不計入支出`
+          : "不計入支出",
+        !isCreditPayment && note ? note : null,
+      ].filter(Boolean)
+    : [
+        !groupByDay && !framed ? tx.date : null,
+        // Title already reads 定期定額 / 暫時扣住 when there is no note.
+        tx.type === "invest" && title !== "定期定額" ? "定期定額" : null,
+        // The note is what people look for, so it is never the clipped part.
+        tx.type === "invest" ? null : note || null,
+        tx.type === "invest" ? investMove || null : accountName,
+        holdReleased
+          ? "已退回"
+          : isHold && title !== "暫時扣住"
+            ? "暫時扣住"
+            : null,
+        reimbPending && reimbAmount != null
+          ? `待報銷 ${formatMoney(reimbAmount, currency)}${reimbHolding ? "" : " · 請先新增國泰活存"}`
+          : null,
+        reimbReceived && reimbAmount != null
+          ? `已報銷 ${formatMoney(reimbAmount, currency)}${tx.reimbursement_holding_id ? ` · 入 ${holdingName[tx.reimbursement_holding_id] ?? "存款"}` : ""}`
+          : null,
+        borrowedPending
+          ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
+          : null,
+        borrowedSettled
+          ? `已還給 ${borrowedPayerName}`
+          : null,
+        discountSrc ? `${discountSrc}折抵` : null,
+        splitsSummary(tx.amount, tx.splits ?? null),
+      ].filter(Boolean);
+
+  // One pending action inline; everything else (incl. undo) lives in ⋯.
+  const inlineAction: "release" | "reimburse" | "split" | "borrowed" | null =
+    isHold && !holdReleased
+      ? "release"
+      : reimbPending
+        ? "reimburse"
+        : splitPendingRows.length > 0
+          ? "split"
+          : borrowedPending
+            ? "borrowed"
+            : null;
+  const row = (
+    <div
+      className={[
+        "flex items-center gap-2 px-3 py-2 transition-colors",
+        selectable ? "cursor-pointer" : "",
+        isSelected ? "bg-[var(--accent)]/10" : "",
+      ].join(" ")}
+      onClick={selectable ? () => actions.current.toggleSelect(tx.id) : undefined}
+    >
+      {selectable ? (
+        <span
+          className={[
+            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+            isSelected
+              ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+              : "border-[var(--line)] bg-[var(--paper)] text-transparent",
+          ].join(" ")}
+          aria-hidden
+        >
+          <svg
+            className="h-3 w-3 stroke-current stroke-[2.5]"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M5 13l4 4L19 7"
+            />
+          </svg>
+        </span>
+      ) : null}
+      {isTransfer ? (
+        <span
+          className={[
+            "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full text-white shadow-2xs",
+            isCreditPayment ? "bg-sky-500" : "bg-slate-500",
+          ].join(" ")}
+          aria-hidden
+          title={isCreditPayment ? "信用卡繳款" : "轉帳"}
+        >
+          <svg
+            className="h-3.5 w-3.5 stroke-current stroke-2"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
+            />
+          </svg>
+        </span>
+      ) : isHold ? (
+        <span
+          className={[
+            "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full shadow-2xs transition-colors",
+            holdReleased
+              ? "border border-blue-200 bg-blue-100 text-blue-600"
+              : "bg-blue-600 text-white",
+          ].join(" ")}
+          aria-hidden
+          title={holdReleased ? "扣住已退回" : "暫時扣住"}
+        >
+          {holdReleased ? (
+            <svg
+              className="h-3.5 w-3.5 stroke-current stroke-[2.2]"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M5 13l4 4L19 7"
+              />
+            </svg>
+          ) : (
+            <svg
+              className="h-3.5 w-3.5 stroke-current stroke-2"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M8 11V7a4 4 0 0 1 8 0v4"
+              />
+            </svg>
+          )}
+        </span>
+      ) : (
+        <CategoryIcon
+          icon={category?.icon ?? "dots"}
+          color={category?.color ?? "#7f8c8d"}
+          size="sm"
+          className="!h-7 !w-7"
+        />
+      )}
+      <ReceiptThumb
+        transactionId={tx.id}
+        receiptPath={tx.receipt_path ?? null}
+      />
+      <button
+        type="button"
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left"
+        aria-pressed={selectable ? isSelected : undefined}
+        onClick={() => {
+          // While selecting, the click bubbles to the row, which
+          // toggles it; toggling here too would undo that.
+          if (!selectable) actions.current.edit(tx);
+        }}
+        disabled={!selectable && !editable}
+      >
+        <span className="flex min-w-0 flex-wrap items-center gap-1">
+          <span className="min-w-0 truncate text-sm text-[var(--ink)]">
+            {title}
+          </span>
+          {tx.tag === TREAT_TAG ? (
+            <span className="shrink-0 rounded-md border border-rose-200/60 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+              請客
+            </span>
+          ) : null}
+          {discounted ? (
+            <span className="shrink-0 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#15803D]">
+              折 {formatMoney(tx.discount_amount, currency)}
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={`flex shrink-0 flex-col items-end text-right ${color}`}
+        >
+          <span className="text-sm font-semibold tabular-nums">
+            {amountText}
+          </span>
+          {reimbReceived && selfPay != null ? (
+            <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
+              實付 {formatMoney(tx.amount, currency)}
+            </span>
+          ) : splitSettled > 0 ? (
+            <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
+              原付 {formatMoney(tx.amount, currency)}
+            </span>
+          ) : discounted ? (
+            <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
+              原 {formatMoney(originalExpenseAmount(tx), currency)}
+            </span>
+          ) : null}
+        </span>
+        {subtitleParts.length > 0 ? (
+          <span className="col-span-2 min-w-0 line-clamp-2 text-[11px] leading-snug text-[var(--muted)]">
+            {subtitleParts.join(" · ")}
+          </span>
+        ) : null}
+      </button>
+      {!selectable ? (
+        <div className="flex shrink-0 items-center">
+          {dayLink ? (
+            <Link
+              href={dayLink}
+              aria-label={`查看 ${tx.date} 當日記帳`}
+              title="查看當日記帳"
+              className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2 text-[11px] font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
+            >
+              當日
+            </Link>
+          ) : null}
+          {inlineAction === "release" ? (
+            <button
+              type="button"
+              className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
+              aria-label="已退回"
+              title="標記已退回"
+              onClick={() => void actions.current.onRelease(tx)}
+            >
+              退回
+            </button>
+          ) : inlineAction === "reimburse" ? (
+            <button
+              type="button"
+              className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0369A1] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+              disabled={!reimbHolding}
+              aria-label={
+                reimbHolding
+                  ? `報銷款已收到，存入${reimbDestName}`
+                  : "已收到（請先新增國泰活存）"
+              }
+              title={
+                reimbHolding
+                  ? `報銷款已收到，存入${reimbDestName}`
+                  : "請先新增國泰活存"
+              }
+              onClick={() => void actions.current.onMarkReimbursed(tx)}
+            >
+              已收到
+            </button>
+          ) : inlineAction === "split" ? (
+            <button
+              type="button"
+              className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+              aria-label={
+                splitPendingRows.length === 1
+                  ? `收到 ${splitPendingRows[0].name} 的錢了`
+                  : "全部收到了"
+              }
+              title={
+                splitPendingRows.length === 1
+                  ? `收到 ${splitPendingRows[0].name} 的錢了`
+                  : "全部收到了"
+              }
+              onClick={() =>
+                void (splitPendingRows.length === 1
+                  ? actions.current.onSettleSplit(tx, splitPendingRows[0].name)
+                  : actions.current.onSettleAllSplits(tx))
+              }
+            >
+              {splitPendingRows.length === 1 ? "收到了" : "全部收到了"}
+            </button>
+          ) : inlineAction === "borrowed" ? (
+            <button
+              type="button"
+              className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
+              aria-label={`已還給 ${borrowedPayerName}`}
+              title={`已還給 ${borrowedPayerName}`}
+              onClick={() => void actions.current.onMarkBorrowed(tx)}
+            >
+              已還給 {borrowedPayerName}
+            </button>
+          ) : null}
+          <div className="relative" data-row-menu>
+            <button
+              type="button"
+              className={`${actionBtn} hover:text-[var(--ink)]`}
+              aria-label="更多動作"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="更多"
+              onClick={(event) => actions.current.toggleMenu(tx.id, event.currentTarget)}
+            >
+              <IconMore className="h-4 w-4" />
+            </button>
+            {menuOpen ? (
+              <div
+                role="menu"
+                className={[
+                  "absolute right-0 z-[60] min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg",
+                  menuUp ? "bottom-full mb-1" : "top-full mt-1",
+                ].join(" ")}
+              >
+                {editable ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]"
+                    onClick={() => {
+                      actions.current.closeMenu();
+                      actions.current.edit(tx);
+                    }}
+                  >
+                    <IconEdit className="h-4 w-4 text-[var(--muted)]" />
+                    編輯
+                  </button>
+                ) : null}
+                {reimbPending && inlineAction !== "reimburse" && reimbHolding ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => void actions.current.onMarkReimbursed(tx)}
+                  >
+                    已收到（存入{reimbDestName}）
+                  </button>
+                ) : null}
+                {reimbReceived && !tx.reimbursement_holding_id && reimbHolding ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => void actions.current.onMarkReimbursed(tx)}
+                  >
+                    補入{reimbDestName}
+                  </button>
+                ) : null}
+                {splitPendingRows.length > 0 &&
+                !(inlineAction === "split" && splitPendingRows.length > 1) ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => {
+                      actions.current.closeMenu();
+                      void actions.current.onSettleAllSplits(tx);
+                    }}
+                  >
+                    全部收到了
+                  </button>
+                ) : null}
+                {borrowedPending && inlineAction !== "borrowed" ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => {
+                      actions.current.closeMenu();
+                      void actions.current.onMarkBorrowed(tx);
+                    }}
+                  >
+                    已還給 {borrowedPayerName}
+                  </button>
+                ) : null}
+                {reimbReceived ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItemMuted}
+                    onClick={() => void actions.current.onUndoReimbursed(tx)}
+                  >
+                    取消報銷
+                  </button>
+                ) : null}
+                {isSplit && splitSettled > 0 ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItemMuted}
+                    onClick={() => {
+                      actions.current.closeMenu();
+                      void actions.current.onResetAllSplits(tx);
+                    }}
+                  >
+                    改回別人欠我
+                  </button>
+                ) : null}
+                {borrowedSettled ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItemMuted}
+                    onClick={() => {
+                      actions.current.closeMenu();
+                      void actions.current.onUndoBorrowed(tx);
+                    }}
+                  >
+                    改回我欠別人
+                  </button>
+                ) : null}
+                {tx.type === "invest" ? null : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]"
+                    onClick={() => void actions.current.onDuplicate(tx)}
+                  >
+                    <IconCopyToday className="h-4 w-4 text-[var(--muted)]" />
+                    複製到今天
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rose-700 active:bg-rose-50"
+                  onClick={() => void actions.current.onDelete(tx)}
+                >
+                  <IconTrash className="h-4 w-4" />
+                  刪除
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  return asCard ? (
+    <li>{row}</li>
+  ) : (
+    <li
+      className="rounded-xl border border-[var(--line)] bg-[var(--surface)]"
+    >
+      {row}
+    </li>
+  );
+});
 
 export type LedgerMovementEntry = StockSettlementMovement;
 
@@ -492,6 +1068,27 @@ export function TransactionList({
     }
   }
 
+  const actions: RowActions = {
+    edit: (tx) => onEdit?.(tx),
+    toggleSelect: (id) => onToggleSelect?.(id),
+    toggleMenu,
+    closeMenu: () => setMenuId(null),
+    onRelease,
+    onMarkReimbursed,
+    onUndoReimbursed,
+    onSettleSplit,
+    onSettleAllSplits,
+    onResetAllSplits,
+    onMarkBorrowed,
+    onUndoBorrowed,
+    onDuplicate,
+    onDelete,
+  };
+  const actionsRef = useRef(actions);
+  useEffect(() => {
+    actionsRef.current = actions;
+  });
+
   if (transactions.length === 0 && movementEntries.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
@@ -569,525 +1166,27 @@ export function TransactionList({
             ) : null}
 
             <ul className={asCard ? "divide-y divide-[var(--line)]" : "space-y-2"}>
-              {group.items.map((tx) => {
-                const isTransfer = tx.type === "transfer";
-                const isCreditPayment = isCreditCardPayment(tx, accounts);
-                const isHold = tx.type === "hold";
-                const holdReleased =
-                  isHold && tx.hold_status === "released";
-                const reimbAmount =
-                  tx.type === "expense" &&
-                  tx.reimbursable_amount != null &&
-                  tx.reimbursable_amount > 0
-                    ? tx.reimbursable_amount
-                    : null;
-                const reimbPending =
-                  reimbAmount != null &&
-                  tx.reimbursement_status === "pending";
-                const reimbReceived =
-                  reimbAmount != null &&
-                  tx.reimbursement_status === "received";
-                const selfPay =
-                  reimbAmount != null
-                    ? Math.max(0, tx.amount - reimbAmount)
-                    : null;
-                const isSplit = tx.type === "expense" && Boolean(tx.splits?.length);
-                const splitSettled = isSplit ? splitSettledTotal(tx.splits) : 0;
-                const splitPendingRows = isSplit
-                  ? tx.splits!.filter((s) => !s.settled && s.amount > 0)
-                  : [];
-                const isBorrowedTx = isBorrowed(tx);
-                const borrowedPending = isBorrowedPending(tx);
-                const borrowedSettled = isBorrowedSettled(tx);
-                const borrowedAmt = isBorrowedTx ? borrowedAmount(tx) : 0;
-                const borrowedPayerName = borrowedPayer(tx);
-                const discounted = hasDiscount(tx);
-                const discountSrc = discounted
-                  ? tx.discount_source?.trim() || null
-                  : null;
-                // Pending: full cash. After 報銷 / 分帳收回: self-pay.
-                const displayAmount = expenseDisplayAmount(tx);
-                const amountDirection: "in" | "out" | undefined =
-                  tx.type === "income"
-                    ? "in"
-                    : tx.type === "expense" || isHold
-                      ? "out"
-                      : undefined;
-                const amountText = amountDirection
-                  ? signedMoney(displayAmount, currency, amountDirection)
-                  : formatMoney(displayAmount, currency);
-                const color = holdReleased
-                  ? "text-[var(--muted)] line-through"
-                  : tx.type === "income"
-                    ? "text-emerald-700"
-                    : tx.type === "expense"
-                      ? "text-rose-700"
-                      : isHold
-                        ? "text-blue-600 font-semibold"
-                        : isCreditPayment
-                          ? "text-sky-700"
-                          : "text-[var(--ink)]";
-                const category = tx.category_id
-                  ? categoryMap[tx.category_id]
-                  : undefined;
-                const transferSourceName =
-                  (tx.holding_id ? holdingName[tx.holding_id] : null) ||
-                  accountMap[tx.account_id] ||
-                  "銀行存款";
-                const transferTargetName =
-                  accountMap[tx.transfer_account_id ?? ""] ?? "帳戶";
-                const title = isTransfer
-                  ? isCreditPayment
-                    ? tx.note.trim() || "繳信用卡費"
-                    : `${transferSourceName} → ${transferTargetName}`
-                  : isHold
-                    ? tx.note.trim() || "暫時扣住"
-                    : tx.type === "invest"
-                      ? tx.note.trim() || "定期定額"
-                      : category?.name ?? TYPE_LABEL[tx.type];
-
-                const note = isHold ? "" : tx.note.trim();
-                const accountName = accountMap[tx.account_id] ?? "帳戶";
-                const investMove =
-                  tx.type === "invest"
-                    ? [tx.holding_id, tx.target_holding_id]
-                        .map((id) => (id ? holdingName[id] : ""))
-                        .filter(Boolean)
-                        .join(" → ")
-                    : "";
-                const subtitleParts = isTransfer
-                  ? [
-                      !groupByDay && !framed ? tx.date : null,
-                      isCreditPayment
-                        ? `從 ${transferSourceName} 繳卡費 · 不計入支出`
-                        : "不計入支出",
-                      !isCreditPayment && note ? note : null,
-                    ].filter(Boolean)
-                  : [
-                      !groupByDay && !framed ? tx.date : null,
-                      // Title already reads 定期定額 / 暫時扣住 when there is no note.
-                      tx.type === "invest" && title !== "定期定額" ? "定期定額" : null,
-                      // The note is what people look for, so it is never the clipped part.
-                      tx.type === "invest" ? null : note || null,
-                      tx.type === "invest" ? investMove || null : accountName,
-                      holdReleased
-                        ? "已退回"
-                        : isHold && title !== "暫時扣住"
-                          ? "暫時扣住"
-                          : null,
-                      reimbPending && reimbAmount != null
-                        ? `待報銷 ${formatMoney(reimbAmount, currency)}${reimbHolding ? "" : " · 請先新增國泰活存"}`
-                        : null,
-                      reimbReceived && reimbAmount != null
-                        ? `已報銷 ${formatMoney(reimbAmount, currency)}${tx.reimbursement_holding_id ? ` · 入 ${holdingName[tx.reimbursement_holding_id] ?? "存款"}` : ""}`
-                        : null,
-                      borrowedPending
-                        ? `待還給 ${borrowedPayerName} ${formatMoney(borrowedAmt, currency)}`
-                        : null,
-                      borrowedSettled
-                        ? `已還給 ${borrowedPayerName}`
-                        : null,
-                      discountSrc ? `${discountSrc}折抵` : null,
-                      splitsSummary(tx.amount, tx.splits ?? null),
-                    ].filter(Boolean);
-
-                // One pending action inline; everything else (incl. undo) lives in ⋯.
-                const inlineAction: "release" | "reimburse" | "split" | "borrowed" | null =
-                  isHold && !holdReleased
-                    ? "release"
-                    : reimbPending
-                      ? "reimburse"
-                      : splitPendingRows.length > 0
-                        ? "split"
-                        : borrowedPending
-                          ? "borrowed"
-                          : null;
-                const isSelected = selectedIds?.has(tx.id) ?? false;
-                const row = (
-                  <div
-                    className={[
-                      "flex items-center gap-2 px-3 py-2 transition-colors",
-                      selectable ? "cursor-pointer" : "",
-                      isSelected ? "bg-[var(--accent)]/10" : "",
-                    ].join(" ")}
-                    onClick={selectable ? () => onToggleSelect?.(tx.id) : undefined}
-                  >
-                    {selectable ? (
-                      <span
-                        className={[
-                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                          isSelected
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                            : "border-[var(--line)] bg-[var(--paper)] text-transparent",
-                        ].join(" ")}
-                        aria-hidden
-                      >
-                        <svg
-                          className="h-3 w-3 stroke-current stroke-[2.5]"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      </span>
-                    ) : null}
-                    {isTransfer ? (
-                      <span
-                        className={[
-                          "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full text-white shadow-2xs",
-                          isCreditPayment ? "bg-sky-500" : "bg-slate-500",
-                        ].join(" ")}
-                        aria-hidden
-                        title={isCreditPayment ? "信用卡繳款" : "轉帳"}
-                      >
-                        <svg
-                          className="h-3.5 w-3.5 stroke-current stroke-2"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
-                          />
-                        </svg>
-                      </span>
-                    ) : isHold ? (
-                      <span
-                        className={[
-                          "inline-flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full shadow-2xs transition-colors",
-                          holdReleased
-                            ? "border border-blue-200 bg-blue-100 text-blue-600"
-                            : "bg-blue-600 text-white",
-                        ].join(" ")}
-                        aria-hidden
-                        title={holdReleased ? "扣住已退回" : "暫時扣住"}
-                      >
-                        {holdReleased ? (
-                          <svg
-                            className="h-3.5 w-3.5 stroke-current stroke-[2.2]"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M5 13l4 4L19 7"
-                            />
-                          </svg>
-                        ) : (
-                          <svg
-                            className="h-3.5 w-3.5 stroke-current stroke-2"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <rect x="5" y="11" width="14" height="10" rx="2" />
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M8 11V7a4 4 0 0 1 8 0v4"
-                            />
-                          </svg>
-                        )}
-                      </span>
-                    ) : (
-                      <CategoryIcon
-                        icon={category?.icon ?? "dots"}
-                        color={category?.color ?? "#7f8c8d"}
-                        size="sm"
-                        className="!h-7 !w-7"
-                      />
-                    )}
-                    <ReceiptThumb
-                      transactionId={tx.id}
-                      receiptPath={tx.receipt_path ?? null}
-                    />
-                    <button
-                      type="button"
-                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left"
-                      aria-pressed={selectable ? isSelected : undefined}
-                      onClick={() => {
-                        // While selecting, the click bubbles to the row, which
-                        // toggles it; toggling here too would undo that.
-                        if (!selectable) onEdit?.(tx);
-                      }}
-                      disabled={!selectable && !onEdit}
-                    >
-                      <span className="flex min-w-0 flex-wrap items-center gap-1">
-                        <span className="min-w-0 truncate text-sm text-[var(--ink)]">
-                          {title}
-                        </span>
-                        {tx.tag === TREAT_TAG ? (
-                          <span className="shrink-0 rounded-md border border-rose-200/60 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
-                            請客
-                          </span>
-                        ) : null}
-                        {discounted ? (
-                          <span className="shrink-0 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#15803D]">
-                            折 {formatMoney(tx.discount_amount, currency)}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span
-                        className={`flex shrink-0 flex-col items-end text-right ${color}`}
-                      >
-                        <span className="text-sm font-semibold tabular-nums">
-                          {amountText}
-                        </span>
-                        {reimbReceived && selfPay != null ? (
-                          <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
-                            實付 {formatMoney(tx.amount, currency)}
-                          </span>
-                        ) : splitSettled > 0 ? (
-                          <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
-                            原付 {formatMoney(tx.amount, currency)}
-                          </span>
-                        ) : discounted ? (
-                          <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
-                            原 {formatMoney(originalExpenseAmount(tx), currency)}
-                          </span>
-                        ) : null}
-                      </span>
-                      {subtitleParts.length > 0 ? (
-                        <span className="col-span-2 min-w-0 line-clamp-2 text-[11px] leading-snug text-[var(--muted)]">
-                          {subtitleParts.join(" · ")}
-                        </span>
-                      ) : null}
-                    </button>
-                    {!selectable ? (
-                      <div className="flex shrink-0 items-center">
-                        {dayHref ? (
-                          <Link
-                            href={dayHref(tx.date)}
-                            aria-label={`查看 ${tx.date} 當日記帳`}
-                            title="查看當日記帳"
-                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2 text-[11px] font-medium text-[#2563EB] transition hover:bg-[#DBEAFE] active:scale-95"
-                          >
-                            當日
-                          </Link>
-                        ) : null}
-                        {inlineAction === "release" ? (
-                          <button
-                            type="button"
-                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-2.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:bg-[#DBEAFE] active:scale-95"
-                            aria-label="已退回"
-                            title="標記已退回"
-                            onClick={() => void onRelease(tx)}
-                          >
-                            退回
-                          </button>
-                        ) : inlineAction === "reimburse" ? (
-                          <button
-                            type="button"
-                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-xs font-semibold text-[#0369A1] shadow-2xs transition hover:bg-[#E0F2FE] active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-                            disabled={!reimbHolding}
-                            aria-label={
-                              reimbHolding
-                                ? `報銷款已收到，存入${reimbDestName}`
-                                : "已收到（請先新增國泰活存）"
-                            }
-                            title={
-                              reimbHolding
-                                ? `報銷款已收到，存入${reimbDestName}`
-                                : "請先新增國泰活存"
-                            }
-                            onClick={() => void onMarkReimbursed(tx)}
-                          >
-                            已收到
-                          </button>
-                        ) : inlineAction === "split" ? (
-                          <button
-                            type="button"
-                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
-                            aria-label={
-                              splitPendingRows.length === 1
-                                ? `收到 ${splitPendingRows[0].name} 的錢了`
-                                : "全部收到了"
-                            }
-                            title={
-                              splitPendingRows.length === 1
-                                ? `收到 ${splitPendingRows[0].name} 的錢了`
-                                : "全部收到了"
-                            }
-                            onClick={() =>
-                              void (splitPendingRows.length === 1
-                                ? onSettleSplit(tx, splitPendingRows[0].name)
-                                : onSettleAllSplits(tx))
-                            }
-                          >
-                            {splitPendingRows.length === 1 ? "收到了" : "全部收到了"}
-                          </button>
-                        ) : inlineAction === "borrowed" ? (
-                          <button
-                            type="button"
-                            className="relative mr-1 inline-flex min-h-9 items-center after:absolute after:-inset-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
-                            aria-label={`已還給 ${borrowedPayerName}`}
-                            title={`已還給 ${borrowedPayerName}`}
-                            onClick={() => void onMarkBorrowed(tx)}
-                          >
-                            已還給 {borrowedPayerName}
-                          </button>
-                        ) : null}
-                        <div className="relative" data-row-menu>
-                          <button
-                            type="button"
-                            className={`${actionBtn} hover:text-[var(--ink)]`}
-                            aria-label="更多動作"
-                            aria-haspopup="menu"
-                            aria-expanded={menuId === tx.id}
-                            title="更多"
-                            onClick={(event) => toggleMenu(tx.id, event.currentTarget)}
-                          >
-                            <IconMore className="h-4 w-4" />
-                          </button>
-                          {menuId === tx.id ? (
-                            <div
-                              role="menu"
-                              className={[
-                                "absolute right-0 z-[60] min-w-36 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg",
-                                menuUp ? "bottom-full mb-1" : "top-full mt-1",
-                              ].join(" ")}
-                            >
-                              {onEdit ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]"
-                                  onClick={() => {
-                                    setMenuId(null);
-                                    onEdit(tx);
-                                  }}
-                                >
-                                  <IconEdit className="h-4 w-4 text-[var(--muted)]" />
-                                  編輯
-                                </button>
-                              ) : null}
-                              {reimbPending && inlineAction !== "reimburse" && reimbHolding ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItem}
-                                  onClick={() => void onMarkReimbursed(tx)}
-                                >
-                                  已收到（存入{reimbDestName}）
-                                </button>
-                              ) : null}
-                              {reimbReceived && !tx.reimbursement_holding_id && reimbHolding ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItem}
-                                  onClick={() => void onMarkReimbursed(tx)}
-                                >
-                                  補入{reimbDestName}
-                                </button>
-                              ) : null}
-                              {splitPendingRows.length > 0 &&
-                              !(inlineAction === "split" && splitPendingRows.length > 1) ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItem}
-                                  onClick={() => {
-                                    setMenuId(null);
-                                    void onSettleAllSplits(tx);
-                                  }}
-                                >
-                                  全部收到了
-                                </button>
-                              ) : null}
-                              {borrowedPending && inlineAction !== "borrowed" ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItem}
-                                  onClick={() => {
-                                    setMenuId(null);
-                                    void onMarkBorrowed(tx);
-                                  }}
-                                >
-                                  已還給 {borrowedPayerName}
-                                </button>
-                              ) : null}
-                              {reimbReceived ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItemMuted}
-                                  onClick={() => void onUndoReimbursed(tx)}
-                                >
-                                  取消報銷
-                                </button>
-                              ) : null}
-                              {isSplit && splitSettled > 0 ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItemMuted}
-                                  onClick={() => {
-                                    setMenuId(null);
-                                    void onResetAllSplits(tx);
-                                  }}
-                                >
-                                  改回別人欠我
-                                </button>
-                              ) : null}
-                              {borrowedSettled ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className={menuItemMuted}
-                                  onClick={() => {
-                                    setMenuId(null);
-                                    void onUndoBorrowed(tx);
-                                  }}
-                                >
-                                  改回我欠別人
-                                </button>
-                              ) : null}
-                              {tx.type === "invest" ? null : (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-[var(--ink)] active:bg-[var(--paper)]"
-                                  onClick={() => void onDuplicate(tx)}
-                                >
-                                  <IconCopyToday className="h-4 w-4 text-[var(--muted)]" />
-                                  複製到今天
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rose-700 active:bg-rose-50"
-                                onClick={() => void onDelete(tx)}
-                              >
-                                <IconTrash className="h-4 w-4" />
-                                刪除
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-
-                return asCard ? (
-                  <li key={tx.id}>{row}</li>
-                ) : (
-                  <li
-                    key={tx.id}
-                    className="rounded-xl border border-[var(--line)] bg-[var(--surface)]"
-                  >
-                    {row}
-                  </li>
-                );
-              })}
+              {group.items.map((tx) => (
+                <TransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  accounts={accounts}
+                  accountMap={accountMap}
+                  categoryMap={categoryMap}
+                  holdingName={holdingName}
+                  reimbHolding={reimbHolding}
+                  currency={currency}
+                  groupByDay={groupByDay}
+                  framed={framed}
+                  selectable={selectable}
+                  isSelected={selectedIds?.has(tx.id) ?? false}
+                  editable={Boolean(onEdit)}
+                  dayLink={dayHref?.(tx.date)}
+                  menuOpen={menuId === tx.id}
+                  menuUp={menuId === tx.id && menuUp}
+                  actions={actionsRef}
+                />
+              ))}
               {group.movements.map((movement) => (
                 <li key={`movement-${movement.id}`}>
                   <div className="flex items-center gap-2 px-3 py-2">
