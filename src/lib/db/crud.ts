@@ -1375,7 +1375,8 @@ export async function restoreTransaction(id: string): Promise<void> {
             borrowedPending,
           },
         });
-        await moveReimbursement(existing, { ...existing, deleted_at: null });
+        // Deleting skipped a bank that is gone, so undo must skip it too.
+        await moveReimbursement(existing, { ...existing, deleted_at: null }, true);
         if (
           existing.type === "invest" &&
           existing.holding_id &&
