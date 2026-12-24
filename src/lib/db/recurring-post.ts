@@ -4,6 +4,7 @@ import { getOwnerId } from "@/lib/db/owner";
 import {
   applyInvestMove,
   assertInvestNotFilled,
+  replaceInvestMove,
   reverseInvestMove,
 } from "@/lib/db/invest-move";
 import { db } from "@/lib/db/schema";
@@ -575,19 +576,27 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
       if (existing.target_holding_id !== rule.target_holding_id) {
         await assertInvestNotFilled(existing);
       }
-      await reverseInvestMove({
+      await replaceInvestMove({
         bookId: rule.book_id,
-        sourceId: existing.holding_id,
-        targetId: existing.target_holding_id,
-        amount: existing.amount,
+        previous: {
+          sourceId: existing.holding_id,
+          targetId: existing.target_holding_id,
+          amount: existing.amount,
+        },
+        next: {
+          sourceId: rule.holding_id!,
+          targetId: rule.target_holding_id!,
+          amount: rule.amount,
+        },
+      });
+    } else {
+      await applyInvestMove({
+        bookId: rule.book_id,
+        sourceId: rule.holding_id!,
+        targetId: rule.target_holding_id!,
+        amount: rule.amount,
       });
     }
-    await applyInvestMove({
-      bookId: rule.book_id,
-      sourceId: rule.holding_id!,
-      targetId: rule.target_holding_id!,
-      amount: rule.amount,
-    });
     const next = {
       book_id: rule.book_id,
       type: "invest" as const,

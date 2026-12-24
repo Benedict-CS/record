@@ -125,6 +125,8 @@ export const cloud = {
   after: null as null | ((request: string) => void | Promise<void>),
   /** A row the database would refuse; returns a PostgREST error body. */
   refuse: null as null | ((table: string, row: Row) => Reply | null),
+  /** Migration 026 hid the trades of a deleted stock; false = 033 was run. */
+  hideDeletedStockTrades: true,
 };
 
 export function resetCloud() {
@@ -135,6 +137,7 @@ export function resetCloud() {
   cloud.before = null;
   cloud.after = null;
   cloud.refuse = null;
+  cloud.hideDeletedStockTrades = true;
   storage.clear();
 }
 
@@ -142,7 +145,7 @@ const cmp = (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : String(a) 
 
 /** 026: a trade is only visible while its stock holding is live. */
 function visible(table: string, row: Row) {
-  if (table !== "stock_trades") return true;
+  if (table !== "stock_trades" || !cloud.hideDeletedStockTrades) return true;
   const holding = cloud.tables.holdings.get(String(row.holding_id));
   return Boolean(holding && !holding.deleted_at);
 }

@@ -8,9 +8,10 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import Dexie from "dexie";
+import { laterEditStamp } from "./edit-stamp";
 import { db } from "./schema";
 
-type Row = Record<string, unknown> & { id: string };
+type Row = Record<string, unknown> & { id: string; updated_at?: string; sync_status?: string };
 type Scope = { tables: Set<string> };
 
 const scope = new AsyncLocalStorage<Scope>();
@@ -106,9 +107,14 @@ class MemoryTable {
     this.rows.set(row.id, structuredClone(row));
     return row.id;
   }
+  /** The "updating" hook schema.ts puts on the real tables. */
+  private store(old: Row | undefined, next: Row) {
+    const updated_at = old && laterEditStamp(next, old);
+    this.rows.set(next.id, structuredClone(updated_at ? { ...next, updated_at } : next));
+  }
   async put(row: Row) {
     await this.enter();
-    this.rows.set(row.id, structuredClone(row));
+    this.store(this.rows.get(row.id), row);
     return row.id;
   }
   async bulkAdd(rows: Row[]) { for (const row of rows) await this.add(row); }
@@ -117,7 +123,7 @@ class MemoryTable {
     await this.enter();
     const row = this.rows.get(id);
     if (!row) return 0;
-    this.rows.set(id, structuredClone({ ...row, ...patch }));
+    this.store(row, { ...row, ...patch });
     return 1;
   }
 }

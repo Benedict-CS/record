@@ -70,6 +70,44 @@ async function contribute(bankId: string, targetId: string, months: number) {
 }
 
 const cases: Record<string, () => Promise<void>> = {
+  "an edit is never stamped earlier than the row it changes": async () => {
+    const bank = await setup(1000);
+    const tx = await createTransaction(BOOK, {
+      type: "expense", amount: 100, date: "2026-02-01", account_id: BANK, holding_id: bank.id,
+    });
+    // Saved last by a device whose clock is an hour ahead of this one.
+    const ahead = new Date(Date.now() + 3600_000).toISOString();
+    await db.transactions.update(tx.id, { updated_at: ahead, sync_status: "synced" });
+    await updateTransaction(tx.id, { note: "新的備註" });
+    const row = await db.transactions.get(tx.id);
+    assert.equal(row?.note, "新的備註");
+    assert.ok(Date.parse(row!.updated_at) > Date.parse(ahead), `${row!.updated_at} > ${ahead}`);
+    // A copy taken from the cloud keeps the cloud's stamp.
+    await db.transactions.update(tx.id, { updated_at: meta.updated_at, sync_status: "synced" });
+    assert.equal((await db.transactions.get(tx.id))?.updated_at, meta.updated_at);
+  },
+
+  "a 定期定額 rule can be edited after its fund fell below one contribution": async () => {
+    const bank = await setup(10000);
+    const fund = await createHolding(BOOK, { name: "基金", kind: "fund", amount: 0 });
+    const { created } = await contribute(bank.id, fund.id, 1);
+    await db.holdings.update(fund.id, { amount: 4900 });
+    const draft = rule({
+      name: "改名", kind: "invest", amount: 5000, holdingId: bank.id, targetHoldingId: fund.id,
+    });
+    await updateRecurringRule(created.id, draft);
+    assert.deepEqual([await amountOf(bank.id), await amountOf(fund.id)], [5000, 4900]);
+    await updateRecurringRule(created.id, { ...draft, amount: 3000 });
+    assert.deepEqual([await amountOf(bank.id), await amountOf(fund.id)], [7000, 2900]);
+    await assert.rejects(updateRecurringRule(created.id, { ...draft, amount: 10001 }), /國泰.*餘額不足/);
+    assert.deepEqual([await amountOf(bank.id), await amountOf(fund.id)], [7000, 2900]);
+    const other = await createHolding(BOOK, { name: "新基金", kind: "fund", amount: 0 });
+    await updateRecurringRule(created.id, { ...draft, amount: 3000, targetHoldingId: other.id });
+    assert.deepEqual(
+      [await amountOf(bank.id), await amountOf(fund.id), await amountOf(other.id)], [7000, 0, 3000],
+    );
+  },
+
   "a refused row in a batch delete does not lose the undo of the others": async () => {
     const bank = await setup(20000);
     const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });

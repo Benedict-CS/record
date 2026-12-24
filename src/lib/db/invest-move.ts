@@ -102,6 +102,47 @@ export async function applyInvestMove(input: {
   });
 }
 
+type InvestMove = { sourceId: string; targetId: string; amount: number };
+
+/**
+ * Change a purchase already made. Only the difference moves, so an edit that
+ * leaves the money alone works even when the fund is now worth less than was
+ * paid in. Caller holds the write transaction.
+ */
+export async function replaceInvestMove(input: {
+  bookId: string;
+  previous: InvestMove;
+  next: InvestMove;
+}): Promise<void> {
+  const { bookId, previous, next } = input;
+  const before = await loadPair(bookId, previous.sourceId, previous.targetId);
+  const after = await loadPair(bookId, next.sourceId, next.targetId);
+  const deltas = new Map<string, number>();
+  const move = (id: string, cents: number) => deltas.set(id, (deltas.get(id) ?? 0) + cents);
+  move(before.source.id, centsOf(previous.amount));
+  move(before.target.id, -centsOf(previous.amount));
+  move(after.source.id, -centsOf(next.amount));
+  move(after.target.id, centsOf(next.amount));
+
+  const meta = stamp();
+  const rows = new Map(
+    [before.source, before.target, after.source, after.target].map((row) => [row.id, row]),
+  );
+  for (const row of rows.values()) {
+    const delta = deltas.get(row.id) ?? 0;
+    if (delta === 0) continue;
+    let cents = centsOf(row.amount) + delta;
+    if (cents < 0) {
+      if (row.id === next.sourceId) {
+        throw new Error(`「${row.name}」餘額不足，目前 ${formatMoney(row.amount)}`);
+      }
+      // The fund fell below what was paid in: it stops at 0, as on delete.
+      cents = 0;
+    }
+    await db.holdings.update(row.id, { amount: cents / 100, ...meta });
+  }
+}
+
 /** Undo a purchase. Caller holds the write transaction. */
 export async function reverseInvestMove(input: {
   bookId: string;

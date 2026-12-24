@@ -194,9 +194,29 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sync();
     assert(cloud.tables.recurring_rules.has(uuid(22)), `the rule was uploaded: ${getSyncStatus().message}`);
     assert(getSyncStatus().status === "synced", "no permanent error");
+    cloud.requests = [];
+    await sync();
+    assert(cloud.requests.length === 0, `no request is spent on it again: ${cloud.requests}`);
     Object.assign(local("holdings").get(uuid(20))!, { deleted_at: null, updated_at: ago(0), ...pending });
     await sync();
     assert(cloud.tables.stock_trades.has(uuid(21)), "undoing the deletion uploads the trade");
+  },
+
+  async "changes to a deleted stock's trades reach the other devices"() {
+    await start();
+    cloud.hideDeletedStockTrades = false; // Migration 033.
+    const at = ago(1000);
+    put("holdings", row(uuid(20), at, { ...pending, name: "0050", kind: "stock", amount: 10, deleted_at: at }));
+    put("stock_trades", row(uuid(21), at, {
+      ...pending, holding_id: uuid(20), action: "buy", shares: 1, price: 10, total_amount: 10,
+    }));
+    await sync();
+    assert(cloud.tables.stock_trades.has(uuid(21)), "the trade is uploaded");
+    assert(local("stock_trades").get(uuid(21))!.sync_status === "synced", "and no longer pending");
+    Object.assign(cloud.tables.stock_trades.get(uuid(21))!, { note: "另一台改的", updated_at: ago(0) });
+    pulledAgo(MINUTE);
+    await sync();
+    assert(local("stock_trades").get(uuid(21))!.note === "另一台改的", "an edit made elsewhere arrives");
   },
 
   async "one row the cloud refuses does not hold back every other edit"() {

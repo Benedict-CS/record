@@ -11,7 +11,7 @@ Useful paths:
 - Recurring posts: `src/lib/db/recurring-post.ts`
 - Reports / year range: `src/components/ReportsPage.tsx`, `src/lib/period-jump.ts`
 - Sync: `src/lib/sync/engine.ts`
-- Migrations: `supabase/migrations/` (`001` … `032`; add the next number, never edit an applied file)
+- Migrations: `supabase/migrations/` (`001` … `033`; add the next number, never edit an applied file)
 - API routes: `src/app/api/` (quotes, FX, dividends, two crons); quote rules in `src/lib/quotes/`
 - Push: `src/lib/push/`; service worker hooks: `worker/index.js`, caching rules: `next.config.ts`
 

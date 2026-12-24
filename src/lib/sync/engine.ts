@@ -1416,8 +1416,14 @@ async function pushPending(
     table: string,
     rows: Record<string, unknown>[],
     markSynced: (pushed: PushedRow[]) => Promise<void>,
+    /** Rows an access policy may refuse as a group: they then wait without an error. */
+    options: { policyMayRefuse?: boolean } = {},
   ) {
-    const versionOf = (row: Record<string, unknown>) => `${table}:${row.id}:${row.updated_at}`;
+    // A policy refusal ends when the group changes (the stock is restored), so
+    // it is remembered apart from a row the database refuses for its values.
+    const group = options.policyMayRefuse ? "policy:" : "";
+    const versionOf = (row: Record<string, unknown>) =>
+      `${group}${table}:${row.id}:${row.updated_at}`;
     const sendable = rows.filter((row) => {
       const waits =
         refusedVersions.has(versionOf(row)) ||
@@ -1428,7 +1434,7 @@ async function pushPending(
           (heldBack.has(row.holding_id) || heldBack.has(row.bank_holding_id)));
       if (waits) {
         heldBack.add(row.id);
-        schemaGap = schemaGap ?? "row";
+        if (!options.policyMayRefuse) schemaGap = schemaGap ?? "row";
       }
       return !waits;
     });
@@ -1465,6 +1471,7 @@ async function pushPending(
       let payload: Record<string, unknown>[] = original;
       let strippedValue = false;
       let refused = false;
+      let policyRefused = false;
       let storedIds: Set<string> | null = null;
       for (let attempt = 0; attempt < 16; attempt += 1) {
         // Ask for the ids back: a row the server skipped (a newer copy already
@@ -1473,6 +1480,11 @@ async function pushPending(
         if (!error) {
           storedIds = new Set(((data ?? []) as Array<{ id: string }>).map((row) => String(row.id)));
           payload = [];
+          break;
+        }
+        if (options.policyMayRefuse && error.code === "42501") {
+          for (const row of original) refusedVersions.add(versionOf(row));
+          policyRefused = true;
           break;
         }
         if (ROW_REFUSED.has(error.code) && splitsLeft > 0) {
@@ -1496,6 +1508,7 @@ async function pushPending(
         }
         payload = withoutColumn(payload, column);
       }
+      if (policyRefused) continue;
       if (refused) {
         if (original.length === 1) {
           refusedVersions.add(versionOf(original[0]));
@@ -1615,9 +1628,8 @@ async function pushPending(
     (pushed) => markLocalSynced(db.templates, pushed),
   );
 
-  // The cloud's trade policies need a live stock holding (migration 026): one
-  // trade of a deleted holding fails the whole upload, on every sync. It waits
-  // here, hidden with its holding, and uploads if the deletion is undone.
+  // Until migration 033 is run, the cloud refuses trades of a deleted stock.
+  // They go last and on their own, so a refusal cannot hold anything else back.
   const deletedHoldings = new Set(
     stockTrades.length
       ? await db.holdings.filter((row) => Boolean(row.deleted_at)).toArray()
@@ -1625,7 +1637,7 @@ async function pushPending(
       : [],
   );
   const ownedStockTrades = stockTrades
-    .filter((row) => row.user_id === userId && !deletedHoldings.has(row.holding_id))
+    .filter((row) => row.user_id === userId)
     .map((row) => ({
       ...stripSyncStatus(row),
       bank_holding_id: row.bank_holding_id ?? null,
@@ -1647,10 +1659,17 @@ async function pushPending(
       note: row.note ?? "",
     }));
   try {
+    const markTrades = (pushed: PushedRow[]) => markLocalSynced(db.stock_trades, pushed);
     await upsertTable(
       "stock_trades",
-      ownedStockTrades as Record<string, unknown>[],
-      (pushed) => markLocalSynced(db.stock_trades, pushed),
+      ownedStockTrades.filter((row) => !deletedHoldings.has(row.holding_id)) as Record<string, unknown>[],
+      markTrades,
+    );
+    await upsertTable(
+      "stock_trades",
+      ownedStockTrades.filter((row) => deletedHoldings.has(row.holding_id)) as Record<string, unknown>[],
+      markTrades,
+      { policyMayRefuse: true },
     );
   } catch (error) {
     if (!isMissingRelation(error)) throw error;
