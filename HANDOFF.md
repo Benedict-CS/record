@@ -7,8 +7,7 @@
 ## 目前狀態
 
 - 上線方式：驗證（`npm test`、`npx tsc --noEmit -p .`、`npm run lint`、`npm run build`）後 push `main` 一次，由 Vercel Git 自動部署。不 push 功能分支，不另外跑 `npm run deploy`。
-- **待辦：`032_allow_invest_transactions.sql` 尚未在正式資料庫執行。** 沒跑之前，定期定額（`invest`）交易可能只留在本機、上傳會被拒絕。
-- Migration 檔案為 `001`–`032`。`001`–`029` 已確認套用在正式資料庫；`030`、`031` 隨功能上線，本檔沒有查核紀錄，需要時用 Supabase Migration History 確認。`027` 不可重跑。
+- Migration 檔案為 `001`–`032`。`001`–`029` 已確認套用在正式資料庫；`030`–`032` 使用者於 2026-12-25 回報已執行。`027` 不可重跑。
 - 推播、cron、美股報價需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
 - 憑證不寫進 Git、文件、終端輸出或部署紀錄；對話中貼過的憑證若仍有效，建議輪替。
