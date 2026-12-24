@@ -79,7 +79,7 @@ async function main() {
 
   // --- 匯率: out-of-range or failed data is an error, never a rate
   stub(() => Response.json({ result: "success", rates: { TWD: 31.23456 }, time_last_update_unix: 1797379200 }));
-  assert.equal((await (await fx(get("/api/fx/usdtwd"))).json()).rate, 31.2346);
+  assert.equal((await (await fx(get("/api/fx/usdtwd"))).json()).rate, 31.1446, "market rate less the broker spread");
   stub(() => Response.json({ result: "success", rates: { TWD: 0.03 } }));
   assert.equal((await fx(get("/api/fx/usdtwd"))).status, 502);
   stub(() => new Response("not json"));

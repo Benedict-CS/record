@@ -184,12 +184,12 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
     })();
   }, [byCode, stocks]);
 
-  // Value US holdings at the market USD/TWD (like the broker's 昨收匯率);
+  // Value US holdings at the broker's rate (market less its spread, see the route);
   // each real deduction keeps its own rate on the trade. At most twice a day.
   const usBookId = stocks.find((h) => h.market === "US")?.book_id ?? null;
   useEffect(() => {
     if (!usBookId) return;
-    const key = "record_fx_usdtwd_v1";
+    const key = "record_fx_usdtwd_v2";
     let stored: { fetchedAt: number; rate?: number } | null = null;
     try {
       stored = JSON.parse(safeStorage.get(key) ?? "null");
