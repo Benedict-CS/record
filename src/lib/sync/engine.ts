@@ -337,6 +337,21 @@ async function collapseDuplicateBooks() {
   await dedupeSeedDuplicates();
 }
 
+/** A book without transactions can still carry balances, trades, budgets or monthly rules. */
+async function bookHoldsMoneyOrPlans(bookId: string): Promise<boolean> {
+  const holding = await db.holdings
+    .where("book_id")
+    .equals(bookId)
+    .filter((row) => !row.deleted_at && (Number(row.amount) !== 0 || Number(row.shares ?? 0) !== 0))
+    .first();
+  if (holding) return true;
+  for (const table of [db.stock_trades, db.recurring_rules, db.budgets, db.templates] as const) {
+    const rows: { deleted_at?: string | null }[] = await table.where("book_id").equals(bookId).toArray();
+    if (rows.some((row) => !row.deleted_at)) return true;
+  }
+  return false;
+}
+
 /** Drop empty seed twins that landed next to a real holding of the same name. */
 async function collapseDuplicateHoldings(userId: string) {
   const live = (await db.holdings.toArray()).filter(
@@ -1234,7 +1249,7 @@ async function pushPending(
               .equals(row.id)
               .filter((tx) => !tx.deleted_at)
               .count();
-            if (txCount === 0) {
+            if (txCount === 0 && !(await bookHoldsMoneyOrPlans(row.id))) {
               // Soft-delete locally instead of uploading a fork.
               const stamp = new Date().toISOString();
               await db.books.update(row.id, {
@@ -1476,22 +1491,8 @@ async function pushPending(
     ownedCategories as Record<string, unknown>[],
     (pushed) => markLocalSynced(db.categories, pushed),
   );
-  await upsertTable(
-    "transactions",
-    ownedTransactions as Record<string, unknown>[],
-    (pushed) => markLocalSynced(db.transactions, pushed),
-  );
-  await upsertTable(
-    "budgets",
-    ownedBudgets as Record<string, unknown>[],
-    (pushed) => markLocalSynced(db.budgets, pushed),
-  );
-  await upsertTable(
-    "templates",
-    ownedTemplates as Record<string, unknown>[],
-    (pushed) => markLocalSynced(db.templates, pushed),
-  );
-
+  // Before transactions: reimbursement_holding_id references holdings, so on a
+  // cloud that lacks them (restore after a wipe) the upload would stop there for good.
   const holdingsPayload = ownedHoldings.map((row) => ({
     ...row,
     start_date: row.start_date || todayLocal(),
@@ -1513,6 +1514,22 @@ async function pushPending(
     holdingsPayload as Record<string, unknown>[],
     (pushed) => markLocalSynced(db.holdings, pushed),
   );
+  await upsertTable(
+    "transactions",
+    ownedTransactions as Record<string, unknown>[],
+    (pushed) => markLocalSynced(db.transactions, pushed),
+  );
+  await upsertTable(
+    "budgets",
+    ownedBudgets as Record<string, unknown>[],
+    (pushed) => markLocalSynced(db.budgets, pushed),
+  );
+  await upsertTable(
+    "templates",
+    ownedTemplates as Record<string, unknown>[],
+    (pushed) => markLocalSynced(db.templates, pushed),
+  );
+
   const ownedStockTrades = stockTrades
     .filter((row) => row.user_id === userId)
     .map((row) => ({
