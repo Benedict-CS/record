@@ -270,7 +270,8 @@ export function HomePage() {
             onJump={jumpTo}
             onGoCurrent={!isCurrentMonth ? goToCurrentMonth : undefined}
           />
-          <div className="grid grid-cols-1 gap-2 empty:hidden sm:grid-cols-2">
+          {/* A card without a neighbour takes the full row instead of leaving half empty. */}
+          <div className="grid grid-cols-1 gap-2 empty:hidden sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
             <PendingHomeLink />
             {/* During the bill-check window the check card replaces the 卡費 pill. */}
             <CardStatementCheckCard

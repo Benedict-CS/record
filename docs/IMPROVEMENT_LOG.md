@@ -249,3 +249,4 @@
 - 分類: one grouped list with smaller icons instead of a card per category.
 - The round + is hidden on 分類、預算、每月固定、通知、備份, where it covered rows and inputs.
 - 存款: 「看明細」 lines up with the rows above it.
+- Wide screens: on Home a card without a neighbour takes the full row; in Reports 與上期比較 and 折抵 share one shape and height.

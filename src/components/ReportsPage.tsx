@@ -662,9 +662,10 @@ export function ReportsPage() {
             />
           </section>
 
-          <div className="grid gap-4 md:grid-cols-2 md:items-start">
+          {/* Same heading-above-card shape on both sides, so the pair lines up on wide screens. */}
+          <div className="grid gap-4 md:grid-cols-2">
           {hasPreviousPeriod ? (
-            <section className="space-y-2">
+            <section className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-sm font-semibold text-[var(--ink)]">
                   與上期比較
@@ -673,7 +674,7 @@ export function ReportsPage() {
                   對比 {previousLabel}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid flex-1 grid-cols-2 gap-2">
                 <DeltaCard
                   label="支出"
                   delta={comparison.expenseDelta}
@@ -694,22 +695,21 @@ export function ReportsPage() {
             </section>
           ) : null}
 
-          <section className={`rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5 ${hasPreviousPeriod ? "" : "md:col-span-2"}`}>
+          <section className={`flex flex-col gap-2 ${hasPreviousPeriod ? "" : "md:col-span-2"}`}>
             <div className="flex items-baseline justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-[var(--ink)]">
-                  {periodWord}折抵
-                </h2>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#15803D]">
-                  {formatMoney(discountSummary.total, currency)}
-                </p>
-              </div>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">
+                {periodWord}折抵
+              </h2>
               <p className="text-right text-[11px] tabular-nums text-[var(--muted)]">
                 {discountSummary.count > 0
                   ? `共 ${discountSummary.count} 筆 · 原價 ${formatMoney(discountSummary.originalTotal, currency)}`
                   : "尚無折抵紀錄"}
               </p>
             </div>
+            <div className="flex flex-1 flex-col justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
+            <p className="text-lg font-semibold tabular-nums text-[#15803D]">
+              {formatMoney(discountSummary.total, currency)}
+            </p>
             {discountSummary.bySource.length > 0 ? (
               <ul className="mt-3 space-y-2 border-t border-[var(--line)] pt-2.5">
                 {discountSummary.bySource.map((item) => (
@@ -738,6 +738,7 @@ export function ReportsPage() {
                 ))}
               </ul>
             ) : null}
+            </div>
           </section>
           </div>
 
@@ -955,7 +956,7 @@ function DeltaCard({
   const arrow = noPrevious || noCurrent || flat ? null : up ? "▲" : "▼";
 
   return (
-    <div className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
+    <div className="flex min-w-0 flex-col justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3">
       <p className="text-[11px] text-[var(--muted)]">{label}</p>
       <p className={`mt-1 flex items-baseline gap-1 text-sm font-semibold ${tone}`}>
         {arrow ? <span aria-hidden>{arrow}</span> : null}
