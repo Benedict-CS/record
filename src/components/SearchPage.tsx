@@ -13,10 +13,9 @@ import { formatMoney } from "@/lib/format";
 import { searchBounds } from "@/lib/period-jump";
 import {
   SEARCH_MATCH_CAP,
-  restoreDeletedPair,
-  softDeleteTransaction,
+  restoreDeletedPairs,
+  softDeleteTransactions,
   updateTransaction,
-  type SoftDeleteResult,
 } from "@/lib/db/crud";
 import { runSync } from "@/lib/sync/engine";
 import {
@@ -322,25 +321,31 @@ export function SearchPage() {
     if (!ok) return;
 
     try {
-      const deletedPairs: SoftDeleteResult[] = [];
-      for (const id of targetIds) {
-        const deleted = await softDeleteTransaction(id);
-        deletedPairs.push(deleted);
+      const { deleted, failures } = await softDeleteTransactions(targetIds);
+      if (deleted.length === 0) {
+        show(failures[0]?.message ?? "刪除失敗", { variant: "error" });
+        return;
       }
       void runSync();
-      setSelectedIds(new Set());
-      setSelecting(false);
-      show(`已刪除 ${count} 筆紀錄`, {
-        variant: "info",
-        duration: 5000,
+      // Refused rows stay selected, so it is clear which ones are left.
+      setSelectedIds(new Set(failures.map((row) => row.id)));
+      setSelecting(failures.length > 0);
+      const partial = failures.length > 0;
+      const summary = partial
+        ? `已刪除 ${deleted.length} 筆，${failures.length} 筆未刪除：${failures[0].message}`
+        : `已刪除 ${count} 筆紀錄`;
+      show(summary, {
+        variant: partial ? "error" : "info",
+        duration: partial ? 10000 : 5000,
         action: {
           label: "復原",
           onClick: () => {
             void (async () => {
-              for (const pair of [...deletedPairs].reverse()) {
-                await restoreDeletedPair(pair);
+              try {
+                await restoreDeletedPairs(deleted);
+              } finally {
+                void runSync();
               }
-              void runSync();
             })().catch((err: unknown) => {
               show(err instanceof Error ? err.message : "復原失敗", {
                 variant: "error",

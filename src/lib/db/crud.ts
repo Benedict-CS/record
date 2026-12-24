@@ -1437,6 +1437,39 @@ export async function restoreDeletedPair(
   });
 }
 
+/**
+ * Delete several rows. A refused row is reported instead of stopping the rest,
+ * so the caller always gets what it needs to undo the ones that were deleted.
+ */
+export async function softDeleteTransactions(ids: string[]): Promise<{
+  deleted: SoftDeleteResult[];
+  failures: Array<{ id: string; message: string }>;
+}> {
+  const deleted: SoftDeleteResult[] = [];
+  const failures: Array<{ id: string; message: string }> = [];
+  for (const id of ids) {
+    try {
+      deleted.push(await softDeleteTransaction(id));
+    } catch (error) {
+      failures.push({ id, message: error instanceof Error ? error.message : "刪除失敗" });
+    }
+  }
+  return { deleted, failures };
+}
+
+/** Undo softDeleteTransactions(), last first. Every row is tried before a failure is thrown. */
+export async function restoreDeletedPairs(deleted: SoftDeleteResult[]): Promise<void> {
+  const errors: unknown[] = [];
+  for (const pair of [...deleted].reverse()) {
+    try {
+      await restoreDeletedPair(pair);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw errors[0];
+}
+
 export async function duplicateTransaction(
   id: string,
   date = todayIso(),

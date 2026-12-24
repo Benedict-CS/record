@@ -4,9 +4,11 @@ import {
   createTransaction,
   markReimbursementReceived,
   restoreDeletedPair,
+  restoreDeletedPairs,
   restoreHolding,
   softDeleteHolding,
   softDeleteTransaction,
+  softDeleteTransactions,
   updateTransaction,
 } from "./crud";
 import {
@@ -68,6 +70,38 @@ async function contribute(bankId: string, targetId: string, months: number) {
 }
 
 const cases: Record<string, () => Promise<void>> = {
+  "a refused row in a batch delete does not lose the undo of the others": async () => {
+    const bank = await setup(20000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const { rows } = await contribute(bank.id, stock.id, 1);
+    await createStockTrade(BOOK, {
+      holding_id: stock.id, action: "buy", trade_date: "2026-01-05", shares: 50, price: 100,
+      source_tx_id: rows[0].id,
+    });
+    const spend = (amount: number) => createTransaction(BOOK, {
+      type: "expense", amount, date: "2026-02-01", account_id: BANK, holding_id: bank.id,
+    });
+    const first = await spend(300);
+    const last = await spend(200);
+    assert.equal(await amountOf(bank.id), 14500);
+
+    const result = await softDeleteTransactions([first.id, rows[0].id, last.id]);
+    assert.deepEqual(result.failures.map((row) => row.id), [rows[0].id]);
+    assert.match(result.failures[0].message, /已補記成交股數/);
+    assert.deepEqual([await isLive(first.id), await isLive(rows[0].id), await isLive(last.id)], [false, true, false]);
+    assert.equal(await amountOf(bank.id), 15000);
+
+    await restoreDeletedPairs(result.deleted);
+    assert.deepEqual([await isLive(first.id), await isLive(last.id)], [true, true]);
+    assert.equal(await amountOf(bank.id), 14500);
+
+    // One row that cannot come back must not keep the others deleted.
+    const again = await softDeleteTransactions([first.id, last.id]);
+    await db.holdings.update(bank.id, { amount: 250 });
+    await assert.rejects(restoreDeletedPairs([again.deleted[1], again.deleted[0]]), /餘額不足/);
+    assert.deepEqual([await isLive(first.id), await isLive(last.id)], [false, true]);
+  },
+
   "undo brings back an expense whose bank was deleted": async () => {
     const bank = await setup(1000);
     const tx = await createTransaction(BOOK, {
