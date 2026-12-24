@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useBook } from "@/components/BookProvider";
 import { BookPickerSheet } from "@/components/BookPickerSheet";
 import { currencyLabel } from "@/lib/format";
 
-export function BookSwitcher() {
+/** Compact pill in the page header; `fallback` shows when there is only one book. */
+export function BookSwitcher({ fallback = null }: { fallback?: ReactNode }) {
   const { books, book } = useBook();
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // One book: nothing to switch, so keep the header uncluttered.
-  if (books.length <= 1) return null;
+  if (books.length <= 1) return <>{fallback}</>;
 
   const label = book
     ? `${book.name} · ${currencyLabel(book.currency)}`
@@ -24,12 +25,12 @@ export function BookSwitcher() {
         aria-haspopup="dialog"
         aria-expanded={pickerOpen}
         aria-label="切換帳本"
-        className="flex min-h-11 w-full items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-left"
+        className="tap-area inline-flex min-h-7 min-w-0 max-w-full items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-left transition active:scale-95"
       >
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
+        <span className="min-w-0 truncate text-xs font-medium text-[var(--ink)]">
           {label}
         </span>
-        <span className="shrink-0 text-xs text-[var(--muted)]" aria-hidden>
+        <span className="shrink-0 text-[10px] text-[var(--muted)]" aria-hidden>
           ▾
         </span>
       </button>

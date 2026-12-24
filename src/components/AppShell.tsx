@@ -117,19 +117,26 @@ export function AppShell({
         <header className="mb-3 space-y-2">
           <div className="flex items-start justify-between gap-2 sm:gap-3">
             <div className="min-w-0 flex-1">
-              {backHref ? (
-                <Link
-                  href={backHref}
-                  className="tap-area -ml-1 inline-flex min-h-9 min-w-11 items-center gap-0.5 px-1 text-sm font-medium text-[var(--accent)] hover:underline"
-                >
-                  ‹ 返回
-                </Link>
-              ) : (
-                <p className="text-[10px] tracking-[0.18em] text-[var(--muted)] lg:hidden">
-                  記帳本
-                </p>
-              )}
-              <h1 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-2xl">
+              <div className="flex min-h-9 min-w-0 items-center gap-2">
+                {backHref ? (
+                  <Link
+                    href={backHref}
+                    className="tap-area -ml-1 inline-flex min-h-9 min-w-11 shrink-0 items-center gap-0.5 px-1 text-sm font-medium text-[var(--accent)] hover:underline"
+                  >
+                    ‹ 返回
+                  </Link>
+                ) : null}
+                <BookSwitcher
+                  fallback={
+                    backHref ? null : (
+                      <p className="text-[10px] tracking-[0.18em] text-[var(--muted)] lg:hidden">
+                        記帳本
+                      </p>
+                    )
+                  }
+                />
+              </div>
+              <h1 className="mt-1 truncate text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-2xl">
                 {title}
               </h1>
             </div>
@@ -162,7 +169,6 @@ export function AppShell({
               </div>
             </div>
           </div>
-          <BookSwitcher />
           <SyncBootBanner />
           <div className="space-y-2 empty:hidden">
             <PwaUpdatePrompt />

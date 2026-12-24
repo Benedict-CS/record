@@ -242,3 +242,10 @@
 - Slow clock: a Dexie "updating" hook (`edit-stamp.ts`) never lets an edit carry an earlier `updated_at` than the row it changes.
 - 每月固定 invest rules move only the difference (`replaceInvestMove`), so a rule can be edited after its fund fell below one contribution.
 - Trades of a deleted stock sync to other devices once migration 033 is run. Before that the upload is tried once per page load and waits without an error.
+
+## 2026-12-25 — layout polish
+
+- Header: the book switcher is a small pill beside 「返回」 (or above the title) instead of a full-width row on every page.
+- 分類: one grouped list with smaller icons instead of a card per category.
+- The round + is hidden on 分類、預算、每月固定、通知、備份, where it covered rows and inputs.
+- 存款: 「看明細」 lines up with the rows above it.

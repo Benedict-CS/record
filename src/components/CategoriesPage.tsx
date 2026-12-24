@@ -53,16 +53,16 @@ function CategorySection({
           尚無分類
         </p>
       ) : (
-        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
           {items.map((category, index) => (
             <li key={category.id}>
-              <div className="flex items-center gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] pr-1">
+              <div className="flex items-center gap-1 pr-1">
                 {sortMode ? (
-                  <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
+                  <div className="flex min-h-13 min-w-0 flex-1 items-center gap-3 px-3 py-2">
                     <CategoryIcon
                       icon={category.icon}
                       color={category.color}
-                      size="md"
+                      size="sm"
                     />
                     <span className="truncate text-sm font-medium text-[var(--ink)]">
                       {category.name}
@@ -73,12 +73,12 @@ function CategorySection({
                     type="button"
                     onClick={() => onEdit(category)}
                     aria-label={`編輯 ${category.name}`}
-                    className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+                    className="flex min-h-13 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left"
                   >
                     <CategoryIcon
                       icon={category.icon}
                       color={category.color}
-                      size="md"
+                      size="sm"
                     />
                     <span className="truncate text-sm font-medium text-[var(--ink)]">
                       {category.name}

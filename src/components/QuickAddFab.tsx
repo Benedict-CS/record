@@ -30,6 +30,13 @@ export function QuickAddFab() {
     "/auth",
     // Calendar has its own per-day add button; this FAB always uses today.
     "/calendar",
+    // Management pages: the round + sat on top of their rows and inputs, next to
+    // their own 「新增」 button.
+    "/categories",
+    "/budgets",
+    "/recurring",
+    "/notifications",
+    "/backup",
   ];
   if (
     pathname === "/" ||
