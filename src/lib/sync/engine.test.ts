@@ -1,0 +1,290 @@
+import {
+  BOOK, HOUR, MINUTE, TABLES, USER, ago, assert, cloud, events, local, network, newDevice, photo,
+  pulledAgo, resetCloud, row, seedCloud, tx, switchDevice, uuid,
+} from "./test-cloud";
+import { getSyncStatus, runSync, startSyncListeners, waitForSyncIdle } from "./engine";
+
+const T = uuid(4);
+const pending = { sync_status: "pending" };
+const put = (name: Parameters<typeof local>[0], item: ReturnType<typeof row>) =>
+  local(name).set(item.id, item);
+const receipt = (text: string, at: string, id = T) => ({
+  id, mime: "image/jpeg", data_url: photo(text), updated_at: at,
+});
+
+async function sync() {
+  await runSync();
+  await waitForSyncIdle();
+}
+
+/** A fresh cloud and a device that has already synced it once. */
+async function start() {
+  resetCloud();
+  seedCloud();
+  const device = newDevice();
+  await sync();
+  assert(getSyncStatus().status === "synced", `first sync: ${getSyncStatus().message}`);
+  cloud.requests = [];
+  return device;
+}
+
+const scenarios: Record<string, () => Promise<void>> = {
+  async "a row edited elsewhere while pages download does not push another row out of the pull"() {
+    resetCloud();
+    seedCloud();
+    for (let i = 0; i < 1500; i += 1) {
+      const id = uuid(1000 + i);
+      cloud.tables.transactions.set(id, tx(id, ago(HOUR - i * 1000)));
+    }
+    cloud.after = (request) => {
+      if (request !== "GET transactions") return;
+      cloud.after = null;
+      cloud.tables.transactions.get(uuid(1000))!.updated_at = new Date().toISOString();
+    };
+    newDevice();
+    await sync();
+    const missing = [...cloud.tables.transactions.keys()].filter((id) => !local("transactions").has(id));
+    assert(missing.length === 0, `${missing.length} row missing after a full pull`);
+  },
+
+  async "signing out in another tab during a pull does not count as an empty cloud"() {
+    await start();
+    pulledAgo(HOUR);
+    const cursor = local("sync_state").get(`user:${USER}`)!.last_pulled_at;
+    cloud.tables.transactions.set(uuid(9), tx(uuid(9), ago(10 * MINUTE)));
+    cloud.before = () => { cloud.signedIn = false; };
+    await sync();
+    assert(local("sync_state").get(`user:${USER}`)!.last_pulled_at === cursor, "the cursor did not move");
+    cloud.before = null;
+    cloud.signedIn = true;
+    await sync();
+    assert(local("transactions").has(uuid(9)), "the row arrives after signing in again");
+  },
+
+  async "a first pull cut off by a sign-out does not create default books"() {
+    resetCloud();
+    seedCloud();
+    newDevice();
+    cloud.before = () => { cloud.signedIn = false; };
+    await sync();
+    assert(local("books").size === 0, "no second set of books");
+  },
+
+  async "coming back online soon after the last sync uploads the offline edit"() {
+    await start();
+    const stop = startSyncListeners(); // Uses up the automatic-sync throttle.
+    await waitForSyncIdle();
+    network.onLine = false;
+    events.dispatchEvent(new Event("offline"));
+    put("transactions", tx(uuid(9), ago(0), pending));
+    await sync();
+    network.onLine = true;
+    events.dispatchEvent(new Event("online"));
+    await waitForSyncIdle();
+    stop();
+    assert(cloud.tables.transactions.has(uuid(9)), "the offline edit was uploaded");
+    assert(getSyncStatus().status === "synced", "the badge no longer says offline");
+  },
+
+  async "an offline photo does not bring back an expense deleted on another device"() {
+    await start();
+    pulledAgo(3 * HOUR);
+    put("transactions", tx(T, ago(2 * HOUR), { ...pending, receipt_path: `local:${T}` }));
+    put("receipts", receipt("p", ago(2 * HOUR)));
+    const deleted = ago(HOUR);
+    Object.assign(cloud.tables.transactions.get(T)!, { deleted_at: deleted, updated_at: deleted });
+    await sync();
+    assert(cloud.tables.transactions.get(T)!.deleted_at === deleted, "still deleted in the cloud");
+    assert(local("transactions").get(T)!.deleted_at === deleted, "deleted here too");
+  },
+
+  async "an offline photo and a later edit elsewhere are both kept"() {
+    await start();
+    pulledAgo(3 * HOUR);
+    put("transactions", tx(T, ago(2 * HOUR), { ...pending, receipt_path: `local:${T}` }));
+    put("receipts", receipt("p", ago(2 * HOUR)));
+    Object.assign(cloud.tables.transactions.get(T)!, { amount: 250, updated_at: ago(HOUR) });
+    await sync();
+    const stored = cloud.tables.transactions.get(T)!;
+    assert(stored.amount === 250, "the newer amount wins");
+    assert(cloud.files.get(String(stored.receipt_path)) === "p", "the photo is attached");
+    assert(local("transactions").get(T)!.amount === 250, "same amount here");
+  },
+
+  async "a photo removed or replaced on one device follows on the other"() {
+    const phone = await start();
+    put("transactions", tx(T, ago(0), { ...pending, receipt_path: `local:${T}` }));
+    put("receipts", receipt("first", ago(0)));
+    await sync();
+    const laptop = newDevice();
+    await sync();
+    assert(local("receipts").get(T)?.data_url === photo("first"), "the laptop has the photo");
+
+    switchDevice(phone);
+    put("transactions", tx(T, new Date().toISOString(), { ...pending, receipt_path: `local:${T}` }));
+    put("receipts", receipt("second", new Date().toISOString()));
+    await sync();
+    switchDevice(laptop);
+    pulledAgo(MINUTE);
+    await sync();
+    assert(local("receipts").get(T)?.data_url === photo("second"), "the laptop shows the new photo");
+
+    switchDevice(phone);
+    put("transactions", tx(T, new Date(Date.now() + 5).toISOString(), { ...pending, receipt_path: null }));
+    local("receipts").delete(T);
+    await sync();
+    switchDevice(laptop);
+    pulledAgo(MINUTE);
+    await sync();
+    assert(!cloud.tables.transactions.get(T)!.receipt_path, "the removed photo stays removed");
+    assert(!local("transactions").get(T)!.receipt_path, "and is gone on the laptop");
+  },
+
+  async "a photo replaced while the old one uploads is uploaded too"() {
+    await start();
+    put("transactions", tx(T, ago(1000), { ...pending, receipt_path: `local:${T}` }));
+    put("receipts", receipt("old", ago(1000)));
+    cloud.after = (request) => {
+      if (!request.startsWith("UPLOAD")) return;
+      cloud.after = null;
+      put("receipts", receipt("new", ago(0)));
+      put("transactions", tx(T, ago(0), { ...pending, receipt_path: `local:${T}` }));
+    };
+    await sync();
+    await sync();
+    const path = String(cloud.tables.transactions.get(T)!.receipt_path);
+    assert(cloud.files.get(path) === "new", `the cloud has the new photo, not ${cloud.files.get(path)}`);
+  },
+
+  async "a photo chosen while the old one downloads is not overwritten"() {
+    await start();
+    cloud.files.set(`${USER}/${T}.jpg`, "old");
+    Object.assign(cloud.tables.transactions.get(T)!, {
+      receipt_path: `${USER}/${T}.jpg`, updated_at: ago(MINUTE),
+    });
+    pulledAgo(HOUR);
+    cloud.after = (request) => {
+      if (!request.startsWith("DOWNLOAD")) return;
+      cloud.after = null;
+      put("receipts", receipt("new", ago(0)));
+      put("transactions", tx(T, ago(0), { ...pending, receipt_path: `local:${T}` }));
+    };
+    await sync();
+    assert(local("receipts").get(T)!.data_url === photo("new"), "the chosen photo is kept");
+  },
+
+  async "a photo saved just before its expense survives a running sync"() {
+    await start();
+    put("receipts", receipt("p", ago(0), uuid(9)));
+    await sync();
+    put("transactions", tx(uuid(9), ago(0), { ...pending, receipt_path: `local:${uuid(9)}` }));
+    await sync();
+    const path = String(cloud.tables.transactions.get(uuid(9))!.receipt_path);
+    assert(cloud.files.get(path) === "p", "the photo was uploaded with the expense");
+  },
+
+  async "a trade of a deleted stock does not block the rest of the sync"() {
+    await start();
+    const at = ago(1000);
+    put("holdings", row(uuid(20), at, { ...pending, name: "0050", kind: "stock", amount: 10, deleted_at: at }));
+    put("stock_trades", row(uuid(21), at, {
+      ...pending, holding_id: uuid(20), action: "buy", shares: 1, price: 10, total_amount: 10,
+    }));
+    put("recurring_rules", row(uuid(22), at, { ...pending, name: "房租", kind: "expense", amount: 1, day_of_month: 1 }));
+    await sync();
+    assert(cloud.tables.recurring_rules.has(uuid(22)), `the rule was uploaded: ${getSyncStatus().message}`);
+    assert(getSyncStatus().status === "synced", "no permanent error");
+    Object.assign(local("holdings").get(uuid(20))!, { deleted_at: null, updated_at: ago(0), ...pending });
+    await sync();
+    assert(cloud.tables.stock_trades.has(uuid(21)), "undoing the deletion uploads the trade");
+  },
+
+  async "one row the cloud refuses does not hold back every other edit"() {
+    await start();
+    cloud.refuse = (table, item) =>
+      table === "transactions" && item.type === "invest"
+        ? { status: 400, body: { code: "23514", message: "violates check constraint" } }
+        : null;
+    const at = ago(1000);
+    for (let i = 0; i < 149; i += 1) put("transactions", tx(uuid(100 + i), at, pending));
+    put("transactions", tx(uuid(300), at, { ...pending, type: "invest" }));
+    put("holdings", row(uuid(20), at, { ...pending, name: "0050", kind: "stock", amount: 10 }));
+    // References the refused row, so it has to wait with it.
+    put("stock_trades", row(uuid(21), at, { ...pending, holding_id: uuid(20), source_tx_id: uuid(300) }));
+    put("budgets", row(uuid(23), at, { ...pending, amount: 5, year: 2026, month: 0 }));
+    await sync();
+    assert(cloud.tables.transactions.size === 150, `${cloud.tables.transactions.size} of 150 uploaded`);
+    assert(cloud.tables.budgets.has(uuid(23)), "later tables are uploaded");
+    assert(!cloud.tables.stock_trades.has(uuid(21)), "a row that needs the refused one waits");
+    assert(local("transactions").get(uuid(300))!.sync_status === "pending", "the refused row stays here");
+    assert(getSyncStatus().status === "error", "and the badge says so");
+    cloud.requests = [];
+    await sync();
+    assert(cloud.requests.length === 0, `no request is spent on it again: ${cloud.requests}`);
+    assert(getSyncStatus().status === "error", "the badge still says so");
+    cloud.refuse = null;
+    await runSync({ forceFull: true });
+    assert(cloud.tables.stock_trades.has(uuid(21)), "a full sync retries it");
+    assert(getSyncStatus().status === "synced", "and clears the error");
+  },
+
+  async "a new device keeps an old emptied account that rows still use"() {
+    resetCloud();
+    seedCloud();
+    const old = "2026-09-20T01:00:00.000Z";
+    for (const id of [uuid(20), uuid(24)]) {
+      cloud.tables.holdings.set(id, row(id, old, { name: id, kind: "savings", amount: 0 }));
+    }
+    cloud.tables.transactions.get(T)!.holding_id = uuid(20);
+    newDevice();
+    await sync();
+    assert(!cloud.tables.holdings.get(uuid(20))!.deleted_at, "the account in use stays");
+    assert(cloud.tables.holdings.get(uuid(24))!.deleted_at, "an unused empty one is still cleaned up");
+  },
+
+  async "a tag cleared a second after it was set stays cleared"() {
+    await start();
+    const set = Date.now() - 10_000;
+    const at = (ms: number) => new Date(set + ms).toISOString();
+    put("transactions", tx(T, at(0), { sync_status: "synced", tag: "treat" }));
+    Object.assign(cloud.tables.transactions.get(T)!, { tag: null, updated_at: at(1000) });
+    pulledAgo(MINUTE);
+    await sync();
+    assert(cloud.tables.transactions.get(T)!.tag === null, "the cloud keeps the cleared tag");
+    assert(local("transactions").get(T)!.tag === null, "and this device takes it");
+  },
+
+  async "an unchanged ledger costs one incremental pull and no writes"() {
+    await start();
+    await sync();
+    assert(!cloud.requests.length, "a fresh pull is reused");
+    pulledAgo(MINUTE);
+    await sync();
+    assert(cloud.requests.length === TABLES.length, `requests: ${cloud.requests}`);
+    assert(local("books").has(BOOK) && local("books").size === 1, "still one book");
+  },
+};
+
+async function main() {
+  const failed: string[] = [];
+  for (const [name, run] of Object.entries(scenarios)) {
+    try {
+      await run();
+    } catch (error) {
+      failed.push(`${name}: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      await waitForSyncIdle();
+      network.onLine = true;
+    }
+  }
+  if (failed.length) throw new Error(`\n- ${failed.join("\n- ")}`);
+  console.log(`sync engine tests ok (${Object.keys(scenarios).length})`);
+}
+
+main().then(
+  () => process.exit(0), // The auth client keeps a refresh timer running.
+  (error) => {
+    console.error(error);
+    process.exit(1);
+  },
+);

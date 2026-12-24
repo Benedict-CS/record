@@ -259,13 +259,24 @@ export async function createStockTrade(
         .filter((row) => !row.deleted_at)
         .toArray();
     const book = await db.books.get(bookId);
-    const before = recomputeStockPosition(stock, existingTrades, book?.stock_usd_twd_rate ?? 0);
+    // Read again: another save may have changed the value since the check above.
+    const current = await db.holdings.get(trade.holding_id);
+    if (!current || current.deleted_at) throw new Error("找不到這檔股票");
+    const before = recomputeStockPosition(current, existingTrades, book?.stock_usd_twd_rate ?? 0);
     if (trade.action === "sell") {
       const pos = before;
       if (trade.shares > pos.shares + 0.0001) {
         throw new Error(`賣出股數不可超過目前持股（目前 ${pos.shares} 股）`);
       }
+      // A back-dated sell also has to fit the shares held on its own date.
+      const withSell = [...existingTrades, { ...trade, shares: Math.min(trade.shares, pos.shares) }];
+      if (findOversoldSell(withSell) && !findOversoldSell(existingTrades)) {
+        throw new Error("這個成交日的持股不夠賣出，請檢查日期或先補記買進");
+      }
     }
+    const unpricedBefore = existingTrades.length > 0
+      ? before.unpricedContribution
+      : await contributionsWithoutTrades(current);
 
     if (trade.bank_holding_id && !trade.source_tx_id && affectsAvailableCash(trade)) {
       await applyBankDelta(bookId, trade.bank_holding_id, bankDeltaForTrade(trade));
@@ -275,12 +286,27 @@ export async function createStockTrade(
     await syncStockHoldingFromTrades(trade.holding_id, {
       // A DCA fill-in turns that much unpriced contribution into shares.
       unpricedContributionHint: trade.source_tx_id
-        ? Math.max(0, before.unpricedContribution - trade.total_amount)
-        : before.unpricedContribution,
+        ? Math.max(0, unpricedBefore - trade.total_amount)
+        : unpricedBefore,
     });
   });
 
   return trade;
+}
+
+/**
+ * Monthly contributions sitting in a stock that has no trades yet. The position
+ * math reports none then (the stored value may have been typed in by hand), so
+ * the first trade would wipe out every contribution it does not fill in.
+ */
+async function contributionsWithoutTrades(holding: Holding): Promise<number> {
+  const rows = await db.transactions
+    .where("type")
+    .equals("invest")
+    .filter((row) => !row.deleted_at && row.target_holding_id === holding.id)
+    .toArray();
+  const paidIn = rows.reduce((sum, row) => sum + row.amount, 0);
+  return roundMoney(Math.min(Math.max(0, holding.amount), paidIn));
 }
 
 /** Settle a pending T+2 trade, moving the bank holding balance now. */
@@ -657,7 +683,12 @@ export async function softDeleteStockTrade(tradeId: string): Promise<void> {
       const bank = await db.holdings.get(existing.bank_holding_id);
       if (bank && !bank.deleted_at && bank.book_id === existing.book_id) {
         const reverseDelta = -bankDeltaForTrade(existing);
-        const nextCents = Math.max(0, centsOf(bank.amount) + centsOf(reverseDelta));
+        const nextCents = centsOf(bank.amount) + centsOf(reverseDelta);
+        if (nextCents < 0) {
+          throw new Error(
+            `「${bank.name}」餘額不足，無法收回這筆入帳，目前 ${formatMoney(bank.amount)}`,
+          );
+        }
         await db.holdings.update(bank.id, {
           amount: nextCents / 100,
           ...touchMeta(),

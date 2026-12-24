@@ -103,6 +103,7 @@
 | 29 | `supabase/migrations/029_stale_write_guard.sql` |
 | 30 | `supabase/migrations/030_card_unbilled.sql` |
 | 31 | `supabase/migrations/031_reminder_digest.sql` |
+| 32 | `supabase/migrations/032_allow_invest_transactions.sql` |
 
 **每個檔案的操作步驟：**
 
@@ -294,7 +295,7 @@ Web Push 還要在 Supabase 跑 `017`。排程寫在 `vercel.json`：早上約 0
 
 - [ ] Supabase 專案已建立  
 - [ ] 已複製 **Project URL** 與 **anon public**（不是 service_role）  
-- [ ] SQL Editor 已依序執行 `001` → `031`
+- [ ] SQL Editor 已依序執行 `001` → `032`
 - [ ] Authentication → Providers → Email 已啟用  
 - [ ] Redirect URLs 含 localhost 與正式網域 `/auth/callback`  
 - [ ] 本機 `.env.local` 已填兩行 `NEXT_PUBLIC_*`  

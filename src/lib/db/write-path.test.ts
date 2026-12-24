@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import {
+  createHolding,
+  createTransaction,
+  markReimbursementReceived,
+  restoreDeletedPair,
+  restoreHolding,
+  softDeleteHolding,
+  softDeleteTransaction,
+  updateTransaction,
+} from "./crud";
+import {
+  createRecurringRule,
+  postDueRecurring,
+  softDeleteRecurringRule,
+  updateRecurringRule,
+} from "./recurring-post";
+import { db } from "./schema";
+import {
+  createStockHolding,
+  createStockTrade,
+  softDeleteStockTrade,
+} from "./stock-trades";
+import { resetTestDb } from "./test-memory-db";
+import type { Account, Book } from "../types";
+
+const BOOK = "book";
+const BANK = "acc-bank";
+const meta = {
+  user_id: null,
+  updated_at: "2026-01-01T00:00:00.000Z",
+  deleted_at: null,
+  client_id: "test",
+  sync_status: "synced" as const,
+};
+
+async function setup(bankAmount: number) {
+  await resetTestDb();
+  await db.books.add({ ...meta, id: BOOK, name: "台灣帳本", currency: "TWD", sort_order: 0 } as Book);
+  await db.accounts.add({
+    ...meta, id: BANK, book_id: BOOK, name: "銀行帳戶", type: "bank",
+    currency: "TWD", sort_order: 0, opening_balance: 0,
+  } as Account);
+  return createHolding(BOOK, { name: "國泰", kind: "savings", amount: bankAmount });
+}
+
+const amountOf = async (id: string) => (await db.holdings.get(id))?.amount;
+const isLive = async (id: string) => {
+  const row = await db.transactions.get(id);
+  return Boolean(row && !row.deleted_at);
+};
+
+const rule = (over: Partial<Parameters<typeof createRecurringRule>[1]>) => ({
+  name: "房租", kind: "expense" as const, amount: 1000, dayOfMonth: 5,
+  startMonth: "2026-01", endMonth: "2026-06", reimbursableAmount: null,
+  heldAmount: null, heldName: null, accountId: BANK, categoryId: null,
+  holdingId: null, targetHoldingId: null, ...over,
+});
+
+async function contribute(bankId: string, targetId: string, months: number) {
+  const created = await createRecurringRule(BOOK, rule({
+    name: "0050", kind: "invest", amount: 5000, holdingId: bankId, targetHoldingId: targetId,
+  }));
+  await postDueRecurring(BOOK, `2026-0${months}-10`);
+  const rows = await db.transactions.where("type").equals("invest").toArray();
+  assert.equal(rows.length, months);
+  return { created, rows: rows.sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+const cases: Record<string, () => Promise<void>> = {
+  "undo brings back an expense whose bank was deleted": async () => {
+    const bank = await setup(1000);
+    const tx = await createTransaction(BOOK, {
+      type: "expense", amount: 300, date: "2026-02-01", account_id: BANK, holding_id: bank.id,
+    });
+    await softDeleteHolding(bank.id);
+    await restoreDeletedPair(await softDeleteTransaction(tx.id));
+    assert.equal(await isLive(tx.id), true);
+    assert.equal(await amountOf(bank.id), 700);
+  },
+
+  "undo and edit work when a received reimbursement covers the expense": async () => {
+    const bank = await setup(1000);
+    const tx = await createTransaction(BOOK, {
+      type: "expense", amount: 1000, date: "2026-02-01", account_id: BANK, holding_id: bank.id,
+      reimbursable_amount: 1000,
+    });
+    await markReimbursementReceived(tx.id);
+    await createTransaction(BOOK, {
+      type: "expense", amount: 1000, date: "2026-02-02", account_id: BANK, holding_id: bank.id,
+    });
+    assert.equal(await amountOf(bank.id), 0);
+    await restoreDeletedPair(await softDeleteTransaction(tx.id));
+    assert.equal(await isLive(tx.id), true);
+    assert.equal(await amountOf(bank.id), 0);
+    await updateTransaction(tx.id, { amount: 500, reimbursable_amount: 500 });
+    assert.equal(await amountOf(bank.id), 0);
+    await updateTransaction(tx.id, { amount: 800, reimbursable_amount: 800 });
+    assert.equal(await amountOf(bank.id), 0);
+  },
+
+  "deleting a contribution refunds the bank after the fund fell": async () => {
+    const bank = await setup(10000);
+    const fund = await createHolding(BOOK, { name: "基金", kind: "fund", amount: 0 });
+    const { rows } = await contribute(bank.id, fund.id, 1);
+    await db.holdings.update(fund.id, { amount: 4900 });
+    const deleted = await softDeleteTransaction(rows[0].id);
+    assert.equal(await amountOf(bank.id), 10000);
+    assert.equal(await amountOf(fund.id), 0);
+    await restoreDeletedPair(deleted);
+    assert.equal(await amountOf(bank.id), 5000);
+    assert.equal(await amountOf(fund.id), 5000);
+  },
+
+  "undo brings back a contribution whose fund was deleted": async () => {
+    const bank = await setup(10000);
+    const fund = await createHolding(BOOK, { name: "基金", kind: "fund", amount: 0 });
+    const { rows } = await contribute(bank.id, fund.id, 1);
+    await softDeleteHolding(fund.id);
+    await restoreDeletedPair(await softDeleteTransaction(rows[0].id));
+    assert.equal(await isLive(rows[0].id), true);
+    assert.equal(await amountOf(bank.id), 5000);
+  },
+
+  "the first fill-in keeps the other contributions": async () => {
+    const bank = await setup(20000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const { rows } = await contribute(bank.id, stock.id, 2);
+    assert.equal(await amountOf(stock.id), 10000);
+    const fill = await createStockTrade(BOOK, {
+      holding_id: stock.id, action: "buy", trade_date: "2026-01-05", shares: 50, price: 100,
+      source_tx_id: rows[0].id,
+    });
+    // 5,000 now in shares + 5,000 still waiting for its share count.
+    assert.equal(await amountOf(stock.id), 10000);
+    await softDeleteStockTrade(fill.id);
+    assert.equal(await amountOf(stock.id), 10000);
+    // A separate buy paid from the bank adds to them.
+    await createStockTrade(BOOK, {
+      holding_id: stock.id, bank_holding_id: bank.id, action: "buy", trade_date: "2026-02-06",
+      shares: 10, price: 100,
+    });
+    assert.equal(await amountOf(stock.id), 11000);
+    assert.equal(await amountOf(bank.id), 9000);
+  },
+
+  "a stock value typed by hand is still replaced by its first trade": async () => {
+    const bank = await setup(20000);
+    const stock = await createHolding(BOOK, { name: "0050", kind: "stock", amount: 5000 });
+    await createStockTrade(BOOK, {
+      holding_id: stock.id, bank_holding_id: bank.id, action: "buy", trade_date: "2026-02-06",
+      shares: 10, price: 100,
+    });
+    assert.equal(await amountOf(stock.id), 1000);
+  },
+
+  "a contribution with recorded shares cannot be refunded underneath them": async () => {
+    const bank = await setup(20000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const other = await createHolding(BOOK, { name: "基金", kind: "fund", amount: 0 });
+    const { created, rows } = await contribute(bank.id, stock.id, 1);
+    const fill = await createStockTrade(BOOK, {
+      holding_id: stock.id, action: "buy", trade_date: "2026-01-05", shares: 50, price: 100,
+      source_tx_id: rows[0].id,
+    });
+    const base = { name: "0050", amount: 5000, holdingId: bank.id };
+    await assert.rejects(softDeleteTransaction(rows[0].id), /股票交易/);
+    await assert.rejects(
+      updateRecurringRule(created.id, rule({ ...base, kind: "invest", targetHoldingId: other.id })),
+      /股票交易/,
+    );
+    await assert.rejects(updateRecurringRule(created.id, rule({ ...base, kind: "expense" })), /股票交易/);
+    assert.equal(await amountOf(bank.id), 15000);
+    assert.equal(await amountOf(stock.id), 5000);
+    // Renaming the rule leaves the money where it is.
+    await updateRecurringRule(created.id, rule({ ...base, name: "台灣50", kind: "invest", targetHoldingId: stock.id }));
+    assert.equal(await amountOf(bank.id), 15000);
+    // Once the stock itself is deleted its trades are out of reach: allow it.
+    await softDeleteHolding(stock.id);
+    await restoreDeletedPair(await softDeleteTransaction(rows[0].id));
+    assert.equal(await amountOf(bank.id), 15000);
+    await restoreHolding(stock.id);
+    await softDeleteStockTrade(fill.id);
+    await softDeleteTransaction(rows[0].id);
+    assert.equal(await amountOf(bank.id), 20000);
+    assert.equal(await amountOf(stock.id), 0);
+  },
+
+  "a sell dated before its buy is refused": async () => {
+    const bank = await setup(20000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const trade = { holding_id: stock.id, bank_holding_id: bank.id, shares: 10, price: 100 };
+    await createStockTrade(BOOK, { ...trade, action: "buy", trade_date: "2026-03-10" });
+    await assert.rejects(createStockTrade(BOOK, { ...trade, action: "sell", trade_date: "2026-03-09" }), /持股/);
+    assert.equal(await amountOf(bank.id), 19000);
+    await createStockTrade(BOOK, { ...trade, action: "sell", trade_date: "2026-03-10" });
+    const after = await db.holdings.get(stock.id);
+    assert.equal(after?.shares, 0);
+    assert.equal(after?.realized_pnl, 0);
+    assert.equal(await amountOf(bank.id), 20000);
+  },
+
+  "two sells saved at once leave no phantom value": async () => {
+    const bank = await setup(20000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const trade = { holding_id: stock.id, bank_holding_id: bank.id, trade_date: "2026-03-10", price: 100 };
+    await createStockTrade(BOOK, { ...trade, action: "buy", shares: 10 });
+    await Promise.all([
+      createStockTrade(BOOK, { ...trade, action: "sell", shares: 5 }),
+      createStockTrade(BOOK, { ...trade, action: "sell", shares: 5 }),
+    ]);
+    assert.equal(await amountOf(stock.id), 0);
+  },
+
+  "deleting a settled sell never creates money": async () => {
+    const bank = await setup(1000);
+    const stock = await createStockHolding(BOOK, { name: "元大台灣50", ticker: "0050" });
+    const trade = { holding_id: stock.id, bank_holding_id: bank.id, trade_date: "2026-03-10", shares: 10, price: 100 };
+    await createStockTrade(BOOK, { ...trade, action: "buy" });
+    const sell = await createStockTrade(BOOK, { ...trade, action: "sell" });
+    await createTransaction(BOOK, {
+      type: "expense", amount: 900, date: "2026-03-11", account_id: BANK, holding_id: bank.id,
+    });
+    await assert.rejects(softDeleteStockTrade(sell.id), /餘額不足/);
+    assert.equal(await amountOf(bank.id), 100);
+    assert.equal((await db.holdings.get(stock.id))?.shares, 0);
+  },
+
+  "months cut off by an end date come back when it is moved again": async () => {
+    const bank = await setup(10000);
+    const today = "2026-04-10";
+    const draft = rule({ holdingId: bank.id, heldAmount: 200, heldName: "電費" });
+    const created = await createRecurringRule(BOOK, draft);
+    await postDueRecurring(BOOK, today);
+    assert.equal(await amountOf(bank.id), 6800);
+    const live = async () => (await db.transactions.toArray()).filter((row) => !row.deleted_at);
+    // The user removes February on purpose; it must stay removed.
+    const february = (await live()).filter((row) => row.date === "2026-02-05");
+    for (const row of february) await softDeleteTransaction(row.id);
+
+    await updateRecurringRule(created.id, { ...draft, endMonth: "2026-02" });
+    assert.equal(await amountOf(bank.id), 9200);
+    await updateRecurringRule(created.id, { ...draft, amount: 1200 });
+    await postDueRecurring(BOOK, today);
+    assert.deepEqual(
+      (await live()).map((row) => `${row.date} ${row.type} ${row.amount}`).sort(),
+      ["01", "03", "04"].flatMap((m) => [`2026-${m}-05 expense 1000`, `2026-${m}-05 hold 200`]),
+    );
+    assert.equal(await amountOf(bank.id), 7000);
+
+    await updateRecurringRule(created.id, { ...draft, startMonth: "2026-04" });
+    assert.equal((await live()).length, 2);
+    await updateRecurringRule(created.id, draft);
+    await postDueRecurring(BOOK, today);
+    assert.equal((await live()).filter((row) => row.date === "2026-03-05").length, 2);
+    await softDeleteRecurringRule(created.id);
+  },
+};
+
+async function main() {
+  let failed = 0;
+  for (const [name, run] of Object.entries(cases)) {
+    try {
+      await run();
+    } catch (error) {
+      failed += 1;
+      console.error(`FAIL ${name}\n  ${error instanceof Error ? error.message : error}`);
+    }
+  }
+  if (failed) process.exit(1);
+  console.log("write-path tests passed");
+  process.exit(0);
+}
+
+void main();

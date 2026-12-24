@@ -231,3 +231,11 @@
 - Data: old clean-ups no longer delete real rows on a new device; automatic posts and settlements pull first when local data is old; deleting an expense takes back its received reimbursement.
 - Cron, quotes, service worker: failed queries no longer count as "no rows"; pages stay usable offline after a release.
 - Not released: splitting TransactionList for speed (branch night/r1, unfinished).
+
+## 2026-12-25 — security update, money and sync audit
+
+- Next.js 16.5.3 and other packages: `npm audit --omit=dev` reports 0.
+- Money (`src/lib/db`, tests in `write-path.test.ts`): the first share fill-in keeps the other unfilled contributions; a contribution whose shares are recorded cannot be deleted before its trade; deleting a contribution always refunds the bank; reversing a sell or dividend is refused instead of flooring the bank at 0; a sell cannot predate its shares; undo works when the bank, fund or stock is gone; received reimbursements are applied before the spend; months cut from a 每月固定 rule return when the range covers them again. Existing numbers are not recalculated.
+- Sync (`src/lib/sync`, tests in `engine.test.ts`): pages ordered by id; session rechecked before merging a pull; `online` always syncs; receipt photos no longer beat newer edits, come back after removal or get lost when replaced; one refused row no longer blocks the rest; trades of a deleted stock wait locally; emptied holdings still in use are kept.
+- Requests: unchanged for a normal sync; +1 small read per new photo; at most 40 extra uploads once when the cloud refuses a row.
+- Known, not fixed: trades of a deleted stock are hidden from other devices by the 026 policy; a device with a slow clock can lose an edit to a row with a later timestamp; batch delete in Search stops at the first refused row without an undo for the rows already deleted.

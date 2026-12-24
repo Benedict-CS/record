@@ -15,8 +15,9 @@ export function missingColumnName(error: {
 
 /**
  * A column added after rows were uploaded is null in the cloud, while this
- * device still has the value. Matching timestamps mean that upload omitted
- * the field. Keep the local value and send it again.
+ * device still has the value. The same timestamp means that upload omitted
+ * the field. Keep the local value and send it again. Any later timestamp is a
+ * real edit, even one made a second after the last: it may clear the field.
  */
 export function preserveUnsyncedField<T extends string>(input: {
   remoteHasKey: boolean;
@@ -37,7 +38,7 @@ export function preserveUnsyncedField<T extends string>(input: {
     !remote &&
     Number.isFinite(remoteMs) &&
     Number.isFinite(localMs) &&
-    remoteMs <= localMs + 2000
+    remoteMs <= localMs
   ) {
     return { value: local, needsUpload: true };
   }

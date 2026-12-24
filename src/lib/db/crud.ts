@@ -43,7 +43,11 @@ import {
   tagSearchText,
   TREAT_TAG,
 } from "@/lib/transaction-tag";
-import { applyInvestMove, reverseInvestMove } from "@/lib/db/invest-move";
+import {
+  applyInvestMove,
+  assertInvestNotFilled,
+  reverseInvestMove,
+} from "@/lib/db/invest-move";
 import { isOpenItem } from "@/lib/open-items";
 import {
   expenseDisplayAmount,
@@ -1103,7 +1107,7 @@ export async function updateTransaction(
         reimbursement_status === "received"
           ? existing.reimbursement_holding_id ?? null
           : null;
-      for (const move of reimbursementCreditMoves(
+      const reimbursementMoves = reimbursementCreditMoves(
         reimbursementCredit(existing),
         reimbursementCredit({
           type: nextType,
@@ -1111,7 +1115,10 @@ export async function updateTransaction(
           reimbursement_status,
           reimbursement_holding_id,
         }),
-      )) {
+      );
+      // Money in before the spend, money out after it, so an exact balance does
+      // not read as a shortfall in between.
+      for (const move of reimbursementMoves.filter((row) => row.delta > 0)) {
         await applyReimbursementBalance(existing.book_id, move.holdingId, move.delta);
       }
 
@@ -1184,6 +1191,9 @@ export async function updateTransaction(
           borrowedPending,
         },
       });
+      for (const move of reimbursementMoves.filter((row) => row.delta < 0)) {
+        await applyReimbursementBalance(existing.book_id, move.holdingId, move.delta);
+      }
 
       await db.transactions.update(id, {
         ...patch,
@@ -1257,9 +1267,11 @@ export async function softDeleteTransaction(
     db.transactions,
     db.holdings,
     db.accounts,
+    db.stock_trades,
     async () => {
     const row = await db.transactions.get(id);
     if (!row || row.deleted_at) return;
+    if (row.type === "invest") await assertInvestNotFilled(row);
 
     await commitHoldingSpend({
       bookId: row.book_id,
@@ -1360,6 +1372,14 @@ export async function restoreTransaction(id: string): Promise<void> {
       if (existing.deleted_at) {
         const account = await db.accounts.get(existing.account_id);
         const borrowedPending = isBorrowedPending(existing);
+        const bank = existing.holding_id
+          ? await db.holdings.get(existing.holding_id)
+          : undefined;
+        const bankIsLive =
+          !!bank && !bank.deleted_at && bank.book_id === existing.book_id;
+        // Deleting skipped a bank that is gone, so undo must skip it too. The
+        // reimbursement goes back first: it may be what covers the expense.
+        await moveReimbursement(existing, { ...existing, deleted_at: null }, true);
         await commitHoldingSpend({
           bookId: existing.book_id,
           previous: existing,
@@ -1368,15 +1388,13 @@ export async function restoreTransaction(id: string): Promise<void> {
             amount: existing.amount,
             account_id: existing.account_id,
             holding_id:
-              !borrowedPending && account?.type === "bank"
+              !borrowedPending && bankIsLive && account?.type === "bank"
                 ? existing.holding_id
                 : null,
             deleted: false,
             borrowedPending,
           },
         });
-        // Deleting skipped a bank that is gone, so undo must skip it too.
-        await moveReimbursement(existing, { ...existing, deleted_at: null }, true);
         if (
           existing.type === "invest" &&
           existing.holding_id &&
@@ -1387,6 +1405,7 @@ export async function restoreTransaction(id: string): Promise<void> {
             sourceId: existing.holding_id,
             targetId: existing.target_holding_id,
             amount: existing.amount,
+            lenient: true,
           });
         }
       }

@@ -27,6 +27,7 @@ import {
   remoteWins,
   withoutColumn,
 } from "@/lib/sync/schema-compat";
+import { isLocalReceiptPath } from "@/lib/receipt";
 import { parseSplits } from "@/lib/split";
 import { roundStockPrice } from "@/lib/stocks";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -352,15 +353,8 @@ async function bookHoldsMoneyOrPlans(bookId: string): Promise<boolean> {
   return false;
 }
 
-/** Drop empty seed twins that landed next to a real holding of the same name. */
-async function collapseDuplicateHoldings(userId: string) {
-  const live = (await db.holdings.toArray()).filter(
-    (row) => !row.deleted_at && row.user_id === userId,
-  );
-  const extras = emptyTwinHoldings(live);
-  if (!extras.length) return;
-
-  // An emptied account that rows still point at is not a leftover shell.
+/** Holdings that live rows point at. An emptied one is not a leftover shell. */
+async function linkedHoldingIds() {
   const linked = new Set<string | null | undefined>();
   for (const row of await db.transactions.toArray()) {
     if (row.deleted_at) continue;
@@ -372,7 +366,18 @@ async function collapseDuplicateHoldings(userId: string) {
   for (const row of await db.recurring_rules.toArray()) {
     if (!row.deleted_at) linked.add(row.holding_id).add(row.target_holding_id);
   }
+  return linked;
+}
 
+/** Drop empty seed twins that landed next to a real holding of the same name. */
+async function collapseDuplicateHoldings(userId: string) {
+  const live = (await db.holdings.toArray()).filter(
+    (row) => !row.deleted_at && row.user_id === userId,
+  );
+  const extras = emptyTwinHoldings(live);
+  if (!extras.length) return;
+
+  const linked = await linkedHoldingIds();
   const stamp = new Date().toISOString();
   for (const extra of extras) {
     if (linked.has(extra.id)) continue;
@@ -464,7 +469,9 @@ async function purgeEmptyHoldings(userId: string) {
         lastEditedBefore(row),
     )
     .toArray();
+  const linked = empties.length ? await linkedHoldingIds() : null;
   for (const row of empties) {
+    if (linked?.has(row.id)) continue;
     await db.holdings.update(row.id, {
       deleted_at: stamp,
       updated_at: stamp,
@@ -604,7 +611,9 @@ async function mergeRemoteCategoriesRows(remoteRows: CloudCategory[]) {
 
 /** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
 function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
-  return db.transaction("rw", db.transactions, () => mergeRemoteTransactionsRows(remoteRows));
+  return db.transaction("rw", db.transactions, db.receipts, () =>
+    mergeRemoteTransactionsRows(remoteRows),
+  );
 }
 
 async function mergeRemoteTransactionsRows(remoteRows: CloudTransaction[]) {
@@ -807,6 +816,19 @@ async function mergeRemoteTransactionsRows(remoteRows: CloudTransaction[]) {
       sync_status: needsUpload ? "pending" : "synced",
     };
     if (!local || remoteWins(remote.updated_at, local.updated_at)) {
+      if (
+        isLocalReceiptPath(local?.receipt_path) &&
+        !normalised.receipt_path &&
+        !remote.deleted_at &&
+        (await db.receipts.get(remote.id))
+      ) {
+        // The other device never saw this photo; it is still waiting to upload.
+        normalised.receipt_path = local?.receipt_path ?? null;
+      } else if (local?.receipt_path && normalised.receipt_path !== local.receipt_path) {
+        // Removed or replaced elsewhere. Left here, the old copy would be
+        // uploaded again, or hide the new one.
+        await db.receipts.delete(remote.id);
+      }
       toPut.push(normalised);
     }
   }
@@ -1132,7 +1154,8 @@ async function pullAll(userId: string, options: PullOptions = {}) {
         .from(table)
         .select("*")
         .eq("user_id", userId)
-        .order("updated_at", { ascending: true })
+        // Not by updated_at: a row edited between two pages would move to the
+        // end and shift a row nobody has read yet into the previous page.
         .order("id", { ascending: true })
         .range(from, from + PULL_PAGE_SIZE - 1);
       if (sinceWithOverlap && !overrideFull) {
@@ -1184,6 +1207,12 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     }),
   ]);
 
+  // Signed out (or switched account) in another tab meanwhile: requests then
+  // go out without this user's session and row security answers "no rows".
+  // Treating that as the ledger would skip edits and seed a second set of books.
+  const { data: auth } = await supabase.auth.getSession();
+  if (auth.session?.user.id !== userId) return null;
+
   await mergeRemoteBooks(books as CloudBook[]);
   await mergeRemoteAccounts(accounts as CloudAccount[]);
   await mergeRemoteCategories(categories as CloudCategory[]);
@@ -1205,9 +1234,22 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   return { pulledAt: pullStartedAt, full };
 }
 
+/** Why some rows could not be uploaded: a missing column or table, or refused rows. */
+type SchemaGap = "column" | "table" | "row" | null;
+
+/** Postgres errors about the values of one row: not null, check, out of range. */
+const ROW_REFUSED = new Set(["23502", "23514", "22003"]);
+/** Extra requests one push may spend on finding refused rows. */
+const MAX_REFUSED_SPLITS = 40;
+/**
+ * Versions of rows the cloud refused. They stay pending here but are not sent
+ * again until edited, a forced full sync or a reload.
+ */
+const refusedVersions = new Set<string>();
+
 async function pushPending(
   userId: string,
-): Promise<{ schemaGap: "column" | "table" | null; staleSkipped: boolean }> {
+): Promise<{ schemaGap: SchemaGap; staleSkipped: boolean }> {
   const supabase = createClient();
 
   const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules, stockTrades] =
@@ -1328,7 +1370,10 @@ async function pushPending(
     }));
 
   const UPSERT_CHUNK = 150;
-  let schemaGap: "column" | "table" | null = null;
+  let schemaGap: SchemaGap = null;
+  let splitsLeft = MAX_REFUSED_SPLITS;
+  /** Rows not in the cloud after this push; rows with a foreign key to them wait too. */
+  const heldBack = new Set<unknown>();
   /** A pending row lost to a newer cloud copy; the next pull must be full. */
   let staleSkipped = false;
 
@@ -1372,10 +1417,28 @@ async function pushPending(
     rows: Record<string, unknown>[],
     markSynced: (pushed: PushedRow[]) => Promise<void>,
   ) {
-    if (!rows.length) return;
-    for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
-      const chunk = rows.slice(i, i + UPSERT_CHUNK);
-      const newer = await idsNewerInCloud(table, chunk);
+    const versionOf = (row: Record<string, unknown>) => `${table}:${row.id}:${row.updated_at}`;
+    const sendable = rows.filter((row) => {
+      const waits =
+        refusedVersions.has(versionOf(row)) ||
+        heldBack.has(row.book_id) ||
+        heldBack.has(row.source_tx_id) ||
+        heldBack.has(row.reimbursement_holding_id) ||
+        (table === "stock_trades" &&
+          (heldBack.has(row.holding_id) || heldBack.has(row.bank_holding_id)));
+      if (waits) {
+        heldBack.add(row.id);
+        schemaGap = schemaGap ?? "row";
+      }
+      return !waits;
+    });
+    const queue: Array<{ chunk: Record<string, unknown>[]; checked: boolean }> = [];
+    for (let i = 0; i < sendable.length; i += UPSERT_CHUNK) {
+      queue.push({ chunk: sendable.slice(i, i + UPSERT_CHUNK), checked: false });
+    }
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const { chunk } = job;
+      const newer = job.checked ? new Set<string>() : await idsNewerInCloud(table, chunk);
       if (newer.size) {
         // Do not upload these. Stop treating them as pending (only if not
         // edited again meanwhile) so the pull's last-writer-wins merge can
@@ -1401,6 +1464,7 @@ async function pushPending(
       if (!original.length) continue;
       let payload: Record<string, unknown>[] = original;
       let strippedValue = false;
+      let refused = false;
       let storedIds: Set<string> | null = null;
       for (let attempt = 0; attempt < 16; attempt += 1) {
         // Ask for the ids back: a row the server skipped (a newer copy already
@@ -1409,6 +1473,13 @@ async function pushPending(
         if (!error) {
           storedIds = new Set(((data ?? []) as Array<{ id: string }>).map((row) => String(row.id)));
           payload = [];
+          break;
+        }
+        if (ROW_REFUSED.has(error.code) && splitsLeft > 0) {
+          // One bad row fails the whole request. Halve it until that row is
+          // alone, so the others (and the tables after this one) still upload.
+          splitsLeft -= 1;
+          refused = true;
           break;
         }
         const column = missingColumnName(error);
@@ -1424,6 +1495,20 @@ async function pushPending(
           strippedValue = true;
         }
         payload = withoutColumn(payload, column);
+      }
+      if (refused) {
+        if (original.length === 1) {
+          refusedVersions.add(versionOf(original[0]));
+          heldBack.add(original[0].id);
+          schemaGap = schemaGap ?? "row";
+        } else {
+          const half = Math.ceil(original.length / 2);
+          queue.unshift(
+            { chunk: original.slice(0, half), checked: true },
+            { chunk: original.slice(half), checked: true },
+          );
+        }
+        continue;
       }
       if (payload.length) {
         throw Object.assign(new Error("同步時略過的欄位仍無法上傳"), {
@@ -1530,8 +1615,17 @@ async function pushPending(
     (pushed) => markLocalSynced(db.templates, pushed),
   );
 
+  // The cloud's trade policies need a live stock holding (migration 026): one
+  // trade of a deleted holding fails the whole upload, on every sync. It waits
+  // here, hidden with its holding, and uploads if the deletion is undone.
+  const deletedHoldings = new Set(
+    stockTrades.length
+      ? await db.holdings.filter((row) => Boolean(row.deleted_at)).toArray()
+          .then((rows) => rows.map((row) => row.id))
+      : [],
+  );
   const ownedStockTrades = stockTrades
-    .filter((row) => row.user_id === userId)
+    .filter((row) => row.user_id === userId && !deletedHoldings.has(row.holding_id))
     .map((row) => ({
       ...stripSyncStatus(row),
       bank_holding_id: row.bank_holding_id ?? null,
@@ -1599,7 +1693,7 @@ async function pushPending(
     last_full_pull_at: state?.last_full_pull_at ?? null,
   });
   return {
-    schemaGap: schemaGap as "column" | "table" | null,
+    schemaGap: schemaGap as SchemaGap,
     staleSkipped: staleSkipped as boolean,
   };
 }
@@ -1657,11 +1751,13 @@ async function hasPendingRows(userId: string): Promise<boolean> {
   return false;
 }
 
-function reportSchemaGap(schemaGap: "column" | "table" | null) {
+function reportSchemaGap(schemaGap: SchemaGap) {
   if (schemaGap === "column") {
     setStatus("error", "這台已存好，雲端還沒這欄，所以上不去。");
   } else if (schemaGap === "table") {
     setStatus("error", "這台已存好，雲端還沒這張表，所以上不去。");
+  } else if (schemaGap === "row") {
+    setStatus("error", "這台已存好，雲端還不接受這筆資料，所以上不去。");
   } else {
     setStatus("synced");
   }
@@ -1743,6 +1839,7 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
 
   const forceFull = Boolean(options.forceFull);
   syncing = true;
+  if (forceFull) refusedVersions.clear();
   setStatus(
     "syncing",
     forceFull ? "正在完整同步…" : "正在同步…",
@@ -1804,7 +1901,12 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
 
     // Do not adopt this device's logged-out ledger, or another account's rows.
     // Each account only pulls and pushes rows stamped with its own user id.
-    const { pulledAt, full } = await pullAll(user.id, { forceFull });
+    const pulled = await pullAll(user.id, { forceFull });
+    if (!pulled) {
+      setStatus("local", "未登入");
+      return;
+    }
+    const { pulledAt, full } = pulled;
     if (full) {
       // Record the full pull right away: if a later step (push, receipts) keeps
       // failing, a due full pull must not repeat on every sync.
@@ -1872,7 +1974,10 @@ export function startSyncListeners() {
   listenerRefs += 1;
   if (!listenerStop) {
     const onOnline = () => {
-      scheduleAutoSync();
+      // Not throttled: a dropped event would leave edits made offline waiting,
+      // and the badge on "offline". Right after a pull this only pushes.
+      lastAutoSyncAt = Date.now();
+      void runSync();
     };
     const onOffline = () => setStatus("offline");
     const onVisible = () => {

@@ -1,10 +1,15 @@
 import { roundMoney } from "@/lib/calculator";
 import { getClientId } from "@/lib/client-id";
 import { getOwnerId } from "@/lib/db/owner";
-import { applyInvestMove, reverseInvestMove } from "@/lib/db/invest-move";
+import {
+  applyInvestMove,
+  assertInvestNotFilled,
+  reverseInvestMove,
+} from "@/lib/db/invest-move";
 import { db } from "@/lib/db/schema";
 import {
   createTransaction,
+  restoreTransaction,
   softDeleteTransaction,
   updateTransaction,
 } from "@/lib/db/crud";
@@ -209,9 +214,10 @@ async function postInvest(rule: RecurringRule, period: string) {
     db.recurring_rules,
     db.transactions,
     db.holdings,
-    // alignInvest opens a nested transaction that includes accounts; Dexie
+    // alignInvest opens a nested transaction that includes these; Dexie
     // rejects it unless this parent covers the same tables.
     db.accounts,
+    db.stock_trades,
     async () => {
       const existing = await db.transactions.get(id);
       if (!existing) {
@@ -479,6 +485,29 @@ async function dropGenerated(ruleId: string, period: string) {
   }
 }
 
+/**
+ * Months the old range left out had their rows deleted by dropGenerated(), and
+ * posting treats a deleted row as removed on purpose. Bring those rows back
+ * when the new range covers the month again, or it would stay empty for good.
+ */
+async function restoreReopenedPeriods(previous: RecurringRule, next: RecurringRule) {
+  const thisMonth = todayIso().slice(0, 7);
+  const end = next.end_month && next.end_month < thisMonth ? next.end_month : thisMonth;
+  for (const period of monthSpan(next.start_month, end)) {
+    const wasCovered =
+      period >= previous.start_month &&
+      (!previous.end_month || period <= previous.end_month);
+    if (wasCovered) continue;
+    const ids = [
+      recurringTransactionId(next.id, period),
+      recurringTransactionId(`${next.id}:hold`, period),
+    ];
+    const dropped = (await db.transactions.bulkGet(ids)).filter((row) => row?.deleted_at);
+    for (const row of dropped) if (row) await restoreTransaction(row.id);
+    if (dropped.length > 0) await alignPeriod(next, period);
+  }
+}
+
 async function alignPeriod(rule: RecurringRule, period: string) {
   const [year, month] = period.split("-").map(Number);
   const date = dueDate(year, month, rule.day_of_month);
@@ -531,7 +560,7 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
   if (!rule.holding_id || !rule.target_holding_id) {
     throw new Error("定期定額要選扣款銀行，以及買進的股票或基金");
   }
-  await db.transaction("rw", db.transactions, db.holdings, db.accounts, async () => {
+  await db.transaction("rw", db.transactions, db.holdings, db.accounts, db.stock_trades, async () => {
     const existing = await db.transactions.get(id);
     if (existing?.deleted_at) return;
     if (existing && existing.type !== "invest") {
@@ -543,6 +572,9 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
       existing.holding_id &&
       existing.target_holding_id
     ) {
+      if (existing.target_holding_id !== rule.target_holding_id) {
+        await assertInvestNotFilled(existing);
+      }
       await reverseInvestMove({
         bookId: rule.book_id,
         sourceId: existing.holding_id,
@@ -603,6 +635,7 @@ async function alignCashRow(
     db.transactions,
     db.holdings,
     db.accounts,
+    db.stock_trades,
     async () => {
       const existing = await db.transactions.get(input.id);
       if (existing?.deleted_at) return;
@@ -638,6 +671,7 @@ async function alignCashRow(
         existing.holding_id &&
         existing.target_holding_id
       ) {
+        await assertInvestNotFilled(existing);
         await reverseInvestMove({
           bookId: rule.book_id,
           sourceId: existing.holding_id,
@@ -680,6 +714,7 @@ export async function updateRecurringRule(
     db.transactions,
     db.holdings,
     db.accounts,
+    db.stock_trades,
     async () => {
       const existing = await db.recurring_rules.get(id);
       if (!existing || existing.deleted_at) {
@@ -692,6 +727,7 @@ export async function updateRecurringRule(
       for (const period of oldPeriods) {
         if (!keeping.has(period)) await dropGenerated(existing.id, period);
       }
+      await restoreReopenedPeriods(existing, next);
       for (const period of newPeriods) {
         await alignPeriod(next, period);
       }

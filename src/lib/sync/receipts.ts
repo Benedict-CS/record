@@ -12,6 +12,11 @@ const BUCKET = "receipts";
  * request each time. Kept in memory: a reload retries straight away.
  */
 const RETRY_AFTER_MS = 30 * 60 * 1000;
+/**
+ * A photo is stored just before its expense, and a deleted expense can be
+ * undone, so a photo without a live expense is only removed after a day.
+ */
+const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
 const uploadRetryAt = new Map<string, number>();
 const downloadRetryAt = new Map<string, number>();
 
@@ -33,15 +38,23 @@ export async function pushLocalReceipts(
   for (const row of rows) {
     const tx = await db.transactions.get(row.id);
     if (!tx || tx.deleted_at) {
-      await deleteReceipt(row.id);
+      const since = Date.parse(tx?.deleted_at ?? row.updated_at);
+      if (!(Date.now() - since < ORPHAN_GRACE_MS)) await deleteReceipt(row.id);
       continue;
     }
     if (tx.user_id !== userId) continue;
     if (tx.receipt_path && !isLocalReceiptPath(tx.receipt_path)) continue;
     if (coolingDown(uploadRetryAt, row.id)) continue;
     try {
+      if (tx.sync_status === "pending" && (await cloudIsNewer(supabase, tx))) {
+        // This edit is about to lose to the cloud copy. The merge keeps the
+        // photo, and the next sync attaches it to the newer row.
+        continue;
+      }
       const blob = await (await fetch(row.data_url)).blob();
-      const path = `${userId}/${row.id}.jpg`;
+      // Each photo has its own path, so a replaced one is seen as a change by
+      // the other devices. The first folder must stay the user id (policy).
+      const path = `${userId}/${Date.parse(row.updated_at) || 0}/${row.id}.jpg`;
       const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
         upsert: true,
         contentType: row.mime || "image/jpeg",
@@ -51,17 +64,40 @@ export async function pushLocalReceipts(
         continue;
       }
       uploadRetryAt.delete(row.id);
-      await db.transactions.update(row.id, {
-        receipt_path: path,
-        updated_at: new Date().toISOString(),
-        client_id: getClientId(),
-        sync_status: "pending",
+      await db.transaction("rw", db.transactions, db.receipts, async () => {
+        const current = await db.transactions.get(row.id);
+        const photo = await db.receipts.get(row.id);
+        // Replaced, removed or deleted while uploading: the next sync handles it.
+        if (!current || current.deleted_at || photo?.updated_at !== row.updated_at) return;
+        await db.transactions.update(row.id, {
+          receipt_path: path,
+          // A row still waiting to upload keeps its edit time: a new stamp
+          // would let an old offline edit beat a newer one from elsewhere.
+          updated_at:
+            current.sync_status === "pending" ? current.updated_at : new Date().toISOString(),
+          client_id: getClientId(),
+          sync_status: "pending",
+        });
       });
     } catch {
       // Offline or bucket missing: keep the local photo.
       uploadRetryAt.set(row.id, Date.now() + RETRY_AFTER_MS);
     }
   }
+}
+
+/** True when another device already saved a newer copy of this expense. */
+async function cloudIsNewer(
+  supabase: SupabaseClient,
+  tx: { id: string; updated_at: string },
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("id,updated_at")
+    .eq("id", tx.id);
+  if (error) throw error;
+  const remote = data?.[0] as { updated_at: string } | undefined;
+  return Boolean(remote && Date.parse(remote.updated_at) > Date.parse(tx.updated_at));
 }
 
 export async function pullMissingReceipts(
@@ -91,10 +127,15 @@ export async function pullMissingReceipts(
       }
       downloadRetryAt.delete(path);
       const dataUrl = await blobToDataUrl(data);
-      await putReceipt({
-        id: row.id,
-        mime: data.type || "image/jpeg",
-        dataUrl,
+      await db.transaction("rw", db.transactions, db.receipts, async () => {
+        // A photo picked while this one downloaded must not be overwritten.
+        const current = await db.transactions.get(row.id);
+        if (current?.receipt_path !== path || (await getReceipt(row.id))) return;
+        await putReceipt({
+          id: row.id,
+          mime: data.type || "image/jpeg",
+          dataUrl,
+        });
       });
     } catch {
       // Fine: the list can still show a 收據 mark without the bytes.

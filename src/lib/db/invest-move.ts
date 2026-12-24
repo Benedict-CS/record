@@ -44,18 +44,50 @@ async function loadPair(
   return { source, target };
 }
 
+/**
+ * Refuse to take a contribution back once its executed shares are recorded: the
+ * bank would get the money while the shares stay. Caller's transaction must
+ * include stock_trades.
+ */
+export async function assertInvestNotFilled(tx: {
+  id: string;
+  target_holding_id: string | null;
+}): Promise<void> {
+  if (!tx.target_holding_id) return;
+  // A deleted stock gives nothing back, and its trades can no longer be opened.
+  const target = await db.holdings.get(tx.target_holding_id);
+  if (!target || target.deleted_at) return;
+  const fill = await db.stock_trades
+    .where("holding_id")
+    .equals(tx.target_holding_id)
+    .filter((row) => !row.deleted_at && row.source_tx_id === tx.id)
+    .first();
+  if (fill) {
+    throw new Error("這筆定期定額已補記成交股數，請先刪除那筆股票交易");
+  }
+}
+
 /** Move cash from a bank holding into a stock or fund. Caller holds the write transaction. */
 export async function applyInvestMove(input: {
   bookId: string;
   sourceId: string;
   targetId: string;
   amount: number;
+  /** Skip missing / deleted holdings, as the delete being undone did. */
+  lenient?: boolean;
 }): Promise<void> {
-  const { source, target } = await loadPair(
-    input.bookId,
-    input.sourceId,
-    input.targetId,
-  );
+  let source;
+  let target;
+  try {
+    ({ source, target } = await loadPair(
+      input.bookId,
+      input.sourceId,
+      input.targetId,
+    ));
+  } catch (error) {
+    if (input.lenient) return;
+    throw error;
+  }
   const nextSource = centsOf(source.amount) - centsOf(input.amount);
   if (nextSource < 0) {
     throw new Error(
@@ -76,7 +108,10 @@ export async function reverseInvestMove(input: {
   sourceId: string;
   targetId: string;
   amount: number;
-  /** Skip missing / deleted holdings instead of throwing (used on delete). */
+  /**
+   * Used on delete: skip missing / deleted holdings instead of throwing, and
+   * still refund the bank when the target is now worth less than was paid in.
+   */
   lenient?: boolean;
 }): Promise<void> {
   let source;
@@ -91,9 +126,9 @@ export async function reverseInvestMove(input: {
     if (input.lenient) return;
     throw error;
   }
-  const nextTarget = centsOf(target.amount) - centsOf(input.amount);
+  let nextTarget = centsOf(target.amount) - centsOf(input.amount);
+  if (nextTarget < 0 && input.lenient) nextTarget = 0;
   if (nextTarget < 0) {
-    if (input.lenient) return;
     throw new Error(
       `「${target.name}」餘額不足，目前 ${formatMoney(target.amount)}`,
     );
