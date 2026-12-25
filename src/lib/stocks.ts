@@ -48,6 +48,31 @@ export function isEtfTicker(tickerOrName: string): boolean {
   return /^00\d{2,4}[A-Za-z]?/.test(trimmed);
 }
 
+/** Common US-listed ETFs. 國泰 charges an ETF sale a flat fee, a stock sale a percentage. */
+const US_ETF_TICKERS = new Set((
+  "VOO IVV SPY SPYM VTI VT QQQ QQQM VEA VWO VXUS VEU VUG VTV VYM VIG VB VO VGT VNQ " +
+  "SCHD SCHG SCHB SCHX SCHF DIA IWM IJH IJR IEFA IEMG EFA EEM ACWI EWT SOXX SMH XLK " +
+  "XLF XLE XLV RSP QUAL MTUM USMV AVUV DGRO HDV JEPI JEPQ ARKK BND AGG TLT IEF SHY " +
+  "SGOV BIL LQD HYG VCIT GLD IAU SLV"
+).split(" "));
+
+/** Not listed and no "ETF" in its name (Netflix is not one) = treated as a stock. */
+export function isUsEtf(holding: { ticker?: string | null; name: string }): boolean {
+  const ticker = (holding.ticker || holding.name).trim().toUpperCase();
+  return US_ETF_TICKERS.has(ticker) || /(^|[^A-Za-z])ETF([^A-Za-z]|$)/.test(holding.name);
+}
+
+/**
+ * 國泰複委託 online sell fee in USD (rates offered until 2027/12/31): US$3 per
+ * ETF sale, 0.08% without a minimum for a stock. The SEC fee (0.00206%, about
+ * one cent per US$600) is left out.
+ * https://www.cathaysec.com.tw/cathaysec/Products/TradeFee/USS.aspx
+ */
+export function estimateUsSellFee(grossUsd: number, isEtf: boolean): number {
+  if (isEtf) return 3;
+  return Number.isFinite(grossUsd) && grossUsd > 0 ? roundMoney(grossUsd * 0.0008) : 0;
+}
+
 export function roundShares(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(value * 100000) / 100000;

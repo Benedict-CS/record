@@ -255,3 +255,8 @@
 
 - `/api/fx/usdtwd` uses 期交所's USD/NTD close from the last business day before today, less 0.085, rounded to cents. It reproduces all three rates read from 國泰's app (33.01, 33.01, 32.96); the old "market less 0.09" was 0.02 off on 12/25.
 - open.er-api.com less 0.09 stays as the fallback. The app asks again when the day changes in Taipei.
+
+## 2026-12-25 — US sell fee
+
+- Selling a US holding assumed no fee. The default is now 國泰's: US$3 per ETF sale, 0.08% for a stock. A typed fee still wins; buys keep US$0.1 (定期定額).
+- Already saved trades are not changed.

@@ -10,6 +10,7 @@ import {
   tradeNativeNet,
   type TradeDraftInput,
 } from "./stock-trade-draft";
+import { isUsEtf } from "./stocks";
 import type { Holding, StockTrade } from "./types";
 
 const base: TradeDraftInput = {
@@ -41,11 +42,28 @@ assert.equal(usBuy.usNet, 600.1);
 assert.equal(usBuy.holdEstimateTwd, Math.round(600.1 * 33 * 1.05));
 
 // Regression: 美股賣出 used the 600 USD order amount (0.92308 股), not the typed shares.
-const usSell = computeTradeDraft({ ...base, holding: voo, action: "sell", shares: "0.2", price: "650", actualTwd: "4290" });
+const usSell = computeTradeDraft({ ...base, holding: voo, action: "sell", shares: "0.2", price: "650", actualTwd: "4191" });
 assert.equal(usSell.byUsdAmount, false);
 assert.equal(usSell.shares, 0.2);
 assert.equal(usSell.nativeGross, 130);
+// Regression: the sell fee defaulted to 0, but 國泰 takes US$3 from every ETF sale.
+assert.equal(usSell.fee, 3);
+assert.equal(usSell.usNet, 127);
 assert.equal(usSell.fx, 33);
+const usSellInput = { ...base, holding: voo, action: "sell" as const, shares: "0.2", price: "650" };
+assert.equal(computeTradeDraft(usSellInput).total, 127 * 33);
+assert.equal(computeTradeDraft({ ...usSellInput, fee: "0" }).usNet, 130);
+assert.equal(computeTradeDraft({ ...usSellInput, fee: "3.01" }).usNet, 126.99);
+// Less than the fee: nothing comes back, never a negative amount.
+assert.equal(computeTradeDraft({ ...usSellInput, shares: "0.001" }).usNet, 0);
+// A US stock pays 0.08% instead; an empty form shows no fee for it yet.
+const apple = { market: "US" as const, ticker: "AAPL", name: "Apple" };
+assert.equal(computeTradeDraft({ ...usSellInput, holding: apple, shares: "10", price: "250" }).fee, 2);
+assert.equal(computeTradeDraft({ ...usSellInput, holding: apple, shares: "", price: "" }).fee, 0);
+assert.equal(isUsEtf({ ticker: "voo", name: "" }), true);
+assert.equal(isUsEtf({ ticker: null, name: "SCHD" }), true);
+assert.equal(isUsEtf({ ticker: "XYZ", name: "某某500ETF" }), true);
+assert.equal(isUsEtf({ ticker: "NFLX", name: "NETFLIX" }), false);
 
 // 美股股利: 30% withheld.
 const usDividend = computeTradeDraft({ ...base, holding: voo, action: "dividend", dividendGrossUsd: "10" });
