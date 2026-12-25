@@ -10,6 +10,7 @@ import {
   isUsMarketOpen,
   latestTwCloseDate,
   latestUsCloseDate,
+  marketToday,
   shouldRefetchQuotes,
 } from "@/lib/quotes/market-close";
 import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
@@ -184,12 +185,12 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
     })();
   }, [byCode, stocks]);
 
-  // Value US holdings at the broker's rate (market less its spread, see the route);
-  // each real deduction keeps its own rate on the trade. At most twice a day.
+  // Value US holdings at the broker's rate (it changes once a day in Taipei, see the
+  // route); each real deduction keeps its own rate on the trade. At most twice a day.
   const usBookId = stocks.find((h) => h.market === "US")?.book_id ?? null;
   useEffect(() => {
     if (!usBookId) return;
-    const key = "record_fx_usdtwd_v2";
+    const key = "record_fx_usdtwd_v3";
     let stored: { fetchedAt: number; rate?: number } | null = null;
     try {
       stored = JSON.parse(safeStorage.get(key) ?? "null");
@@ -206,7 +207,11 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
       await updateStockUsdTwdRate(usBookId, rate);
       void runSync();
     };
-    if (stored && Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000) {
+    if (
+      stored &&
+      Date.now() - stored.fetchedAt < 12 * 60 * 60 * 1000 &&
+      marketToday("TW", new Date(stored.fetchedAt)) === marketToday("TW")
+    ) {
       if (stored.rate && stored.rate > 0) void applyRate(stored.rate).catch(() => {});
       return () => {
         cancelled = true;

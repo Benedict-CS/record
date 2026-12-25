@@ -250,3 +250,8 @@
 - The round + is hidden on 分類、預算、每月固定、通知、備份, where it covered rows and inputs.
 - 存款: 「看明細」 lines up with the rows above it.
 - Wide screens: on Home a card without a neighbour takes the full row; in Reports 與上期比較 and 折抵 share one shape and height.
+
+## 2026-12-25 — US holdings valued at 國泰's own rate
+
+- `/api/fx/usdtwd` uses 期交所's USD/NTD close from the last business day before today, less 0.085, rounded to cents. It reproduces all three rates read from 國泰's app (33.01, 33.01, 32.96); the old "market less 0.09" was 0.02 off on 12/25.
+- open.er-api.com less 0.09 stays as the fallback. The app asks again when the day changes in Taipei.

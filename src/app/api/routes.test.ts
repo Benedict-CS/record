@@ -77,7 +77,26 @@ async function main() {
   assert.equal(response.status, 502);
   assert.equal(cache(response), "");
 
-  // --- 匯率: out-of-range or failed data is an error, never a rate
+  // --- 匯率: 國泰 uses the last close before today in Taipei (three readings of its app)
+  const taipeiDay = (ago: number) =>
+    new Date(Date.now() + 8 * 3_600_000 - ago * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
+  const closes = (rows: [number, string][]) => stub((url) => url.includes("taifex")
+    ? Response.json(rows.map(([ago, rate]) => ({ Date: taipeiDay(ago), "USD/NTD": rate })))
+    : Response.json({ result: "success", rates: { TWD: 31.23456 } }));
+  for (const [close, shown] of [["33.098", 33.01], ["33.096", 33.01], ["33.043", 32.96]] as const) {
+    closes([[2, "33.5"], [1, close], [0, "32.5"]]);
+    response = await fx(get("/api/fx/usdtwd"));
+    assert.equal((await response.json()).rate, shown, `close ${close}`);
+    assert.equal(calls.length, 1, "the fallback is not asked when 期交所 answers");
+    const age = Number(/^public, s-maxage=(\d+)$/.exec(cache(response))?.[1]);
+    assert.ok(age > 0 && age <= 10_800, "never kept past the day or 3h");
+  }
+  // Nothing usable from 期交所 (today only, stale feed, bad number): fall back.
+  for (const rows of [[[0, "33.1"]], [[20, "33.1"]], [[1, "-"]], []] as [number, string][][]) {
+    closes(rows);
+    assert.equal((await (await fx(get("/api/fx/usdtwd"))).json()).rate, 31.1446);
+  }
+  // Out-of-range or failed data is an error, never a rate.
   stub(() => Response.json({ result: "success", rates: { TWD: 31.23456 }, time_last_update_unix: 1797379200 }));
   assert.equal((await (await fx(get("/api/fx/usdtwd"))).json()).rate, 31.1446, "market rate less the broker spread");
   stub(() => Response.json({ result: "success", rates: { TWD: 0.03 } }));
