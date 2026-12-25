@@ -90,7 +90,9 @@ export function HoldingsPage() {
       window.requestAnimationFrame(() => setDebtSheetOpen(true));
       return;
     }
-    if (!params.has("editStockTrade") && !params.has("buyStock") && !params.has("dividendStock")) return;
+    const opensStocks = params.get("kind") === "stock" ||
+      ["editStockTrade", "buyStock", "dividendStock"].some((key) => params.has(key));
+    if (!opensStocks) return;
     const frame = window.requestAnimationFrame(() => setKindFilter("stock"));
     return () => window.cancelAnimationFrame(frame);
   }, []);

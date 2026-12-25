@@ -9,7 +9,7 @@
 - 上線方式：驗證（`npm test`、`npx tsc --noEmit -p .`、`npm run lint`、`npm run build`）後 push `main` 一次，由 Vercel Git 自動部署。不 push 功能分支，不另外跑 `npm run deploy`。
 - **待辦：`033_read_trades_of_deleted_stocks.sql` 尚未在正式資料庫執行。** 沒跑之前，已刪除股票的交易變更只留在本機，其他同步不受影響。
 - Migration 檔案為 `001`–`033`。`001`–`029` 已確認套用在正式資料庫；`030`–`032` 使用者於 2026-12-25 回報已執行。`027` 不可重跑。
-- 推播、cron、美股報價需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
+- 推播、cron、美股報價、「帶到股票練習本」需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
 - 憑證不寫進 Git、文件、終端輸出或部署紀錄；對話中貼過的憑證若仍有效，建議輪替。
 

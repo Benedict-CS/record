@@ -6,6 +6,7 @@ import { InvestmentProgressCard } from "@/components/insights/InvestmentProgress
 import { ConfirmUsTradeSheet } from "@/components/stock/ConfirmUsTradeSheet";
 import { EditStockTradeSheet } from "@/components/stock/EditStockTradeSheet";
 import { NewStockTradeSheet, type NewTradeRequest } from "@/components/stock/NewStockTradeSheet";
+import { STOCK_APP_URL, StockAppLink } from "@/components/stock/StockAppLink";
 import { StockPositionCard } from "@/components/stock/StockPositionCard";
 import { StockStatement } from "@/components/stock/StockStatement";
 import { defaultFundingHoldingId, softBlue } from "@/components/stock/styles";
@@ -138,6 +139,14 @@ export function StockPortfolioPanel({
     window.requestAnimationFrame(() => setEditingTrade(trade));
   }, [trades]);
 
+  // /holdings?kind=stock (from the stock app) goes straight to 持股總覽, once it is there.
+  const showOverview = heldPositions.length > 0 || (Boolean(STOCK_APP_URL) && trades.length > 0);
+  useEffect(() => {
+    if (!showOverview || new URLSearchParams(window.location.search).get("kind") !== "stock") return;
+    clearSearchParams(["kind"]);
+    window.requestAnimationFrame(() => document.getElementById("stock-overview")?.scrollIntoView());
+  }, [showOverview]);
+
   // /holdings?buyStock=VOO&date=…&shares=…&price=…&fee=…&twd=… opens a prefilled buy.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -238,11 +247,15 @@ export function StockPortfolioPanel({
 
   return (
     <div className="space-y-3">
-      {heldPositions.length > 0 ? (
-        <section className="space-y-1.5" aria-label="持股總覽">
-          <h3 className="px-1 text-xs font-semibold text-[var(--muted)]">持股總覽</h3>
+      {showOverview ? (
+        <section id="stock-overview" className="scroll-mt-24 space-y-1.5" aria-label="持股總覽">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h3 className="text-xs font-semibold text-[var(--muted)]">持股總覽</h3>
+            <StockAppLink />
+          </div>
+          {/* Renders nothing when no shares are held. */}
           <StockMarketSplit
-            rows={marketSplitRows(
+            rows={heldPositions.length === 0 ? [] : marketSplitRows(
               heldPositions.map((position) => ({
                 market: position.holding.market === "US" ? "US" : "TW",
                 cost: position.costBasis,

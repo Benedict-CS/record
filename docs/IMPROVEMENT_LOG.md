@@ -260,3 +260,10 @@
 
 - Selling a US holding assumed no fee. The default is now 國泰's: US$3 per ETF sale, 0.08% for a stock. A typed fee still wins; buys keep US$0.1 (定期定額).
 - Already saved trades are not changed.
+
+## 2026-12-25 — send stock trades to the stock app
+
+- 存款／資產 → 股票 has a 「帶到股票練習本」 button. It is a plain link that carries the stock trades after the `#`, which browsers never send to a server. Accounts, balances, spending, notes and names of books are not included (`src/lib/stock-app.ts`, tests beside it).
+- The link covers every book, waits for the first sync, and is rebuilt when a trade changes. No extra requests or database writes.
+- Shown only when `NEXT_PUBLIC_STOCK_APP_URL` is set.
+- `/holdings?kind=stock` opens the stock panel and scrolls to 持股總覽.
