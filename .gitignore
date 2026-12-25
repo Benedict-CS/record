@@ -63,6 +63,7 @@ supabase/.temp/
 /_aug_*
 /_extracted_expenses.json
 /_extracted_expenses.min.json
+/_extracted_jan_apr_jun_2026.json
 /_ledger_preview.png
 /_make_tiles.py
 /scripts/aug-ocr/
