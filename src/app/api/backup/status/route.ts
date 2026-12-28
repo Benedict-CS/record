@@ -1,22 +1,9 @@
-import { latestBackupDate, parseAppDates, type AutoBackupStatus } from "@/lib/backup/status";
-import { blobStore } from "@/lib/backup/weekly";
+import { readBackupStatus } from "@/lib/backup/read-status";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 20;
-
-async function otherApps() {
-  try {
-    const upstream = await fetch(process.env.APPS_BACKUP_STATUS_URL!, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(6_000),
-    });
-    return upstream.ok ? parseAppDates(await upstream.json()) : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * GET /api/backup/status (signed in) → when the weekly backup last saved this
@@ -33,14 +20,7 @@ export async function GET(request: Request) {
     const { data } = await admin.auth.getUser(token);
     const userId = data.user?.id;
     if (!userId) return Response.json({ error: "unauthorized" }, { status: 401, headers });
-    const ownerId = process.env.APPS_OWNER_ID ?? "";
-    const owner = Boolean(process.env.APPS_BACKUP_STATUS_URL) && ownerId.length >= 8 && userId.startsWith(ownerId);
-    const [paths, apps] = await Promise.all([
-      blobStore().then((store) => store.list("record/")),
-      owner ? otherApps() : undefined,
-    ]);
-    const status: AutoBackupStatus = { record: latestBackupDate(paths, userId), apps };
-    return Response.json(status, { headers });
+    return Response.json(await readBackupStatus(userId), { headers });
   } catch (error) {
     console.error("[backup-status]", error instanceof Error ? error.message : error);
     return Response.json({ error: "unavailable" }, { status: 502, headers });

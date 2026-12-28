@@ -40,6 +40,7 @@ import type { Transaction } from "@/lib/types";
 import { statementDueDate } from "@/lib/credit-card";
 import { CardStatementCheckCard } from "@/components/CardStatementCheckCard";
 import { DividendNoticeCard } from "@/components/DividendNoticeCard";
+import { ReviewPopup } from "@/components/reports/ReviewPopup";
 import { whenInitialSyncSettled } from "@/lib/sync/engine";
 
 /** Stable empty list, so filtering does not regroup the ledger every render. */
@@ -261,6 +262,7 @@ export function HomePage() {
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
         <div className="space-y-3">
+          <ReviewPopup today={today} />
           <MonthSummary
             year={year}
             month={month}

@@ -235,3 +235,11 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - Home dividend card also covers 美股: `/api/dividends/us` (Yahoo chart data, CDN 12 h; Finnhub's dividends are paid only). Yahoo lists a dividend from its ex date on, so there is no notice before it. TWD is an estimate: shares held before the ex date × dividend × 70% × the book's rate; the arrival day is ex date + 7. 「記錄股利」 prefills the USD before tax (`amount` in the link), the real TWD is typed in.
 - Fixed in the same card: a fast answer could be overwritten by the empty stored list, hiding the notice until the next open.
 - 「備份」 page shows the last weekly backup (`AutoBackupStatus`, `/api/backup/status`), red after 8 days. The owner also sees sleep / health / workout, read from the workout app's public dates-only endpoint. One Blob list per page open.
+
+## 2026-12-28 backup alert, month and year review
+
+- `runBackupAlert` runs with the morning digest: on Wednesday and Thursday only (backups are saved early Monday) it pushes to the owner (`APPS_OWNER_ID`) when record / sleep / health / workout has no backup for more than 8 days or cannot be read. Healthy weeks send nothing.
+- `ReviewPopup` on Home: the first visit of a month shows last month's review; January shows the year with a December tab. Closing it stores `record_review_seen` (YYYY-MM) on that device. It stays away when opened from a reminder (`/#quick-add`) or when there is nothing recorded.
+- Reports has 「看 … 回顧」 for month and year (`finishedReview`: a period that is not over shows the last finished one). `/reports?scope=month&year=&month=` works too.
+- The comparison is hidden when the earlier period was only partly recorded.
+- Dividends were only visible inside a small 「已實現（含股利）」 line: the stock card now has its own 「已領股利」, the overview a total, and the ledger row says where it is counted (`movementNote`).

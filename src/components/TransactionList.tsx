@@ -53,7 +53,7 @@ import {
 import { TREAT_TAG } from "@/lib/transaction-tag";
 import { runSync } from "@/lib/sync/engine";
 import { formatShares, formatStockPrice } from "@/lib/stocks";
-import type { StockSettlementMovement } from "@/lib/stock-settlement-movements";
+import { movementNote, type StockSettlementMovement } from "@/lib/stock-settlement-movements";
 import type { Account, Category, Holding, Transaction } from "@/lib/types";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = {
@@ -1197,7 +1197,7 @@ export function TransactionList({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-[var(--ink)]">{movement.title}</span>
-                      <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{movement.detail} · 資金異動 · 不計入收支</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{movement.detail} · {movementNote(movement)}</span>
                     </span>
                     <span className={`shrink-0 text-sm font-semibold tabular-nums ${movement.direction === "in" ? "text-emerald-700" : "text-[var(--ink)]"}`}>
                       {movement.amount === 0
@@ -1227,7 +1227,7 @@ export function TransactionList({
           <div className="space-y-3 pb-2 text-sm">
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
               <p className="font-semibold text-[var(--ink)]">{movementDetail.title}</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">{movementDetail.date} · 資金異動，不計入收支</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">{movementDetail.date} · {movementNote(movementDetail)}</p>
               <p className="mt-3 text-lg font-semibold tabular-nums text-[var(--ink)]">{signedMoney(movementDetail.amount, currency, movementDetail.direction === "out" ? "out" : "in")}</p>
             </div>
             <dl className="grid grid-cols-2 gap-y-2 text-xs">

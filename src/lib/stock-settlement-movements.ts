@@ -15,6 +15,13 @@ export type StockSettlementMovement = {
   quoteCurrency: "TWD" | "USD";
 };
 
+/** Where the money is counted, since it is not part of 收入／支出. */
+export function movementNote(movement: Pick<StockSettlementMovement, "trades">): string {
+  return movement.trades.every((trade) => trade.action === "dividend")
+    ? "算在股票的股利，不算收入"
+    : "資金異動，不計入收支";
+}
+
 /** Group trades that settle together for the same stock and bank account. */
 export function groupStockSettlementTrades(
   trades: StockTrade[],

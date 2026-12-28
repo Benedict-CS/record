@@ -32,6 +32,31 @@ export function parseAppDates(body: unknown): AppBackupDates | null {
   return { sleep: date(row.sleep), health: date(row.health), workout: date(row.workout) };
 }
 
+const APP_NAMES = { record: "記帳本", sleep: "睡眠", health: "健康", workout: "健身" } as const;
+
+/**
+ * One line per app whose weekly backup is late or cannot be found.
+ * Empty = everything is fine.
+ */
+export function backupProblems(status: AutoBackupStatus | null, today: string): string[] {
+  if (!status) return ["查不到備份狀態，請打開備份頁看看"];
+  const line = (name: string, date: string | null | undefined) =>
+    !date
+      ? [`${name}：查不到備份`]
+      : isBackupLate(date, today)
+        ? [`${name}：最後一次是 ${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`]
+        : [];
+  const { record, apps } = status;
+  return [
+    ...line(APP_NAMES.record, record),
+    ...(apps === undefined
+      ? []
+      : apps === null
+        ? ["睡眠、健康、健身：查不到備份狀態"]
+        : (["sleep", "health", "workout"] as const).flatMap((key) => line(APP_NAMES[key], apps[key]))),
+  ];
+}
+
 export function isBackupLate(date: string, today: string): boolean {
   return (Date.parse(today) - Date.parse(date)) / 86_400_000 > LATE_AFTER_DAYS;
 }

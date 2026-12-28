@@ -53,12 +53,17 @@ export function StockPositionCard({
               ? ` · 均價 ${isUs ? `${formatStockPrice(position.avgCost, "USD")} USD` : formatStockPrice(position.avgTradePrice || position.avgCost, currency)}`
               : ""}
           </span>
-          {Math.abs(position.realizedPnl) >= 0.5 ? (
-            // 已實現 (sells, FIFO like the broker) + dividends received.
+          {Math.abs(position.realizedCapitalPnl) >= 0.5 ? (
+            // Sells only, FIFO like the broker.
             <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--muted)]">
               已實現{" "}
-              <span className={pnlTone(position.realizedPnl)}>{signedMoney(position.realizedPnl, currency)}</span>
-              {position.dividendsTotal > 0 ? `（含股利 ${formatMoney(position.dividendsTotal, currency)}）` : ""}
+              <span className={pnlTone(position.realizedCapitalPnl)}>{signedMoney(position.realizedCapitalPnl, currency)}</span>
+            </span>
+          ) : null}
+          {position.dividendsTotal > 0 ? (
+            <span className="mt-0.5 block text-xs tabular-nums text-[var(--muted)]">
+              已領股利{" "}
+              <span className="font-semibold text-[#15803D]">{signedMoney(position.dividendsTotal, currency)}</span>
             </span>
           ) : null}
         </button>

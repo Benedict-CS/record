@@ -26,7 +26,9 @@ import {
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
 import { summarizeStockPeriod } from "@/lib/stocks";
+import { ReviewSheet } from "@/components/reports/ReviewSheet";
 import { StockReportCard } from "@/components/reports/StockReportCard";
+import { finishedReview, reviewLabel, type ReviewPeriod } from "@/lib/period-review";
 import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
 import {
   calendarDateInYear,
@@ -110,6 +112,7 @@ export function ReportsPage() {
     defaultCustomRange(),
   );
   const [rangePickerOpen, setRangePickerOpen] = useState(false);
+  const [review, setReview] = useState<ReviewPeriod | null>(null);
   const [pieKind, setPieKind] = useState<CategoryKind>("expense");
   const [detail, setDetail] = useState<
     (CategoryBreakdownItem & { kind: CategoryKind }) | null
@@ -359,14 +362,17 @@ export function ReportsPage() {
   const periodWord = scope === "month" ? "本月" : scope === "year" ? "本年" : "此期";
   const scopeWord = scope === "all" ? "累計" : periodWord;
 
-  // /reports?scope=year&year=2025, e.g. from the year line on Home.
+  // /reports?scope=year&year=2025 (the year line on Home) or ?scope=month&year=2026&month=12 (the review card).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("scope") !== "year") return;
+    const wantedScope = params.get("scope");
+    if (wantedScope !== "year" && wantedScope !== "month") return;
     const wanted = Number(params.get("year"));
+    const wantedMonth = Number(params.get("month"));
     // The query string exists only in the browser; keep the first render matching SSR.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setScope("year");
+    setScope(wantedScope);
+    if (wantedMonth >= 1 && wantedMonth <= 12) setMonth(wantedMonth);
     if (Number.isInteger(wanted) && wanted >= LEDGER_START_YEAR && wanted <= nowYear) {
       setYear(wanted);
     }
@@ -398,6 +404,11 @@ export function ReportsPage() {
         ? previousMonthRef.year >= LEDGER_START_YEAR
         : year - 1 >= LEDGER_START_YEAR;
 
+  const reviewTarget =
+    scope === "month" || scope === "year"
+      ? finishedReview({ year, month: scope === "month" ? month : undefined }, today)
+      : null;
+
   const periodLabel =
     scope === "month"
       ? `${year} 年 ${month} 月`
@@ -417,6 +428,7 @@ export function ReportsPage() {
 
   return (
     <AppShell title="報表">
+      {review ? <ReviewSheet periods={[review]} onClose={() => setReview(null)} /> : null}
       {!ready ? (
         <div className="space-y-4">
           <CardSkeleton lines={2} />
@@ -660,6 +672,15 @@ export function ReportsPage() {
               heldMode={scope === "month" ? "period" : "outstanding"}
               periodLabel={periodWord}
             />
+            {reviewTarget && reviewTarget.year >= LEDGER_START_YEAR ? (
+              <button
+                type="button"
+                onClick={() => setReview(reviewTarget)}
+                className="mt-3 min-h-11 w-full rounded-xl border border-[#BFDBFE] bg-[#F0F7FF] text-sm font-semibold text-[#2563EB]"
+              >
+                看 {reviewLabel(reviewTarget)}回顧
+              </button>
+            ) : null}
           </section>
 
           {/* Same heading-above-card shape on both sides, so the pair lines up on wide screens. */}

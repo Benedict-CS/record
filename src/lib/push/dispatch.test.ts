@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { cronAuthorized, cronStatus } from "./cron-auth";
-import { DIGEST_TAG, EVENING_TAG, runDigestCron, runReminderCron, type CronDeps } from "./dispatch";
+import { BACKUP_TAG, DIGEST_TAG, EVENING_TAG, runBackupAlert, runDigestCron, runReminderCron, type CronDeps } from "./dispatch";
 
 type Row = Record<string, unknown>;
 
@@ -119,6 +119,28 @@ async function main() {
     assert.equal(result.sent, 1);
     assert.equal(result.gone, 1);
     assert.deepEqual(log.deleted, ["old"]);
+  }
+
+  // --- a stopped backup: owner only, Wednesday and Thursday only
+  {
+    const { admin } = fakeAdmin({ push_subscriptions: [device("a", "ea"), device("b", "eb")] });
+    const late = { record: "2026-12-28", apps: { sleep: "2027-01-04", health: "2027-01-04", workout: "2027-01-04" } };
+    const sent: { to: string; payload: Row }[] = [];
+    const run = (day: string, status: () => Promise<typeof late>) =>
+      runBackupAlert(
+        new Date(`${day}T08:35:00+08:00`),
+        { admin, send: async (to, payload) => sent.push({ to: to.endpoint, payload: JSON.parse(payload) }) },
+        (id) => id === "a",
+        status,
+      );
+    assert.equal((await run("2027-01-05", async () => late)).checked, 0, "Tuesday: not yet");
+    assert.equal((await run("2027-01-06", async () => ({ ...late, record: "2027-01-04" }))).skipped, 1);
+    assert.equal(sent.length, 0);
+    assert.equal((await run("2027-01-06", async () => late)).sent, 1);
+    assert.deepEqual(sent.map((s) => s.to), ["ea"]);
+    assert.equal(sent[0].payload.body, "・記帳本：最後一次是 12/28");
+    assert.equal(sent[0].payload.tag, BACKUP_TAG);
+    assert.equal((await run("2027-01-07", async () => { throw new Error("down"); })).sent, 1, "unknown is reported too");
   }
 
   // --- morning digest: the card bill counts rows past the first 1000

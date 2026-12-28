@@ -18,7 +18,7 @@ import {
   resyncStockHoldings,
   settleStockTrade,
 } from "@/lib/db/stock-trades";
-import { MINUS, formatMoney, formatMonthDay, isIsoDate, todayLocal } from "@/lib/format";
+import { MINUS, formatMoney, formatMonthDay, isIsoDate, signedMoney, todayLocal } from "@/lib/format";
 import { useInvestTransactions } from "@/lib/hooks/useLedgerData";
 import type { TwQuote } from "@/lib/quotes/twse";
 import { groupStockSettlementTrades } from "@/lib/stock-settlement-movements";
@@ -266,6 +266,12 @@ export function StockPortfolioPanel({
             currency={currency}
             note={`${missingQuote ? "部分股票暫時沒有最新報價，先用上次股價" : "現值用最新價（開盤時每 5 分鐘更新）"}；台股已扣預估賣出費用，同國泰庫存${hasUsShares && usdTwdRate > 0 ? `；美股匯率 ${usdTwdRate.toFixed(2)}` : ""}`}
           />
+          {summary.dividendsTotal > 0 ? (
+            <p className="mt-2 flex items-baseline justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs text-[var(--muted)]">
+              <span>累計已領股利（上面的損益沒有算進來）</span>
+              <span className="shrink-0 font-semibold tabular-nums text-[#15803D]">{signedMoney(summary.dividendsTotal, currency)}</span>
+            </p>
+          ) : null}
         </section>
       ) : null}
 

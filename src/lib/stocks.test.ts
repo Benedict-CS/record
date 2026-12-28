@@ -21,7 +21,7 @@ import {
   summarizeStockPeriod,
   taiwanStockGrossAmount,
 } from "./stocks";
-import { groupStockSettlementTrades, listStockSettlementMovements } from "./stock-settlement-movements";
+import { groupStockSettlementTrades, listStockSettlementMovements, movementNote } from "./stock-settlement-movements";
 import type { Holding, StockTrade } from "./types";
 
 // 2026-12-08 is Tuesday -> T+2 is Thursday 2026-12-10
@@ -447,3 +447,6 @@ assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
   assert.equal(next.realizedPnl, 0);
 }
 console.log("stocks FIFO + US confirmation tests passed");
+
+assert.match(movementNote({ trades: [{ action: "dividend" }] as never }), /股利/);
+assert.match(movementNote({ trades: [{ action: "buy" }] as never }), /不計入收支/);

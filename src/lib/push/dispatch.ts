@@ -4,6 +4,8 @@ import { reminderNotificationCopy } from "@/lib/reminder-copy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { zonedClock } from "@/lib/zoned-clock";
 import { morningDigestLines } from "@/lib/push/digest";
+import { isAppsOwner, readBackupStatus } from "@/lib/backup/read-status";
+import { backupProblems, type AutoBackupStatus } from "@/lib/backup/status";
 
 export type ReminderCronResult = {
   checked: number;
@@ -49,6 +51,7 @@ export type CronDeps = { admin: Admin; send: SendPush };
 export const EVENING_TAG = "ledger-daily-reminder";
 /** Own tag, so the evening push no longer silently replaces the morning one. */
 export const DIGEST_TAG = "record-morning-digest";
+export const BACKUP_TAG = "record-backup-late";
 
 /** Both messages are about today: a phone that was off must not get them tomorrow. */
 const EVENING_TTL_SECONDS = 2 * 60 * 60;
@@ -362,6 +365,51 @@ export async function runDigestCron(now = new Date(), injected?: CronDeps): Prom
     }
   }
   return result;
+}
+
+/**
+ * Backups are saved early on Monday, so a missed one is late from Wednesday.
+ * Looking on Wednesday and Thursday only gives two reminders a week, not seven.
+ */
+const BACKUP_CHECK_DAYS = [3, 4];
+
+/** Tells the owner of the apps when a weekly backup stopped. Healthy weeks send nothing. */
+export async function runBackupAlert(
+  now = new Date(),
+  injected?: CronDeps,
+  isOwner = isAppsOwner,
+  readStatus: (userId: string) => Promise<AutoBackupStatus> = readBackupStatus,
+): Promise<ReminderCronResult> {
+  const empty: ReminderCronResult = { checked: 0, sent: 0, skipped: 0, gone: 0, failed: 0 };
+  const today = zonedClock(now, "Asia/Taipei").dateKey;
+  if (!BACKUP_CHECK_DAYS.includes(new Date(`${today}T00:00:00Z`).getUTCDay())) return empty;
+  const deps = resolveDeps(injected);
+  if (typeof deps === "string") return { ...empty, reason: deps };
+  try {
+    const subs = await rowsOf<SubRow>(
+      deps.admin.from("push_subscriptions").select("user_id, endpoint, p256dh, auth"),
+    );
+    const devices = subs.filter((row) => isOwner(row.user_id));
+    if (devices.length === 0) return empty;
+    const status = await readStatus(devices[0].user_id).catch(() => null);
+    const problems = backupProblems(status, today);
+    if (problems.length === 0) return { ...empty, checked: 1, skipped: 1 };
+    const { delivered, gone } = await pushToDevices(
+      deps,
+      devices,
+      {
+        title: "自動備份好像停了",
+        body: problems.map((line) => `・${line}`).join("\n"),
+        url: "/backup",
+        tag: BACKUP_TAG,
+      },
+      DIGEST_TTL_SECONDS,
+    );
+    return { ...empty, checked: 1, gone, sent: delivered > 0 ? 1 : 0, failed: delivered > 0 ? 0 : 1 };
+  } catch (error) {
+    console.warn("[cron] backup alert failed", (error as Error).message);
+    return { ...empty, checked: 1, failed: 1 };
+  }
 }
 
 async function digestLinesFor(
