@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBook } from "@/components/BookProvider";
 import { InvestmentProgressCard } from "@/components/insights/InvestmentProgressCard";
 import { ConfirmUsTradeSheet } from "@/components/stock/ConfirmUsTradeSheet";
 import { EditStockTradeSheet } from "@/components/stock/EditStockTradeSheet";
 import { NewStockTradeSheet, type NewTradeRequest } from "@/components/stock/NewStockTradeSheet";
-import { STOCK_APP_URL, StockAppLink } from "@/components/stock/StockAppLink";
+import { STOCK_APP_URL, StockAppLink, useStockAppHandover } from "@/components/stock/StockAppLink";
 import { StockPositionCard } from "@/components/stock/StockPositionCard";
 import { StockStatement } from "@/components/stock/StockStatement";
 import { defaultFundingHoldingId, softBlue } from "@/components/stock/styles";
@@ -53,6 +53,18 @@ export function StockPortfolioPanel({
   // Only invest rows are needed (unfilled DCA); never load the whole book here.
   const investTransactions = useInvestTransactions();
   const { show } = useToast();
+  const handover = useStockAppHandover();
+  // The toast button is pressed after the new trade has changed the link.
+  const handoverRef = useRef(handover);
+  useEffect(() => {
+    handoverRef.current = handover;
+  }, [handover]);
+  const openStockApp = () => {
+    const { href, markSent } = handoverRef.current;
+    if (!href) return;
+    window.open(href, "_blank", "noopener");
+    markSent();
+  };
   const currency = book?.currency ?? "TWD";
   const usdTwdRate = book?.stock_usd_twd_rate ?? 0;
   const today = todayLocal();
@@ -252,8 +264,13 @@ export function StockPortfolioPanel({
         <section id="stock-overview" className="scroll-mt-24 space-y-1.5" aria-label="持股總覽">
           <div className="flex items-center justify-between gap-2 px-1">
             <h3 className="text-xs font-semibold text-[var(--muted)]">持股總覽</h3>
-            <StockAppLink />
+            <StockAppLink handover={handover} />
           </div>
+          {handover.pending ? (
+            <p className="px-1 text-[11px] leading-relaxed text-[#B45309]">
+              有買賣還沒帶過去。那邊不會自動更新，要按上面的按鈕。
+            </p>
+          ) : null}
           {/* Renders nothing when no shares are held. */}
           <StockMarketSplit
             rows={heldPositions.length === 0 ? [] : marketSplitRows(
@@ -406,6 +423,7 @@ export function StockPortfolioPanel({
           bankHoldings={bankHoldings}
           heldShares={summary.positions.find((position) => position.holding.id === tradeRequest.holding.id)?.shares ?? 0}
           onClose={() => setTradeRequest(null)}
+          tradeSavedAction={STOCK_APP_URL ? { label: "帶到股票練習本", onClick: openStockApp } : undefined}
         />
       ) : null}
       {editingTrade ? (

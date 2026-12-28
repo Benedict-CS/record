@@ -72,6 +72,24 @@ export function stockAppPayload({ books, holdings, trades, contributions }: Stoc
   };
 }
 
+/**
+ * Short fingerprint of the buys and sells, to notice when the stock app has
+ * not been given the latest ones. Left out: dividends (it has its own), quotes
+ * and `updated_at`, which change without a new trade. "" = nothing to send.
+ */
+export function stockAppMark(payload: ReturnType<typeof stockAppPayload>): string {
+  const rows = payload.stock_trades
+    .filter((row) => row.action === "buy" || row.action === "sell")
+    .map((row) => JSON.stringify([
+      row.id, row.action, row.trade_date, row.shares, row.price, row.fee, row.total_amount, row.settlement_status,
+    ]))
+    .sort();
+  if (!rows.length) return "";
+  let hash = 7;
+  for (const char of rows.join()) hash = (hash * 131 + char.charCodeAt(0)) % 35184372088832;
+  return `${rows.length}-${hash.toString(36)}`;
+}
+
 async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array | null> {
   try {
     const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));

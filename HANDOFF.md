@@ -243,3 +243,7 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - Reports has 「看 … 回顧」 for month and year (`finishedReview`: a period that is not over shows the last finished one). `/reports?scope=month&year=&month=` works too.
 - The comparison is hidden when the earlier period was only partly recorded.
 - Dividends were only visible inside a small 「已實現（含股利）」 line: the stock card now has its own 「已領股利」, the overview a total, and the ledger row says where it is counted (`movementNote`).
+
+## 2026-12-28 stock app reminder
+
+- The stock app only updates through the 「帶到股票練習本」 link; nothing is sent by itself. The message after saving a buy or sell now carries that button, and 持股總覽 says when this device has buys or sells it has not handed over (`stockAppMark`, stored per account in `record_stock_app_sent:<user>`; dividends, quotes and `updated_at` do not count).

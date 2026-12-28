@@ -3,7 +3,7 @@ import { setOwnerId } from "./db/owner";
 import { db } from "./db/schema";
 import { readStockAppRows } from "./db/stock-app";
 import { resetTestDb } from "./db/test-memory-db";
-import { stockAppHref, stockAppPayload } from "./stock-app";
+import { stockAppHref, stockAppMark, stockAppPayload } from "./stock-app";
 
 const meta = (user_id: string | null = "me") => ({
   user_id,
@@ -88,6 +88,20 @@ async function main() {
   assert.deepEqual(payload.transactions, [
     { id: "0", type: "invest", target_holding_id: byTicker.get("0050"), amount: 4000 },
   ]);
+
+  // The reminder: only a changed buy or sell counts as something new to send.
+  const change = (id: string, extra: object) => stockAppMark({
+    ...payload,
+    stock_trades: payload.stock_trades.map((row) => (row.id === id ? { ...row, ...extra } : row)),
+  });
+  const mark = stockAppMark(payload);
+  assert.equal(change("t1", { updated_at: "2027-01-01T00:00:00.000Z" }), mark);
+  assert.equal(change("t3", { total_amount: 5 }), mark, "a dividend is not sent");
+  assert.equal(stockAppMark({ ...payload, stock_trades: [...payload.stock_trades].reverse() }), mark);
+  assert.notEqual(change("t1", { shares: 11 }), mark);
+  assert.notEqual(change("t4", { settlement_status: "settled" }), mark);
+  assert.notEqual(stockAppMark({ ...payload, stock_trades: payload.stock_trades.slice(1) }), mark);
+  assert.equal(stockAppMark({ ...payload, stock_trades: [] }), "");
 
   // The link: data only after the #, and it reads back the same.
   const href = await stockAppHref("https://stock.example/", payload);
