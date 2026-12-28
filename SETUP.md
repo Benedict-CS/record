@@ -226,6 +226,8 @@ npm run dev
 請勾選 **Production** 與 **Preview**，避免 Preview 部署無法登入／同步。  
 Web Push 還要在 Supabase 跑 `017`。排程寫在 `vercel.json`：早上約 08:30 的待辦一次，晚上 20:00／21:00／22:00 各一次，只通知選了那個時間的人。Hobby 的 cron 每個排程一天一次，時間可能差到 1 小時。
 
+每週一約 04:00（台灣）`/api/cron/backup` 會把每個帳號的完整備份（含已上傳的收據照片，最多 20 MB）存到 Vercel Blob 的私有空間 `record-backups`，各留 12 份。需要環境變數 `BLOB_READ_WRITE_TOKEN`（連結 Blob 空間時自動建立）。檔案可直接在 App 的還原畫面使用。
+
 ### 5.4 部署並複製網域
 
 1. 點 **Deploy**。

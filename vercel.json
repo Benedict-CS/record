@@ -4,6 +4,7 @@
     { "path": "/api/cron/digest", "schedule": "30 0 * * *" },
     { "path": "/api/cron/reminders?slot=20", "schedule": "0 12 * * *" },
     { "path": "/api/cron/reminders?slot=21", "schedule": "0 13 * * *" },
-    { "path": "/api/cron/reminders?slot=22", "schedule": "0 14 * * *" }
+    { "path": "/api/cron/reminders?slot=22", "schedule": "0 14 * * *" },
+    { "path": "/api/cron/backup", "schedule": "0 20 * * 0" }
   ]
 }

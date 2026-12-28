@@ -9,6 +9,7 @@
  * Every older version still restores; a missing table is treated as
  * "not in this file", never as "empty", so restore leaves that table alone.
  */
+import { localReceiptPath } from "@/lib/receipt";
 import { remoteWins } from "@/lib/sync/schema-compat";
 
 export const BACKUP_VERSION = 5;
@@ -296,6 +297,9 @@ export function planRestore(
     sync_status: "pending",
   });
 
+  // A photo in the file may be gone from the cloud: mark it so sync uploads it again.
+  const photoIds = new Set(backup.receipts.map((receipt) => receipt.id));
+
   for (const key of BACKUP_TABLES) {
     if (!backup.present.has(key)) continue; // old file without this table: untouched
     const plan = tables[key];
@@ -306,7 +310,11 @@ export function planRestore(
       fileIds.add(row.id);
       const mine = localById.get(row.id);
       if (!mine) {
-        writes[key].push(prepare(row, false));
+        const added = prepare(row, false);
+        if (key === "transactions" && !row.deleted_at && photoIds.has(row.id)) {
+          added.receipt_path = localReceiptPath(row.id);
+        }
+        writes[key].push(added);
         if (!row.deleted_at) plan.added += 1;
         continue;
       }
