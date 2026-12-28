@@ -102,6 +102,7 @@ Parameters must be sorted and exact, otherwise the answer is 400 (a variant woul
 - Pages are static shells; the data is in IndexedDB. `worker/index.js` downloads the main pages with every release and swaps them in when the new worker activates, so offline pages always match the stored scripts.
 - Page requests try the network first and use the stored copy after 4 seconds. `/api/`, `/auth/` and Supabase are never cached by the worker.
 - A new version activates by itself; the open page then shows「有新版本已就緒」and reloads only when tapped.
+- If a script or style file fails to load while the app opens, the page reloads itself, at most twice a minute. If that does not help, or it is still loading after 20 seconds, a「點一下重新載入」button appears (`src/lib/start-reload.ts`).
 - Icons come from `node scripts/generate-icons.mjs`.
 
 ## Sync model

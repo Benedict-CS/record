@@ -5,6 +5,7 @@ import { BookProvider } from "@/components/BookProvider";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ToastProvider } from "@/components/ToastProvider";
+import { START_RELOAD_SCRIPT } from "@/lib/start-reload";
 import "./globals.css";
 
 const display = Fraunces({
@@ -67,6 +68,10 @@ export default function RootLayout({
       className={`${display.variable} ${body.variable}`}
       style={{ colorScheme: "light" }}
     >
+      <head>
+        <script type="module" async dangerouslySetInnerHTML={{ __html: START_RELOAD_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: START_RELOAD_SCRIPT }} />
+      </head>
       <body className="min-h-dvh bg-[var(--paper)] text-[var(--ink)] antialiased">
         <AuthProvider>
           <BookProvider>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { useBook } from "@/components/BookProvider";
 import { BookSwitcher } from "@/components/BookSwitcher";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { PwaUpdatePrompt } from "@/components/PwaUpdatePrompt";
@@ -56,9 +57,14 @@ export function AppShell({
   backHref?: string;
 }) {
   const pathname = usePathname();
+  const { ready } = useBook();
 
   return (
-    <div className="app-frame min-h-dvh w-full lg:pl-[var(--side-nav-width)]">
+    <div
+      // Set until the app has started, also in the static HTML: see start-reload.ts.
+      data-starting={ready ? undefined : true}
+      className="app-frame min-h-dvh w-full lg:pl-[var(--side-nav-width)]"
+    >
       <a
         href="#main-content"
         className="sr-only rounded-xl bg-[var(--surface)] px-4 py-3 text-sm font-medium text-[var(--accent)] focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90]"

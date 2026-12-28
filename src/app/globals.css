@@ -201,6 +201,11 @@ h3 {
   }
 }
 
+/* The error card has a reload button of its own: see lib/start-reload.ts. */
+body:has([data-error-card]) > [data-start-reload] {
+  display: none;
+}
+
 /* Toasts sit under the status bar so they don't cover the last row's actions. */
 .toast-viewport {
   top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
