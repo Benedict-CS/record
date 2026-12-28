@@ -1,6 +1,8 @@
 /** API routes against a stubbed fetch: no request leaves this process. */
 import assert from "node:assert/strict";
 import { GET as dividends } from "./dividends/tw/route";
+import { GET as usDividends } from "./dividends/us/route";
+import { GET as backupStatus } from "./backup/status/route";
 import { GET as fx } from "./fx/usdtwd/route";
 import { GET as tw } from "./quotes/tw/route";
 import { GET as us } from "./quotes/us/route";
@@ -32,7 +34,11 @@ async function main() {
     assert.equal((await us(get(`/api/quotes/us${path}`))).status, 400, path);
   }
   assert.equal((await dividends(get("/api/dividends/tw?codes=0050&x=1"))).status, 400);
+  for (const path of ["", "?symbols=voo", "?symbols=VOO&x=1", "?symbols=VOO,QQQ"]) {
+    assert.equal((await usDividends(get(`/api/dividends/us${path}`))).status, 400, path);
+  }
   assert.equal((await fx(get("/api/fx/usdtwd?x=1"))).status, 400);
+  assert.equal((await backupStatus(get("/api/backup/status"))).status, 401);
   assert.equal(calls.length, 0);
 
   // --- 台股: website file, then the OpenAPI copy when it is down
@@ -77,6 +83,16 @@ async function main() {
   assert.equal(response.status, 502);
   assert.equal(cache(response), "");
 
+  // --- 美股股利: a symbol that fails keeps the others, for a shorter time
+  const chart = Response.json({ chart: { result: [{ meta: {}, events: { dividends: { a: { amount: 2.044, date: 1797863400 } } } }] } });
+  stub((url) => (url.includes("QQQ") ? new Response("limit", { status: 429 }) : chart.clone()));
+  response = await usDividends(get("/api/dividends/us?symbols=VOO"));
+  assert.deepEqual((await response.json()).events, [{ code: "VOO", name: "VOO", exDate: "2026-12-21", cashDividend: 2.044 }]);
+  assert.match(cache(response), /s-maxage=43200/);
+  response = await usDividends(get("/api/dividends/us?symbols=QQQ,VOO"));
+  assert.equal((await response.json()).events.length, 1);
+  assert.equal(cache(response), "public, s-maxage=1800");
+
   // --- 匯率: 國泰 uses the last close before today in Taipei (three readings of its app)
   const taipeiDay = (ago: number) =>
     new Date(Date.now() + 8 * 3_600_000 - ago * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
@@ -112,6 +128,7 @@ async function main() {
     us(get("/api/quotes/us?symbols=VOO")),
     fx(get("/api/fx/usdtwd")),
     dividends(get("/api/dividends/tw?codes=0050")),
+    usDividends(get("/api/dividends/us?symbols=VOO")),
   ]) {
     assert.equal((await run).status, 502);
   }

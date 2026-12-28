@@ -21,7 +21,7 @@ export interface BackupStore {
 
 type Row = Record<string, unknown> & { id: string; user_id: string };
 
-async function blobStore(): Promise<BackupStore> {
+export async function blobStore(): Promise<BackupStore> {
   const { put, list, del } = await import("@vercel/blob");
   return {
     put: (path, body) =>

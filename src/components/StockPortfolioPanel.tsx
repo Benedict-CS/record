@@ -199,6 +199,7 @@ export function StockPortfolioPanel({
   }, [holdings]);
 
   // 記錄股利 link from the home dividend notice: /holdings?dividendStock=0050&amount=160
+  // (amount: TWD for 台股, USD before tax for 美股)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ticker = params.get("dividendStock");
@@ -206,9 +207,9 @@ export function StockPortfolioPanel({
     if (!holding) return;
     const amount = Number(params.get("amount"));
     clearSearchParams(["dividendStock", "amount"]);
-    window.requestAnimationFrame(() => openTrade(holding, "dividend", {
-      price: Number.isFinite(amount) && amount > 0 ? String(amount) : undefined,
-    }));
+    const prefill = Number.isFinite(amount) && amount > 0 ? String(amount) : undefined;
+    window.requestAnimationFrame(() =>
+      openTrade(holding, "dividend", holding.market === "US" ? { grossUsd: prefill } : { price: prefill }));
     // openTrade only reads current props; run once when holdings are available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdings]);

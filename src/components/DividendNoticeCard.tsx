@@ -5,11 +5,17 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney, formatMonthDay } from "@/lib/format";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
+import { estimateUsDividend, US_PAY_DELAY_DAYS } from "@/lib/quotes/us-dividends";
 import { sharesEntitled, type ExDividendEvent } from "@/lib/quotes/twse-dividends";
 import { formatShares } from "@/lib/stocks";
 import type { Holding, StockTrade } from "@/lib/types";
 
-const STORE_KEY = "record_tw_dividends_v1";
+type Market = "TW" | "US";
+/** One shared answer per market; the server route reads the public source. */
+const SOURCES: Record<Market, { storeKey: string; url: string }> = {
+  TW: { storeKey: "record_tw_dividends_v1", url: "/api/dividends/tw?codes=" },
+  US: { storeKey: "record_us_dividends_v1", url: "/api/dividends/us?symbols=" },
+};
 const DONE_KEY = "record_tw_dividends_done_v1";
 /** Announcements change at most daily. */
 const REFRESH_MS = 12 * 60 * 60 * 1000;
@@ -48,40 +54,20 @@ function addDays(iso: string, days: number) {
 
 const eventKey = (event: ExDividendEvent) => `${event.code}_${event.exDate}`;
 
-/**
- * Home card: 0050 / 0056 ex-dividend notices from TWSE. Before the ex date it
- * shows the expected cash and yield; afterwards it asks to record the dividend
- * once paid, until a 股利 trade dated on/after the ex date exists.
- */
-export function DividendNoticeCard({
-  holdings,
-  trades,
-}: {
-  holdings: Holding[];
-  trades: StockTrade[];
-}) {
-  const today = useTodayLocal();
-  const twStocks = useMemo(
-    () => holdings.filter((h) => h.kind === "stock" && !h.deleted_at && h.market !== "US" && h.ticker),
-    [holdings],
-  );
-  const codes = useMemo(
-    () => [...new Set(twStocks.map((h) => String(h.ticker).toUpperCase()))].sort().join(","),
-    [twStocks],
-  );
+/** Dividends of these stocks: what this device remembers, refreshed at most every 12 hours. */
+function useDividendEvents(market: Market, codes: string, today: string) {
   const [events, setEvents] = useState<ExDividendEvent[]>([]);
-  const [done, setDone] = useState<string[]>([]);
-
   useEffect(() => {
     if (!codes) return;
+    const { storeKey, url } = SOURCES[market];
     let cancelled = false;
-    const stored = readJson<Store>(STORE_KEY);
+    const stored = readJson<Store>(storeKey);
     const keepFrom = addDays(today, -KEEP_DAYS);
     const kept = (stored?.events ?? []).filter((e) => e.exDate >= keepFrom);
+    let answered = false;
     window.requestAnimationFrame(() => {
-      if (cancelled) return;
-      setEvents(kept);
-      setDone(readJson<string[]>(DONE_KEY) ?? []);
+      // A fast answer can arrive before this frame; do not put the old list back.
+      if (!cancelled && !answered) setEvents(kept);
     });
     const fresh = stored && stored.codes === codes && Date.now() - stored.fetchedAt < REFRESH_MS;
     if (fresh || (typeof navigator !== "undefined" && navigator.onLine === false)) {
@@ -89,28 +75,64 @@ export function DividendNoticeCard({
         cancelled = true;
       };
     }
-    void fetch(`/api/dividends/tw?codes=${encodeURIComponent(codes)}`)
+    void fetch(`${url}${encodeURIComponent(codes)}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { events?: ExDividendEvent[] } | null) => {
         if (cancelled || !body?.events) return;
+        answered = true;
         const merged = new Map(kept.map((e) => [eventKey(e), e]));
         for (const event of body.events) merged.set(eventKey(event), event);
         const next = [...merged.values()].sort((a, b) => a.exDate.localeCompare(b.exDate));
-        writeJson(STORE_KEY, { fetchedAt: Date.now(), codes, events: next } satisfies Store);
+        writeJson(storeKey, { fetchedAt: Date.now(), codes, events: next } satisfies Store);
         setEvents(next);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [codes, today]);
+  }, [codes, market, today]);
+  return events;
+}
+
+const codesOf = (holdings: Holding[], market: Market) =>
+  [...new Set(
+    holdings.filter((h) => (h.market === "US") === (market === "US")).map((h) => String(h.ticker).toUpperCase()),
+  )].sort().join(",");
+
+/**
+ * Home card: ex-dividend notices. 台股 (TWSE) show the expected cash and yield
+ * before the ex date; 美股 appear from the ex date on. Then it asks to record
+ * the dividend once paid, until a 股利 trade dated on/after the ex date exists.
+ */
+export function DividendNoticeCard({
+  holdings,
+  trades,
+  usdTwdRate,
+}: {
+  holdings: Holding[];
+  trades: StockTrade[];
+  usdTwdRate: number;
+}) {
+  const today = useTodayLocal();
+  const stocks = useMemo(
+    () => holdings.filter((h) => h.kind === "stock" && !h.deleted_at && h.ticker),
+    [holdings],
+  );
+  const twEvents = useDividendEvents("TW", useMemo(() => codesOf(stocks, "TW"), [stocks]), today);
+  const usEvents = useDividendEvents("US", useMemo(() => codesOf(stocks, "US"), [stocks]), today);
+  const events = useMemo(() => [...twEvents, ...usEvents], [twEvents, usEvents]);
+  const [done, setDone] = useState<string[]>([]);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setDone(readJson<string[]>(DONE_KEY) ?? []));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const notices = useMemo(() => {
     const doneSet = new Set(done);
     return events.flatMap((event) => {
       if (doneSet.has(eventKey(event))) return [];
       if (today > addDays(event.exDate, KEEP_DAYS)) return [];
-      const holding = twStocks.find((h) => String(h.ticker).toUpperCase() === event.code);
+      const holding = stocks.find((h) => String(h.ticker).toUpperCase() === event.code);
       if (!holding) return [];
       const shares = sharesEntitled(trades, holding.id, event.exDate);
       if (shares <= 0) return [];
@@ -118,12 +140,25 @@ export function DividendNoticeCard({
         (t) => !t.deleted_at && t.holding_id === holding.id && t.action === "dividend" && t.trade_date >= event.exDate,
       );
       if (recorded) return [];
+      if (holding.market === "US") {
+        const { grossUsd, twd } = estimateUsDividend(shares, event.cashDividend, usdTwdRate);
+        if (!(grossUsd > 0)) return [];
+        const payDate = addDays(event.exDate, US_PAY_DELAY_DAYS);
+        const detail = `預估約 ${twd > 0 ? formatMoney(twd, "TWD") : `US$${grossUsd.toFixed(2)}（稅前）`} · ${
+          today < payDate ? `大約 ${formatMonthDay(payDate)} 入帳` : "入帳後按「記錄股利」"
+        }`;
+        return [{ event, holding, prefill: grossUsd.toFixed(2), detail, upcoming: false }];
+      }
       const amount = Math.round(shares * event.cashDividend);
       const price = holding.market_price ?? 0;
       const yieldPct = price > 0 ? (event.cashDividend / price) * 100 : 0;
-      return [{ event, holding, shares, amount, yieldPct, upcoming: today < event.exDate }];
+      const upcoming = today < event.exDate;
+      const detail = upcoming
+        ? `每股 $${event.cashDividend} · ${formatShares(shares)} 預估 ${formatMoney(amount, "TWD")}${yieldPct > 0 ? ` · 單次殖利率 ${yieldPct.toFixed(2)}%` : ""}`
+        : `預估 ${formatMoney(amount, "TWD")}（${formatShares(shares)}）· 入帳後按「記錄股利」`;
+      return [{ event, holding, prefill: String(amount), detail, upcoming }];
     });
-  }, [done, events, today, trades, twStocks]);
+  }, [done, events, stocks, today, trades, usdTwdRate]);
 
   if (notices.length === 0) return null;
 
@@ -135,7 +170,7 @@ export function DividendNoticeCard({
 
   return (
     <section className="space-y-2" aria-label="股利提醒">
-      {notices.map(({ event, holding, shares, amount, yieldPct, upcoming }) => (
+      {notices.map(({ event, holding, prefill, detail, upcoming }) => (
         <div
           key={eventKey(event)}
           className="flex items-center gap-3 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-3"
@@ -152,15 +187,13 @@ export function DividendNoticeCard({
                 : `${event.code} 已除息（${formatMonthDay(event.exDate)}）`}
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#475569]">
-              {upcoming
-                ? `每股 $${event.cashDividend} · ${formatShares(shares)} 預估 ${formatMoney(amount, "TWD")}${yieldPct > 0 ? ` · 單次殖利率 ${yieldPct.toFixed(2)}%` : ""}`
-                : `預估 ${formatMoney(amount, "TWD")}（${formatShares(shares)}）· 入帳後按「記錄股利」`}
+              {detail}
             </p>
           </div>
           {upcoming ? null : (
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Link
-                href={`/holdings?dividendStock=${encodeURIComponent(String(holding.ticker))}&amount=${amount}`}
+                href={`/holdings?dividendStock=${encodeURIComponent(String(holding.ticker))}&amount=${prefill}`}
                 className="inline-flex min-h-11 items-center rounded-lg border border-[#BBF7D0] bg-white px-3 text-xs font-semibold text-[#15803D] shadow-2xs transition hover:bg-[#DCFCE7] active:scale-95"
               >
                 記錄股利

@@ -5,6 +5,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ExportCsvButton } from "@/components/ExportCsvButton";
+import { AutoBackupStatus } from "@/components/backup/AutoBackupStatus";
 import { RestorePreview } from "@/components/backup/RestorePreview";
 import { useBackupState } from "@/components/backup/useBackupStatus";
 import { describeLastBackup } from "@/lib/backup-nudge";
@@ -258,12 +259,14 @@ export function BackupPanel() {
             : "目前未登入：資料只存在這台裝置，建議定期下載備份。登入後也會同步到雲端。"}
         </p>
         <p className="mt-1.5 text-xs text-[var(--ink)]">
-          上次備份：
+          上次自己下載：
           <span className={lastLabel ? "font-medium" : "font-medium text-rose-700"}>
             {lastLabel ?? "還沒下載過"}
           </span>
         </p>
       </div>
+
+      {signedIn && user ? <AutoBackupStatus key={user.id} /> : null}
 
       <div className="space-y-2">
         <button

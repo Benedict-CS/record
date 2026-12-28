@@ -33,6 +33,8 @@ export interface NewTradeRequest {
   price?: string;
   fee?: string;
   twd?: string;
+  /** 美股股利: USD before tax. */
+  grossUsd?: string;
   tradeMode?: "usd" | "shares";
 }
 
@@ -64,7 +66,7 @@ export function NewStockTradeSheet({
   const [tax, setTax] = useState("");
   const [usdAmount, setUsdAmount] = useState("600");
   const [actualTwd, setActualTwd] = useState(request.twd ?? "");
-  const [dividendGrossUsd, setDividendGrossUsd] = useState("");
+  const [dividendGrossUsd, setDividendGrossUsd] = useState(request.grossUsd ?? "");
   const [date, setDate] = useState(request.date ?? today);
   const [settlementDate, setSettlementDate] = useState(() => settlementDateFor(holding, request.date ?? today));
   const defaultBankId = defaultFundingHoldingId(bankHoldings);

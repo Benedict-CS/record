@@ -7,8 +7,7 @@
 ## 目前狀態
 
 - 上線方式：驗證（`npm test`、`npx tsc --noEmit -p .`、`npm run lint`、`npm run build`）後 push `main` 一次，由 Vercel Git 自動部署。不 push 功能分支，不另外跑 `npm run deploy`。
-- **待辦：`033_read_trades_of_deleted_stocks.sql` 尚未在正式資料庫執行。** 沒跑之前，已刪除股票的交易變更只留在本機，其他同步不受影響。
-- Migration 檔案為 `001`–`033`。`001`–`029` 已確認套用在正式資料庫；`030`–`032` 使用者於 2026-12-25 回報已執行。`027` 不可重跑。
+- Migration 檔案為 `001`–`033`。`001`–`029` 已確認套用在正式資料庫；`030`–`032` 使用者於 2026-12-25 回報已執行。`033` 使用者於 2026-12-28 回報已執行。`027` 不可重跑。
 - 推播、cron、美股報價、「帶到股票練習本」需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
 - 每週自動備份（2026-12-28 起）：`/api/cron/backup` 存到 Vercel Blob `record-backups`，程式在 `src/lib/backup/weekly.ts`。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
@@ -230,3 +229,9 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - Security headers for all responses in `next.config.ts`.
 - Icons: same ring mark, centred and anti-aliased; `scripts/generate-icons.mjs` now generates what is actually used.
 - Verified with unit tests (stubbed fetch / fake database) and Chrome offline and update runs against a local production build. Real push delivery and the live upstreams were not exercised.
+
+## 2026-12-28 US dividends and automatic backup status
+
+- Home dividend card also covers 美股: `/api/dividends/us` (Yahoo chart data, CDN 12 h; Finnhub's dividends are paid only). Yahoo lists a dividend from its ex date on, so there is no notice before it. TWD is an estimate: shares held before the ex date × dividend × 70% × the book's rate; the arrival day is ex date + 7. 「記錄股利」 prefills the USD before tax (`amount` in the link), the real TWD is typed in.
+- Fixed in the same card: a fast answer could be overwritten by the empty stored list, hiding the notice until the next open.
+- 「備份」 page shows the last weekly backup (`AutoBackupStatus`, `/api/backup/status`), red after 8 days. The owner also sees sleep / health / workout, read from the workout app's public dates-only endpoint. One Blob list per page open.

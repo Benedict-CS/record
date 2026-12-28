@@ -310,7 +310,7 @@ export function HomePage() {
             />
           </div>
           <StockBuyReminderCard holdings={holdings} trades={stockTrades} />
-          <DividendNoticeCard holdings={holdings} trades={stockTrades} />
+          <DividendNoticeCard holdings={holdings} trades={stockTrades} usdTwdRate={book?.stock_usd_twd_rate ?? 0} />
           <BackupNudge />
           <UpcomingRecurring />
           <section className="space-y-2">
