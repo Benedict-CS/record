@@ -1,6 +1,6 @@
 # Record 專案交接紀錄
 
-最後更新：2026-12-28（Asia/Taipei）
+最後更新：2026-12-29（Asia/Taipei）
 
 接手前先看這一節；下面是依日期的歷史紀錄，當時的「尚未完成」多半已處理。每一輪的細節在 `docs/IMPROVEMENT_LOG.md`。
 
@@ -12,6 +12,7 @@
 - 每週自動備份（2026-12-28 起）：`/api/cron/backup` 存到 Vercel Blob `record-backups`，程式在 `src/lib/backup/weekly.ts`。
 - 月底總資產（2026-12 起）：每月最後一天 22 點的提醒 cron 順便記一次，存在同一個空間的 `assets/<user id>/<YYYY-MM>.json`，寫入後不再改；漏掉的由隔月 1–5 號早上的 cron 補。程式在 `src/lib/assets/`。以前的餘額沒有保存，不能事後重算。
 - 刪除帳號走 `/api/account`：先刪雲端帳號，再刪它的自動備份和月底總資產。
+- 打開時缺檔會自動重新載入（`src/lib/start-reload.ts`，由 layout 寫進 `<head>`）。`package.json` 的 `overrides` 讓 next-pwa 用已修補的 `serialize-javascript` 和 `semver`；更新 next-pwa 時看能不能拿掉。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
 - 憑證不寫進 Git、文件、終端輸出或部署紀錄；對話中貼過的憑證若仍有效，建議輪替。
 
@@ -257,3 +258,11 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 ## 2026-12-28 stock app reminder (replaced the same day)
 
 - The stock app only updates through the 「帶到股票練習本」 link; nothing is sent by itself. The message after saving a buy or sell now carries that button, and 持股總覽 says when this device has buys or sells it has not handed over (`stockAppMark`, stored per account in `record_stock_app_sent:<user>`; dividends, quotes and `updated_at` do not count).
+
+## 2026-12-29 recovery when a file is missing at start, package advisories
+
+- One script or style file that failed while the app opened left it on the loading screen, and an installed app has no reload button. `start-reload.ts` reloads after 2 s, once more after 8 s, then leaves a button; it also shows the button when a screen marked `data-starting` is still there after 20 s. The layout renders it twice on purpose (Chrome runs the module first, Safari the plain one).
+- It shares its count with `chunk-reload.ts` under `record:chunk-reload-at` ("time count"): two automatic reloads a minute at most, also together with ErrorBoundary.
+- The second try waits because Vercel serves old and new files mixed for up to 8.5 s after a release (measured on another app of this account).
+- `npm audit` is 0: `overrides` for `serialize-javascript` 7 and for `semver` under next-pwa. Both are build tools only.
+- Verified with Chrome and WebKit against a local build with dummy addresses: each of the 19 start files missing once, for 8.5 s, always, or never answering, plus normal and offline visits. On the live site: normal, one file missing, offline. A real iPhone and signed-in screens were not exercised.

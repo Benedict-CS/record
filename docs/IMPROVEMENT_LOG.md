@@ -288,3 +288,8 @@
 - The page and the job share one calculation (`src/lib/assets/parts.ts`). In a test with a fake cloud both gave the same total.
 - Cost: no new cron and no Supabase writes; one small file per account and month; a device asks about once a month.
 - Deleting an account now also removes its weekly backups and month ends (`DELETE /api/account`). The privacy page says that both are kept.
+
+## 2026-12-29 — the app recovers when a file is missing at start
+
+- A script or style file that failed to load (weak signal, or a release at that moment) left the app on its loading screen. It now reloads by itself, at most twice a minute, and then shows 「點一下重新載入」. The same button appears when it is still loading after 20 seconds.
+- The six open package advisories (build tools only, one high) are closed.
