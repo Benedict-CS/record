@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useBook } from "@/components/BookProvider";
-import { resolveEffectiveMonthBudget } from "@/lib/budget-calc";
-import { monthSummary } from "@/lib/db/crud";
+import { monthBudgetTotal } from "@/lib/budget-calc";
+import { monthSummary } from "@/lib/month-summary";
 import { throughToday } from "@/lib/format";
 import {
-  useAllBudgetsForYear,
+  useBudgetsThroughYear,
   useCategories,
   useDateTransactionsQuery,
   useMonthTransactions,
@@ -53,8 +52,6 @@ function getMinuteClockServerSnapshot() {
  */
 export function ReminderWatcher() {
   const ready = useSeedReady();
-  const { book } = useBook();
-  const currency = book?.currency;
   const minuteBucket = useSyncExternalStore(
     subscribeMinuteClock,
     getMinuteClockSnapshot,
@@ -65,7 +62,7 @@ export function ReminderWatcher() {
   const month = today ? Number(today.slice(5, 7)) : 0;
   const { items, loading } = useDateTransactionsQuery(today);
   const monthTx = useMonthTransactions(year || 2000, month || 1, Boolean(today));
-  const allBudgets = useAllBudgetsForYear(year || 2000);
+  const budgets = useBudgetsThroughYear(year || 2000);
   const expenseCategories = useCategories("expense");
   const settings = useSyncExternalStore(
     subscribeReminderSettings,
@@ -75,28 +72,10 @@ export function ReminderWatcher() {
   const hasEntryToday = items.length > 0;
   const budgetUsedPct = useMemo(() => {
     if (!today) return null;
-    const monthBudgets = allBudgets.filter((row) => row.month === month);
-    const yearBudgets = allBudgets.filter((row) => row.month === 0);
-    const categoryBudgetsSum = expenseCategories.reduce((sum, cat) => {
-      const eff = resolveEffectiveMonthBudget({
-        categoryId: cat.id,
-        monthBudgets,
-        yearBudgets,
-        currency,
-      });
-      return sum + (eff.amount > 0 ? eff.amount : 0);
-    }, 0);
-    const effectiveOverall = resolveEffectiveMonthBudget({
-      categoryId: null,
-      monthBudgets,
-      yearBudgets,
-      categoryBudgetsSum,
-      currency,
-    });
-    if (effectiveOverall.amount <= 0) return null;
+    const categoryIds = expenseCategories.map((category) => category.id);
     const spent = monthSummary(throughToday(monthTx, today)).selfPay;
-    return clampBudgetPct(spent, effectiveOverall.amount);
-  }, [allBudgets, month, expenseCategories, currency, monthTx, today]);
+    return clampBudgetPct(spent, monthBudgetTotal({ budgets, categoryIds, year, month }));
+  }, [budgets, year, month, expenseCategories, monthTx, today]);
 
   useEffect(() => {
     if (!ready) return;

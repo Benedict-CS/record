@@ -37,9 +37,9 @@ import {
 } from "@/lib/hooks/useLedgerData";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import { hasMarketPrice, heldMarketValue, pnlTone, signedPct } from "@/lib/stock-trade-draft";
-import { pendingStockCashNet, summarizeStockPortfolio } from "@/lib/stocks";
+import { pendingStockCashNet, summarizeStockPortfolio, withQuotePrices } from "@/lib/stocks";
 import { getSyncStatus, runSync, subscribeSyncStatus } from "@/lib/sync/engine";
-import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
+import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
 import type { Holding, HoldingKind } from "@/lib/types";
 
 function errorMessage(error: unknown, fallback: string) {

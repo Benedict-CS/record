@@ -11,9 +11,7 @@ import {
   accountBalances,
   findLatestBookedYear,
   listAccounts,
-  listBudgets,
-  listYearBudgets,
-  listAllBudgetsForYear,
+  listBudgetsThroughYear,
   listCategories,
   listCreditCardTransactions,
   listTemplates,
@@ -231,31 +229,12 @@ export function useTransactionsBetween(
   );
 }
 
-export function useBudgets(year: number, month: number) {
+/** Rows of `year` and earlier: a year without its own amount uses last year's. */
+export function useBudgetsThroughYear(year: number) {
   const { bookId } = useBook();
   return useLiveList(
     () =>
-      bookId ? listBudgets(bookId, year, month) : Promise.resolve([]),
-    [bookId, year, month],
-    bookId,
-  );
-}
-
-export function useYearBudgets(year: number) {
-  const { bookId } = useBook();
-  return useLiveList(
-    () =>
-      bookId ? listYearBudgets(bookId, year) : Promise.resolve([]),
-    [bookId, year],
-    bookId,
-  );
-}
-
-export function useAllBudgetsForYear(year: number) {
-  const { bookId } = useBook();
-  return useLiveList(
-    () =>
-      bookId ? listAllBudgetsForYear(bookId, year) : Promise.resolve([]),
+      bookId ? listBudgetsThroughYear(bookId, year) : Promise.resolve([]),
     [bookId, year],
     bookId,
   );

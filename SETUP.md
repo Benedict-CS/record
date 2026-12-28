@@ -229,6 +229,8 @@ Web Push 還要在 Supabase 跑 `017`。排程寫在 `vercel.json`：早上約 0
 
 每週一約 04:00（台灣）`/api/cron/backup` 會把每個帳號的完整備份（含已上傳的收據照片，最多 20 MB）存到 Vercel Blob 的私有空間 `record-backups`，各留 12 份。需要環境變數 `BLOB_READ_WRITE_TOKEN`（連結 Blob 空間時自動建立）。檔案可直接在 App 的還原畫面使用。
 
+同一個空間也放每個月底記下的總資產（`assets/`），不用另外設定。
+
 「備份」頁會顯示上次自動備份的日期（`/api/backup/status`，登入後開頁才查一次）；超過 8 天沒有新檔案會變紅字。可選：設定 `APPS_BACKUP_STATUS_URL`（另一個 App 公開的備份日期網址）與 `APPS_OWNER_ID`（帳號 id 前 8 碼以上），該帳號會一併看到睡眠、健康、健身的備份日期。
 
 ### 5.4 部署並複製網域

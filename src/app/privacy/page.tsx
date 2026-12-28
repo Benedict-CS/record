@@ -35,6 +35,11 @@ export default function PrivacyPage() {
             登入之後，上面那些帳目會同步到 Supabase
             的資料庫，並且只屬於這個帳號。別人登入自己的帳號看不到你的列。未登入時記在這台的帳，不會在你登入時自動變成這個帳號的資料。
           </p>
+          <p className="mt-1.5 text-[var(--muted)]">
+            為了避免資料不見，登入的帳號每週會自動備份一份（含收據照片，留最近 12
+            份），每個月底也會記下當天的總資產，好畫走勢圖。兩者都放在 Vercel
+            的私人儲存空間，不對外公開。
+          </p>
         </section>
 
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
@@ -70,7 +75,7 @@ export default function PrivacyPage() {
             <Link href="/delete-account" className="text-[var(--accent)] underline-offset-2 hover:underline">
               刪除帳號
             </Link>{" "}
-            把雲端帳號和雲端帳目刪掉，同時清掉這台裝置上這個帳號的紀錄。不能復原。
+            把雲端帳號、雲端帳目、自動備份和每個月底的總資產刪掉，同時清掉這台裝置上這個帳號的紀錄。不能復原。
           </p>
           <p className="mt-1.5 text-[var(--muted)]">
             其他手機或電腦上已經下載的副本不會跟著消失，請到那些裝置清除這個網站的資料。沒登入時記在這台的帳會留下。

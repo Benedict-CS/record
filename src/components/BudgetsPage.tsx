@@ -9,9 +9,9 @@ import { CardSkeleton, ListSkeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import {
   calculateMonthlyAllowance,
-  latestBudgetPerSlot,
   resolveEffectiveMonthBudget,
   resolveEffectiveYearBudget,
+  wouldCarryBudget,
   type EffectiveBudget,
 } from "@/lib/budget-calc";
 import {
@@ -31,7 +31,7 @@ import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/for
 import { parseAmountText } from "@/lib/parse-amount";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import {
-  useAllBudgetsForYear,
+  useBudgetsThroughYear,
   useCategories,
   useLedgerEndYear,
   useMonthTransactions,
@@ -105,10 +105,13 @@ export function BudgetsPage() {
   }, []);
 
   const targetMonth = scope === "year" ? 0 : month;
-  const rawBudgets = useAllBudgetsForYear(year);
-  // Two devices may each have saved the same slot before syncing.
-  const allBudgets = useMemo(() => latestBudgetPerSlot(rawBudgets), [rawBudgets]);
-  const endYear = useLedgerEndYear();
+  // Earlier years too: a year without its own amount uses the last one.
+  const budgets = useBudgetsThroughYear(year);
+  // Next year opens in December, so its budget can be set before it starts.
+  const endYear = Math.max(
+    useLedgerEndYear() ?? currentYear,
+    currentMonthNum === 12 ? currentYear + 1 : currentYear,
+  );
   const rawCategories = useCategories("expense");
   const categories = useMemo(
     () => sortCategories(rawCategories),
@@ -118,65 +121,17 @@ export function BudgetsPage() {
   const yearTransactions = useYearTransactions(year, scope === "year");
   const transactions = scope === "year" ? yearTransactions : monthTransactions;
 
-  const yearBudgets = useMemo(
-    () => allBudgets.filter((b) => b.month === 0),
-    [allBudgets],
-  );
-  const currentMonthBudgets = useMemo(
-    () => allBudgets.filter((b) => b.month === month),
-    [allBudgets, month],
-  );
-  const allMonthBudgets = useMemo(
-    () => allBudgets.filter((b) => b.month > 0),
-    [allBudgets],
-  );
-
-  const explicitBudgetByCategory = useMemo(
-    () =>
-      Object.fromEntries(
-        (scope === "year" ? yearBudgets : currentMonthBudgets)
-          .filter((b) => b.category_id)
-          .map((b) => [b.category_id as string, b]),
-      ),
-    [scope, yearBudgets, currentMonthBudgets],
-  );
-
-  const explicitOverallBudget = useMemo(
-    () =>
-      (scope === "year" ? yearBudgets : currentMonthBudgets).find(
-        (b) => b.category_id === null,
-      ),
-    [scope, yearBudgets, currentMonthBudgets],
-  );
-
   const effectiveCategoryBudgets = useMemo(() => {
     const map: Record<string, EffectiveBudget> = {};
     for (const cat of categories) {
-      if (scope === "month") {
-        map[cat.id] = resolveEffectiveMonthBudget({
-          categoryId: cat.id,
-          monthBudgets: currentMonthBudgets,
-          yearBudgets,
-          currency,
-        });
-      } else {
-        map[cat.id] = resolveEffectiveYearBudget({
-          categoryId: cat.id,
-          yearBudgets,
-          allMonthBudgets,
-          currency,
-        });
-      }
+      const query = { categoryId: cat.id, budgets, year, currency };
+      map[cat.id] =
+        scope === "month"
+          ? resolveEffectiveMonthBudget({ ...query, month })
+          : resolveEffectiveYearBudget(query);
     }
     return map;
-  }, [
-    categories,
-    scope,
-    currentMonthBudgets,
-    yearBudgets,
-    allMonthBudgets,
-    currency,
-  ]);
+  }, [categories, scope, budgets, year, month, currency]);
 
   const categoryBudgetsSum = useMemo(() => {
     return Object.values(effectiveCategoryBudgets).reduce(
@@ -186,31 +141,11 @@ export function BudgetsPage() {
   }, [effectiveCategoryBudgets]);
 
   const effectiveOverallBudget = useMemo(() => {
-    if (scope === "month") {
-      return resolveEffectiveMonthBudget({
-        categoryId: null,
-        monthBudgets: currentMonthBudgets,
-        yearBudgets,
-        categoryBudgetsSum,
-        currency,
-      });
-    } else {
-      return resolveEffectiveYearBudget({
-        categoryId: null,
-        yearBudgets,
-        allMonthBudgets,
-        categoryBudgetsSum,
-        currency,
-      });
-    }
-  }, [
-    scope,
-    currentMonthBudgets,
-    yearBudgets,
-    allMonthBudgets,
-    categoryBudgetsSum,
-    currency,
-  ]);
+    const query = { categoryId: null, budgets, year, categoryBudgetsSum, currency };
+    return scope === "month"
+      ? resolveEffectiveMonthBudget({ ...query, month })
+      : resolveEffectiveYearBudget(query);
+  }, [scope, budgets, year, month, categoryBudgetsSum, currency]);
 
   const isCurrentPeriod =
     scope === "year"
@@ -296,6 +231,16 @@ export function BudgetsPage() {
     return categoryId ?? "__overall__";
   }
 
+  /** The amount in the field: this period's own, or the one carried into this year. */
+  function savedAmount(categoryId: string | null) {
+    const effective = categoryId
+      ? effectiveCategoryBudgets[categoryId]
+      : effectiveOverallBudget;
+    return effective?.source === "explicit" || effective?.source === "carried"
+      ? effective.amount
+      : undefined;
+  }
+
   function currentDraft(categoryId: string | null, fallback?: number) {
     const key = draftKey(categoryId);
     if (key in drafts) return drafts[key];
@@ -351,25 +296,36 @@ export function BudgetsPage() {
     const name = categoryId
       ? (categories.find((item) => item.id === categoryId)?.name ?? "分類")
       : `${labelPrefix}總預算`;
-    const explicit = categoryId
-      ? explicitBudgetByCategory[categoryId]
-      : explicitOverallBudget;
+    const saved = savedAmount(categoryId);
     const raw =
       overrideValue !== undefined
         ? overrideValue
-        : currentDraft(categoryId, explicit?.amount);
+        : currentDraft(categoryId, saved);
     const parsed = parseAmountText(raw);
     setSavingKey(key);
 
     try {
       const trimmed = raw.trim();
       if (!trimmed || overrideValue === "") {
-        if (explicit) {
-          // Clear every copy of this slot, or an older duplicate reappears.
-          const copies = rawBudgets.filter(
-            (b) => b.month === explicit.month && b.category_id === explicit.category_id,
-          );
-          for (const copy of copies) await softDeleteBudget(copy.id);
+        if (saved !== undefined) {
+          if (scope === "year" && wouldCarryBudget(budgets, categoryId, year)) {
+            // 0 = 今年不設. Without a row the earlier year's amount would come back.
+            await upsertBudget(bookId, {
+              year,
+              month: 0,
+              category_id: categoryId,
+              amount: 0,
+            });
+          } else {
+            // Clear every copy of this slot, or an older duplicate reappears.
+            const copies = budgets.filter(
+              (b) =>
+                b.year === year &&
+                b.month === targetMonth &&
+                b.category_id === categoryId,
+            );
+            for (const copy of copies) await softDeleteBudget(copy.id);
+          }
           show(`已清除${name}${categoryId ? "預算" : ""}`, { variant: "success" });
           void runSync();
         }
@@ -474,6 +430,7 @@ export function BudgetsPage() {
                 year={year}
                 month={month}
                 scope={scope}
+                lastYear={endYear}
                 onChange={jumpTo}
                 />
               <HoldStepButton
@@ -579,9 +536,11 @@ export function BudgetsPage() {
                   {scope === "year" ? "年度總預算" : "總預算"}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
-                  {scope === "year"
-                    ? "整年度支出上限，清空即可移除。"
-                    : "每月支出上限，清空即可移除。"}
+                  {scope !== "year"
+                    ? "每月支出上限，清空即可移除。"
+                    : effectiveOverallBudget.source === "carried"
+                      ? "沿用之前的金額，要改直接輸入；清空就是這年不設。"
+                      : "整年度支出上限，清空即可移除。"}
                 </p>
                 {effectiveOverallBudget.isFallback && effectiveOverallBudget.noteText ? (
                   <p className="mt-1 text-xs text-[var(--muted)]">
@@ -614,9 +573,9 @@ export function BudgetsPage() {
                 id="budget-input-overall"
                 inputMode="decimal"
                 aria-label={scope === "year" ? "年度總預算金額" : "總預算金額"}
-                value={currentDraft(null, explicitOverallBudget?.amount)}
+                value={currentDraft(null, savedAmount(null))}
                 onChange={(event) => setDraft(null, event.target.value)}
-                onBlur={() => commitOnBlur(null, explicitOverallBudget?.amount)}
+                onBlur={() => commitOnBlur(null, savedAmount(null))}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -631,7 +590,7 @@ export function BudgetsPage() {
                 }
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 text-sm"
               />
-              {isDirty(null, explicitOverallBudget?.amount) ||
+              {isDirty(null, savedAmount(null)) ||
               savingKey === draftKey(null) ? (
                 <button
                   id="save-budget-overall"
@@ -654,9 +613,11 @@ export function BudgetsPage() {
                 {scope === "year" ? "年度分類預算" : "分類預算"}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--muted)]">
-                {scope === "year"
-                  ? "依支出分類設定全年度上限，並對照該年已花金額。"
-                  : "依支出分類設定上限，並對照該月已花金額。"}
+                {scope !== "year"
+                  ? "依支出分類設定上限，並對照該月已花金額。"
+                  : categories.some((cat) => effectiveCategoryBudgets[cat.id]?.source === "carried")
+                    ? "標著「沿用」的是之前的金額，要改直接輸入；清空就是這年不設。"
+                    : "依支出分類設定全年度上限，並對照該年已花金額。"}
               </p>
             </div>
             <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -666,7 +627,7 @@ export function BudgetsPage() {
                   source: "none",
                   isFallback: false,
                 };
-                const explicit = explicitBudgetByCategory[category.id];
+                const saved = savedAmount(category.id);
                 const spent = spentByCategory[category.id] ?? 0;
                 const treat = treatByCategory[category.id] ?? 0;
                 const key = draftKey(category.id);
@@ -775,11 +736,11 @@ export function BudgetsPage() {
                         id={`budget-input-${category.id}`}
                         inputMode="decimal"
                         aria-label={`${category.name} ${scope === "year" ? "年度" : ""}預算金額`}
-                        value={currentDraft(category.id, explicit?.amount)}
+                        value={currentDraft(category.id, saved)}
                         onChange={(event) =>
                           setDraft(category.id, event.target.value)
                         }
-                        onBlur={() => commitOnBlur(category.id, explicit?.amount)}
+                        onBlur={() => commitOnBlur(category.id, saved)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
@@ -793,7 +754,7 @@ export function BudgetsPage() {
                         }
                         className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 text-sm"
                       />
-                      {isDirty(category.id, explicit?.amount) || savingKey === key ? (
+                      {isDirty(category.id, saved) || savingKey === key ? (
                         <button
                           id={`save-budget-${category.id}`}
                           type="button"

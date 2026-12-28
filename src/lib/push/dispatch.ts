@@ -1,7 +1,10 @@
 import webPush from "web-push";
+import { monthBudgetTotal, type BudgetRow } from "@/lib/budget-calc";
+import { monthSummary } from "@/lib/month-summary";
 import { reminderShouldNotifyAt } from "@/lib/reminder";
-import { reminderNotificationCopy } from "@/lib/reminder-copy";
+import { maxBudgetUsedPct, reminderNotificationCopy } from "@/lib/reminder-copy";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readMoneyRows } from "@/lib/supabase/money-rows";
 import { allRowsOf, rowsOf } from "@/lib/supabase/rows";
 import { zonedClock } from "@/lib/zoned-clock";
 import { morningDigestLines } from "@/lib/push/digest";
@@ -175,7 +178,7 @@ export async function runReminderCron(
         continue;
       }
 
-      const budgetUsedPct = await budgetUsedPctFor(admin, pref.user_id, clock.year, clock.month);
+      const budgetUsedPct = await budgetUsedPctFor(admin, pref.user_id, clock.dateKey);
       const copy = reminderNotificationCopy({ todayCount: 0, budgetUsedPct });
       const { delivered, gone } = await pushToDevices(
         deps,
@@ -221,52 +224,69 @@ async function countToday(admin: Admin, userId: string, dateKey: string) {
   return count;
 }
 
-async function budgetUsedPctFor(admin: Admin, userId: string, year: number, month: number) {
-  const start = `${year}-${String(month).padStart(2, "0")}-01`;
-  const endMonth = month === 12 ? 1 : month + 1;
-  const endYear = month === 12 ? year + 1 : year;
-  const end = `${endYear}-${String(endMonth).padStart(2, "0")}-01`;
-
-  const rows = await rowsOf<{ book_id: string | null; amount: number }>(
+/** This month's budget and spending counted as the app counts them; the ledger with the highest %. */
+async function budgetUsedPctFor(admin: Admin, userId: string, today: string) {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const budgets = await allRowsOf<BudgetRow & { book_id: string }>((from, to) =>
     admin
       .from("budgets")
-      .select("book_id, amount")
+      .select("book_id, year, month, category_id, amount, updated_at")
       .eq("user_id", userId)
-      .eq("year", year)
-      .eq("month", month)
-      .is("category_id", null)
-      .is("deleted_at", null),
-  );
-  if (rows.length === 0) return null;
-
-  const expenses = await allRowsOf<{ book_id: string | null; amount: number }>((from, to) =>
-    admin
-      .from("transactions")
-      .select("book_id, amount")
-      .eq("user_id", userId)
-      .eq("type", "expense")
+      .lte("year", year)
       .is("deleted_at", null)
-      .gte("date", start)
-      .lt("date", end)
       .order("id")
       .range(from, to),
   );
+  if (budgets.length === 0) return null;
 
-  const usedByBook = new Map<string, number>();
-  for (const row of expenses) {
-    const key = row.book_id ?? "";
-    usedByBook.set(key, (usedByBook.get(key) ?? 0) + Number(row.amount ?? 0));
-  }
+  const [categories, expenses] = await Promise.all([
+    rowsOf<{ id: string; book_id: string }>(
+      admin
+        .from("categories")
+        .select("id, book_id")
+        .eq("user_id", userId)
+        .eq("kind", "expense")
+        .is("deleted_at", null),
+    ),
+    allRowsOf<Row>((from, to) =>
+      admin
+        .from("transactions")
+        .select(
+          "id, book_id, type, amount, reimbursable_amount, reimbursement_status, splits, borrowed_from, borrowed_amount, borrowed_settled",
+        )
+        .eq("user_id", userId)
+        .eq("type", "expense")
+        .is("deleted_at", null)
+        .gte("date", `${today.slice(0, 7)}-01`)
+        .lte("date", today)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
 
-  let max: number | null = null;
-  for (const budget of rows) {
-    const used = usedByBook.get(budget.book_id ?? "") ?? 0;
-    const amount = Number(budget.amount ?? 0);
-    if (!(amount > 0)) continue;
-    const pct = Math.round((used / amount) * 100);
-    if (max == null || pct > max) max = pct;
-  }
-  return max;
+  return maxBudgetUsedPct(
+    [...new Set(budgets.map((row) => row.book_id))].map((bookId) => ({
+      used: monthSummary(
+        expenses
+          .filter((row) => row.book_id === bookId)
+          .map((row) => ({
+            ...row,
+            amount: Number(row.amount),
+            reimbursable_amount: num(row.reimbursable_amount),
+            borrowed_amount: num(row.borrowed_amount),
+          })) as never,
+      ).selfPay,
+      budget: monthBudgetTotal({
+        budgets: budgets
+          .filter((row) => row.book_id === bookId)
+          .map((row) => ({ ...row, amount: Number(row.amount) })),
+        categoryIds: categories.filter((row) => row.book_id === bookId).map((row) => row.id),
+        year,
+        month,
+      }),
+    })),
+  );
 }
 
 const num = (value: unknown) => (value == null ? value : Number(value));
@@ -397,45 +417,11 @@ async function digestLinesFor(
   today: string,
   options: { stocks: boolean; voo: boolean; cards: boolean },
 ) {
-  const [books, holdings, trades, accounts] = await Promise.all([
-    rowsOf<Row>(admin.from("books").select("id, name, deleted_at").eq("user_id", userId).is("deleted_at", null)),
-    rowsOf<Row>(admin.from("holdings").select("*").eq("user_id", userId).eq("kind", "stock").is("deleted_at", null)),
-    allRowsOf<Row>((from, to) =>
-      admin.from("stock_trades").select("*").eq("user_id", userId).is("deleted_at", null).order("id").range(from, to),
-    ),
-    rowsOf<Row>(admin.from("accounts").select("*").eq("user_id", userId).eq("type", "credit").is("deleted_at", null)),
-  ]);
-  let cardRows: Row[] = [];
-  if (options.cards && accounts.length > 0) {
-    const list = accounts.map((row) => row.id as string).join(",");
-    // The unpaid bill is a running total, so it needs every card row, not the first 1000.
-    cardRows = await allRowsOf<Row>((from, to) =>
-      admin
-        .from("transactions")
-        .select("id, book_id, type, amount, account_id, transfer_account_id, date, deleted_at, borrowed_from, borrowed_settled")
-        .eq("user_id", userId)
-        .is("deleted_at", null)
-        .or(`account_id.in.(${list}),transfer_account_id.in.(${list})`)
-        .order("id")
-        .range(from, to),
-    );
-  }
+  const rows = await readMoneyRows(admin, userId, { cards: options.cards });
   return morningDigestLines({
+    ...rows,
     today,
-    books: books as never,
-    holdings: holdings.map((row) => ({ ...row, shares: num(row.shares), market_price: num(row.market_price) })) as never,
-    trades: trades.map((row) => ({
-      ...row,
-      shares: num(row.shares),
-      price: num(row.price),
-      total_amount: num(row.total_amount),
-    })) as never,
-    accounts: accounts.map((row) => ({
-      ...row,
-      opening_balance: Number(row.opening_balance ?? 0),
-      card_unbilled_amount: num(row.card_unbilled_amount),
-    })) as never,
-    cardTransactions: cardRows.map((row) => ({ ...row, amount: Number(row.amount) })) as never,
+    holdings: rows.holdings.filter((row) => row.kind === "stock"),
     options,
   });
 }

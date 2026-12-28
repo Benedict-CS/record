@@ -25,11 +25,12 @@ Live site: https://record.benedicttiong.site
 - **每月固定** — salary, rent, subscriptions, and 定期定額 into a fund; optional end month
 - Month summary: 花費 / 被扣住 / 實際花掉 / 結餘 (holds stay in that month’s 花費 even after 已退回; refund income does not inflate 結餘)
 - Reports: month, year (YTD vs the same day last year), and **全部** from 2020 through today
+- **總資產** at the top of Reports: savings + stocks − unsettled trades − unpaid card bills, with a line of every month end since 2026-12 (kept automatically for signed-in accounts)
 - Home list from 2020; jump any month; year arrows skip a year; future years stay hidden until a booking exists
 - Calendar day view; search notes and amounts（更多 → 搜尋）
 - 待處理 inbox for open holds and unreimbursed expenses (not on the home list)
-- Monthly budgets; amount keypad (amount **0** allowed, e.g. 請客)
-- CSV export; JSON backup; import 豬豬記帳 history into the TWD book (through 2025; occupied months skipped)
+- Annual and monthly budgets. A year without its own amount uses the last one（標「沿用 2026 年」）, and December already opens next year; amount keypad (amount **0** allowed, e.g. 請客)
+- CSV export; JSON backup; weekly automatic backup of signed-in accounts; import 豬豬記帳 history into the TWD book (through 2025; occupied months skipped)
 - Privacy page + delete signed-in account (`/privacy`, `/delete-account`)
 - Daily reminder at a chosen time: home card「今天記了沒」plus an optional system notification. Signed-in devices can also get Web Push with the app closed: a morning digest (buy days, card bill) and the evening reminder at 20:00, 21:00 or 22:00. A free Vercel cron can be up to an hour off
 - Receipt photo on a booking (local first; Storage upload after `018`)

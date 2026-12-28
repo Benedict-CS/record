@@ -1,5 +1,5 @@
 import { latestBackupDate, parseAppDates, type AutoBackupStatus } from "@/lib/backup/status";
-import { blobStore } from "@/lib/backup/weekly";
+import { blobStore } from "@/lib/blob-store";
 
 async function otherApps() {
   try {

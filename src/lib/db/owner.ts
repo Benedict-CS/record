@@ -46,6 +46,11 @@ export function activeBookStorageKey(owner: string | null = ownerId) {
   return owner ? `ledger_active_book_id:${owner}` : "ledger_active_book_id:local";
 }
 
+/** Month-end totals this device already downloaded for one account. */
+export function assetHistoryKey(userId: string): string {
+  return `record_assets:${userId}`;
+}
+
 export function readActiveBookId(owner: string | null = ownerId): string | null {
   if (typeof localStorage === "undefined") return null;
   return (

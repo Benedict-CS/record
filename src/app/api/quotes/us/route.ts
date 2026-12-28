@@ -1,4 +1,5 @@
-import { FINNHUB_QUOTE_URL, normaliseUsSymbols, parseFinnhubQuote, type StockQuote } from "@/lib/quotes/finnhub";
+import { normaliseUsSymbols } from "@/lib/quotes/finnhub";
+import { fetchUsQuotes, newestQuoteDate } from "@/lib/quotes/latest";
 import {
   closeCacheControl,
   isCloseOverdue,
@@ -15,21 +16,6 @@ function nyTime() {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 30;
-
-async function fetchQuote(symbol: string, key: string): Promise<StockQuote | null> {
-  try {
-    const upstream = await fetch(`${FINNHUB_QUOTE_URL}?symbol=${encodeURIComponent(symbol)}`, {
-      cache: "no-store",
-      // Header auth keeps the key out of upstream URL logs.
-      headers: { accept: "application/json", "X-Finnhub-Token": key },
-      signal: AbortSignal.timeout(8_000),
-    });
-    return upstream.ok ? parseFinnhubQuote(symbol, await upstream.json()) : null;
-  } catch {
-    // Skip this symbol; the others can still be priced.
-    return null;
-  }
-}
 
 /**
  * GET /api/quotes/us?symbols=VOO → latest US quotes via Finnhub.
@@ -57,8 +43,7 @@ export async function GET(request: Request) {
     return Response.json({ error: "not configured" }, { status: 503 });
   }
   // At most 5 symbols, so asking for them together stays far below 60/minute.
-  const found = (await Promise.all(symbols.map((symbol) => fetchQuote(symbol, key))))
-    .filter((quote): quote is StockQuote => quote !== null);
+  const found = await fetchUsQuotes(symbols, key);
   if (found.length === 0) {
     return Response.json({ error: "unavailable" }, { status: 502 });
   }
@@ -69,7 +54,7 @@ export async function GET(request: Request) {
     ? LIVE_CACHE_CONTROL
     : closeCacheControl({
         complete: quotes.length === symbols.length,
-        overdue: isCloseOverdue(quotes.reduce((max, q) => (q.date > max ? q.date : max), ""), "US"),
+        overdue: isCloseOverdue(newestQuoteDate(quotes), "US"),
       });
   return Response.json(
     { quotes, source: "Finnhub", fetchedAt: new Date().toISOString() },

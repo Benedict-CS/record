@@ -232,18 +232,3 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
 
   return byCode;
 }
-
-/**
- * Holdings with each stock's market_price replaced by its latest quote (in
- * memory only), so 現值／損益 follow intraday prices without writing them.
- */
-export function withQuotePrices<T extends Holding>(holdings: readonly T[], quotes: ReadonlyMap<string, StockQuote>): T[] {
-  if (quotes.size === 0) return holdings as T[];
-  return holdings.map((holding) => {
-    if (holding.kind !== "stock" || !holding.ticker) return holding;
-    const quote = quotes.get(holding.ticker.toUpperCase());
-    return quote && quote.close > 0 && quote.close !== holding.market_price
-      ? { ...holding, market_price: quote.close }
-      : holding;
-  });
-}

@@ -1,6 +1,6 @@
 import { clearRestoreSnapshot, getRestoreSnapshot } from "@/lib/backup/snapshot";
 import { safeStorage } from "@/lib/safe-storage";
-import { activeBookStorageKey } from "@/lib/db/owner";
+import { activeBookStorageKey, assetHistoryKey } from "@/lib/db/owner";
 import { db } from "@/lib/db/schema";
 
 /** Ledger tables stamped with user_id. Logged-out rows (null) stay. */
@@ -37,5 +37,6 @@ export async function removeLocalAccount(userId: string): Promise<void> {
   if (await getRestoreSnapshot(userId)) await clearRestoreSnapshot();
   if (typeof localStorage !== "undefined") {
     safeStorage.remove(activeBookStorageKey(userId));
+    safeStorage.remove(assetHistoryKey(userId));
   }
 }

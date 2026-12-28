@@ -10,6 +10,8 @@ Useful paths:
 - Local DB + CRUD: `src/lib/db/`
 - Recurring posts: `src/lib/db/recurring-post.ts`
 - Reports / year range: `src/components/ReportsPage.tsx`, `src/lib/period-jump.ts`
+- 總資產 and its month ends: `src/lib/assets/` (one small Vercel Blob file per account and month, written by the 22:00 reminder cron)
+- Budgets, including carry-over to the next year: `src/lib/budget-calc.ts`
 - Sync: `src/lib/sync/engine.ts`
 - Migrations: `supabase/migrations/` (`001` … `033`; add the next number, never edit an applied file)
 - API routes: `src/app/api/` (quotes, FX, dividends, two crons); quote rules in `src/lib/quotes/`

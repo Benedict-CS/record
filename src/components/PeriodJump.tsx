@@ -11,18 +11,21 @@ export function PeriodJump({
   year,
   month,
   scope = "month",
+  lastYear,
   onChange,
 }: {
   year: number;
   month: number;
   scope?: "month" | "year";
+  /** Opens later years than the ledger itself reaches. */
+  lastYear?: number;
   onChange: (year: number, month: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draftYear, setDraftYear] = useState(year);
   const nowYear = new Date().getFullYear();
-  const endYear = useLedgerEndYear();
-  const years = pickerYears(open ? draftYear : year, nowYear, endYear ?? null);
+  const endYear = Math.max(useLedgerEndYear() ?? nowYear, lastYear ?? nowYear);
+  const years = pickerYears(open ? draftYear : year, nowYear, endYear);
   const label = scope === "year" ? `${year} 年` : `${year} 年 ${month} 月`;
 
   function openSheet() {

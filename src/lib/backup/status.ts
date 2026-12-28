@@ -11,15 +11,19 @@ export interface AutoBackupStatus {
 /** Backups run weekly; one day of slack before calling it late. */
 export const LATE_AFTER_DAYS = 8;
 
-/** Newest backup date in this account's folder (`record/<name>-<first 8 of id>/`). */
-export function latestBackupDate(paths: readonly string[], userId: string): string | null {
+/** This account's own files, all in `record/<name>-<first 8 of id>/`. */
+export function backupsOf(paths: readonly string[], userId: string): { path: string; date: string }[] {
   const id = userId.slice(0, 8);
-  if (id.length < 8) return null;
-  const dates = paths.flatMap((path) => {
+  if (id.length < 8) return [];
+  return paths.flatMap((path) => {
     const match = /^record\/[^/]+-([^/-]{8})\/backup-(\d{4}-\d{2}-\d{2})\.json$/.exec(path);
-    return match && match[1] === id ? [match[2]] : [];
+    return match && match[1] === id ? [{ path, date: match[2] }] : [];
   });
-  return dates.sort().at(-1) ?? null;
+}
+
+/** Date of this account's newest backup. */
+export function latestBackupDate(paths: readonly string[], userId: string): string | null {
+  return backupsOf(paths, userId).map((file) => file.date).sort().at(-1) ?? null;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

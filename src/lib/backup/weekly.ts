@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BACKUP_APP, BACKUP_TABLES, BACKUP_VERSION, type BackupReceipt } from "@/lib/backup/format";
+import { blobStore, type FileStore } from "@/lib/blob-store";
 import { isLocalReceiptPath } from "@/lib/receipt";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,23 +14,7 @@ export const KEEP_COUNT = 12;
 const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
 const PAGE_SIZE = 1000;
 
-export interface BackupStore {
-  put(path: string, body: string): Promise<unknown>;
-  list(prefix: string): Promise<string[]>;
-  remove(paths: string[]): Promise<unknown>;
-}
-
 type Row = Record<string, unknown> & { id: string; user_id: string };
-
-export async function blobStore(): Promise<BackupStore> {
-  const { put, list, del } = await import("@vercel/blob");
-  return {
-    put: (path, body) =>
-      put(path, body, { access: "private", contentType: "application/json", allowOverwrite: true }),
-    list: async (prefix) => (await list({ prefix, limit: 1000 })).blobs.map((blob) => blob.pathname),
-    remove: (paths) => del(paths),
-  };
-}
 
 async function readTable(admin: SupabaseClient, table: string): Promise<Row[]> {
   const rows: Row[] = [];
@@ -85,7 +70,7 @@ function taipeiDate(now: Date) {
 }
 
 export async function runWeeklyBackup(
-  deps?: { admin: SupabaseClient; store: BackupStore },
+  deps?: { admin: SupabaseClient; store: Pick<FileStore, "put" | "list" | "remove"> },
   now = new Date(),
 ) {
   const admin = deps?.admin ?? createAdminClient();

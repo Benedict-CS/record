@@ -47,6 +47,27 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Returns why it failed, or null when the account is gone. */
+async function deleteCloudAccount(
+  supabase: ReturnType<typeof createClient>,
+): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  // The server also removes the backups and month-end totals it keeps.
+  const response = await fetch("/api/account", {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${data.session?.access_token ?? ""}` },
+  });
+  if (response.status === 503) {
+    // No service key on this server, so it keeps no files either.
+    const { error } = await supabase.rpc("delete_own_account");
+    return error ? `${error.code ?? ""} ${error.message ?? ""}` : null;
+  }
+  const body = (await response.json().catch(() => null)) as
+    | { deleted?: boolean; error?: string }
+    | null;
+  return response.ok && body?.deleted ? null : (body?.error ?? "");
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = isSupabaseConfigured();
   const [user, setUser] = useState<User | null>(null);
@@ -204,14 +225,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     blockSync();
     try {
       await waitForSyncIdle();
-      const { error } = await supabase.rpc("delete_own_account");
-      if (error) {
-        return {
-          error: formatDeleteAccountError(
-            `${error.code ?? ""} ${error.message ?? ""}`,
-          ),
-        };
-      }
+      const failure = await deleteCloudAccount(supabase);
+      if (failure !== null) return { error: formatDeleteAccountError(failure) };
 
       let localError: string | undefined;
       try {

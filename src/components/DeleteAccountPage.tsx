@@ -13,6 +13,7 @@ import { useToast } from "@/components/ToastProvider";
 const REMOVED = [
   "雲端帳號，包含帳號名稱和密碼",
   "雲端上這個帳號的帳本、帳戶、分類、紀錄、預算、範本、存款、每月固定",
+  "每週自動備份，和每個月底記下的總資產",
   "這台裝置上已經下載的這個帳號的紀錄",
 ];
 

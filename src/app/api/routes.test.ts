@@ -1,5 +1,10 @@
 /** API routes against a stubbed fetch: no request leaves this process. */
 import assert from "node:assert/strict";
+import { mock } from "node:test";
+import { DELETE as deleteAccount } from "./account/route";
+import { GET as assetMonths } from "./assets/route";
+import { GET as digestCron } from "./cron/digest/route";
+import { GET as reminderCron } from "./cron/reminders/route";
 import { GET as dividends } from "./dividends/tw/route";
 import { GET as usDividends } from "./dividends/us/route";
 import { GET as backupStatus } from "./backup/status/route";
@@ -103,6 +108,99 @@ async function stockAppTests() {
   down();
   assert.equal((await post({ code: lasting })).status, 502);
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+}
+
+/** Month-end totals and account deletion: only for the signed-in account. */
+async function accountTests() {
+  const me = "aaaaaaaa-1111-4111-8111-111111111111";
+  const names = ["CRON_SECRET", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "VERCEL_OIDC_TOKEN"];
+  const saved = names.map((name) => [name, process.env[name]] as const);
+  // No store to talk to, so every file call fails here. The made-up login keeps
+  // the Blob library from asking this computer's Vercel CLI for a real one.
+  delete process.env.BLOB_READ_WRITE_TOKEN;
+  delete process.env.BLOB_STORE_ID;
+  process.env.VERCEL_OIDC_TOKEN = `x.${Buffer.from(JSON.stringify({ exp: 4_000_000_000 })).toString("base64url")}.x`;
+  const assets = (query = "", token = "session") => assetMonths(new Request(`https://app.test/api/assets${query}`,
+    token ? { headers: { authorization: `Bearer ${token}` } } : undefined));
+  const remove = (token = "session") => deleteAccount(new Request("https://app.test/api/account",
+    { method: "DELETE", ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) }));
+  let seen: { path: string; authorization: string | null; apikey: string | null }[] = [];
+  const database = (rpc: () => Response, user: () => Response = () => Response.json({ id: me, aud: "authenticated" })) => {
+    seen = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      const headers = new Headers(init?.headers);
+      seen.push({ path, authorization: headers.get("authorization"), apikey: headers.get("apikey") });
+      return path === "/auth/v1/user" ? user() : rpc();
+    }) as typeof fetch;
+  };
+  const gone = () => new Response(null, { status: 204 });
+
+  // Nobody signed in, or a server without its key: nothing is asked.
+  database(gone);
+  for (const run of [assets, remove] as const) {
+    assert.equal((await (run === assets ? assets("", "") : remove(""))).status, 401);
+    assert.equal((await run()).status, 503);
+  }
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://db.test";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  for (const query of ["?after=2026", "?after=2026-13", "?after=../../x", "?after=2026-12-31"]) {
+    assert.equal((await assets(query)).status, 400, query);
+  }
+  assert.equal(seen.length, 0);
+
+  // A session Supabase does not know.
+  database(gone, () => Response.json({ message: "invalid JWT" }, { status: 401 }));
+  assert.equal((await assets()).status, 401);
+  assert.equal((await remove()).status, 401);
+  assert.ok(seen.every((call) => call.path === "/auth/v1/user"), "nothing is deleted for an unknown session");
+
+  // The store is not reachable: an error, never an empty history.
+  database(gone);
+  let response = await assets("?after=2026-12");
+  assert.equal(response.status, 502);
+  assert.equal(cache(response), "private, no-store");
+
+  // Deleting runs as the person, never with the service key.
+  response = await remove();
+  assert.equal(response.status, 200);
+  assert.equal(cache(response), "private, no-store");
+  assert.deepEqual(await response.json(), { deleted: true, files: null }, "files that stay behind do not undo the deletion");
+  const rpc = seen.filter((call) => call.path === "/rest/v1/rpc/delete_own_account");
+  assert.deepEqual(rpc, [{ path: "/rest/v1/rpc/delete_own_account", authorization: "Bearer session", apikey: "anon-key" }]);
+  assert.ok(seen.every((call) => /^\/(auth\/v1\/user|rest\/v1\/rpc\/delete_own_account)$/.test(call.path)), "nothing else was asked");
+
+  // Supabase refuses: the page gets the reason, and the account is still there.
+  database(() => Response.json({ code: "PGRST202", message: "Could not find the function" }, { status: 404 }));
+  assert.deepEqual(await (await remove()).json(), { deleted: false, error: "PGRST202 Could not find the function" });
+
+  // --- the two existing jobs keep the month end, and only on its days
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.CRON_SECRET = "cron-secret";
+  const cron = async (run: typeof digestCron, path: string, now: string) => {
+    mock.timers.enable({ apis: ["Date"], now: new Date(now) });
+    try {
+      const answer = await run(new Request(`https://app.test${path}`, { headers: { authorization: "Bearer cron-secret" } }));
+      return ((await answer.json()) as { assets?: { month: string; reason?: string } }).assets ?? null;
+    } finally {
+      mock.timers.reset();
+    }
+  };
+  const kept = { month: "2026-12", saved: 0, kept: 0, failed: 0, reason: "no-admin" };
+  const lastEvening = "2026-12-31T22:20:00+08:00";
+  assert.deepEqual(await cron(reminderCron, "/api/cron/reminders?slot=22", lastEvening), kept);
+  assert.equal(await cron(reminderCron, "/api/cron/reminders?slot=21", lastEvening), null, "one of the three evening jobs");
+  assert.equal(await cron(reminderCron, "/api/cron/reminders?slot=22", "2026-12-30T22:20:00+08:00"), null);
+  assert.deepEqual(await cron(digestCron, "/api/cron/digest", "2027-01-01T08:40:00+08:00"), kept);
+  assert.equal(await cron(digestCron, "/api/cron/digest", "2027-01-06T08:40:00+08:00"), null);
+  assert.equal((await reminderCron(get("/api/cron/reminders?slot=22"))).status, 401);
+  assert.equal((await digestCron(get("/api/cron/digest"))).status, 401);
+
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 }
 
 async function main() {
@@ -215,6 +313,7 @@ async function main() {
   }
 
   await stockAppTests();
+  await accountTests();
 
   console.log("api route tests passed");
 }

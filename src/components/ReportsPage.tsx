@@ -25,11 +25,12 @@ import {
   yearlyTotals,
 } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
-import { summarizeStockPeriod } from "@/lib/stocks";
+import { summarizeStockPeriod, withQuotePrices } from "@/lib/stocks";
+import { AssetCard } from "@/components/reports/AssetCard";
 import { ReviewSheet } from "@/components/reports/ReviewSheet";
 import { StockReportCard } from "@/components/reports/StockReportCard";
 import { finishedReview, reviewLabel, type ReviewPeriod } from "@/lib/period-review";
-import { useTwQuotes, withQuotePrices } from "@/lib/hooks/useTwQuotes";
+import { useTwQuotes } from "@/lib/hooks/useTwQuotes";
 import {
   calendarDateInYear,
   MINUS,
@@ -436,6 +437,8 @@ export function ReportsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          <AssetCard quotes={twQuotes} />
+
           <div className="grid grid-cols-4 gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1">
             {(
               [

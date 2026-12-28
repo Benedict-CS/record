@@ -274,3 +274,17 @@
 - Read-only, stock trades only, one account per code. Codes are signed and not stored; the one in the link stops working after a day.
 - Requests: one small GET when the stock panel first opens, one POST when the stock app is opened or shown again (and one more six seconds later if nothing was new). No polling, no database writes.
 - The privacy page says what the connected app can read.
+
+## 2026-12-28 — budgets carry over to the next year
+
+- Budgets were stored per year, so 1 January started empty and the evening reminder lost its 「預算用了幾 %」. A year without its own amount now uses the latest earlier one, from 2026 on, marked 「沿用 2026 年」. Nothing is written until an amount is changed.
+- Clearing a carried amount saves 0（今年不設）; without a row it would come back. In December the page can open next year.
+- The evening push counts the budget % the way the app does: annual budgets, carried amounts, only live categories, spending after refunds. Before, it only knew a typed-in monthly total.
+
+## 2026-12-28 — 總資產 and its month ends
+
+- Top of 報表: savings + stocks − unsettled trades − unpaid card bills, and the change since the last month end. Tap for the line, the parts and the list.
+- Only today's balances are stored, so past months cannot be worked out. On the last day of each month the 22:00 reminder cron keeps every account's totals (amounts only, no names) in the private Blob store, with that evening's prices and exchange rate; the morning cron fills a gap on the 1st to the 5th. First month: 2026-12.
+- The page and the job share one calculation (`src/lib/assets/parts.ts`). In a test with a fake cloud both gave the same total.
+- Cost: no new cron and no Supabase writes; one small file per account and month; a device asks about once a month.
+- Deleting an account now also removes its weekly backups and month ends (`DELETE /api/account`). The privacy page says that both are kept.
