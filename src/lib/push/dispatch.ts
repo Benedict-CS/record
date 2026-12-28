@@ -2,6 +2,7 @@ import webPush from "web-push";
 import { reminderShouldNotifyAt } from "@/lib/reminder";
 import { reminderNotificationCopy } from "@/lib/reminder-copy";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allRowsOf, rowsOf } from "@/lib/supabase/rows";
 import { zonedClock } from "@/lib/zoned-clock";
 import { morningDigestLines } from "@/lib/push/digest";
 import { isAppsOwner, readBackupStatus } from "@/lib/backup/read-status";
@@ -57,9 +58,6 @@ export const BACKUP_TAG = "record-backup-late";
 const EVENING_TTL_SECONDS = 2 * 60 * 60;
 const DIGEST_TTL_SECONDS = 12 * 60 * 60;
 
-/** PostgREST returns at most 1000 rows per request. */
-const PAGE_SIZE = 1000;
-
 function configureVapid() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -86,25 +84,6 @@ function resolveDeps(deps?: CronDeps): CronDeps | "no-admin" | "no-vapid" {
         options,
       ),
   };
-}
-
-/** Rows of a query, or a throw: a failed read must never look like "no rows". */
-async function rowsOf<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as T[];
-}
-
-/** Every page of a query. `page` must apply a stable order and the given range. */
-async function allRowsOf<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
-): Promise<T[]> {
-  const rows: T[] = [];
-  for (;;) {
-    const next = await rowsOf<T>(page(rows.length, rows.length + PAGE_SIZE - 1));
-    rows.push(...next);
-    if (next.length < PAGE_SIZE) return rows;
-  }
 }
 
 /** Push to every device of one user; expired subscriptions are removed. */

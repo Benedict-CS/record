@@ -221,7 +221,8 @@ npm run dev
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API → **service_role**（只放 Vercel，不要 `NEXT_PUBLIC_`） | Production **與** Preview |
 | `CRON_SECRET` | 自訂一串亂數，保護 `/api/cron/*`；沒設定時一律拒絕 | Production |
 | `FINNHUB_API_KEY` | finnhub.io 免費金鑰（可選，美股報價才需要；不要 `NEXT_PUBLIC_`） | Production **與** Preview |
-| `NEXT_PUBLIC_STOCK_APP_URL` | 另一個股票 App 的網址（可選，有設定才會出現「帶到股票練習本」按鈕） | Production |
+| `NEXT_PUBLIC_STOCK_APP_URL` | 另一個股票 App 的網址（可選，有設定才會出現「開股票練習本」按鈕） | Production |
+| `STOCK_APP_SECRET` | 自訂至少 32 個字的亂數，簽「連線碼」用（可選，跟上一個一起設；只放 Vercel）。沒設定時按鈕只會打開網站，不會連接。**換掉它，所有已連接的裝置會一起斷線**，要各自重新按一次 | Production |
 
 請勾選 **Production** 與 **Preview**，避免 Preview 部署無法登入／同步。  
 Web Push 還要在 Supabase 跑 `017`。排程寫在 `vercel.json`：早上約 08:30 的待辦一次，晚上 20:00／21:00／22:00 各一次，只通知選了那個時間的人。Hobby 的 cron 每個排程一天一次，時間可能差到 1 小時。

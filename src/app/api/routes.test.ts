@@ -6,6 +6,8 @@ import { GET as backupStatus } from "./backup/status/route";
 import { GET as fx } from "./fx/usdtwd/route";
 import { GET as tw } from "./quotes/tw/route";
 import { GET as us } from "./quotes/us/route";
+import { GET as stockCode, POST as stockTrades } from "./stock-app/route";
+import { makeStockAppCode, readStockAppCode } from "@/lib/stock-app-code";
 
 let calls: string[] = [];
 function stub(answer: (url: string) => Response | Promise<Response>) {
@@ -23,6 +25,85 @@ const csv = (codes: string[]) => [
   "日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數",
   ...codes.map((code) => `"1151216","${code}","名稱","1","1","84.10","86.50","82.05","86.50","1.5000","1"`),
 ].join("\r\n");
+
+/** 股票練習本: who may read which trades. The database is a stub, like every other source here. */
+async function stockAppTests() {
+  const me = "aaaaaaaa-1111-4111-8111-111111111111";
+  const secret = "test-secret-test-secret-test-secret";
+  const post = (body: unknown) =>
+    stockTrades(new Request("https://app.test/api/stock-app", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
+  const signedIn = (token?: string) =>
+    stockCode(new Request("https://app.test/api/stock-app", token ? { headers: { authorization: `Bearer ${token}` } } : undefined));
+  const rows: Record<string, unknown[]> = {
+    books: [{ id: "b", currency: "TWD", deleted_at: null }],
+    holdings: [{ id: "h", book_id: "b", kind: "stock", market: "TW", ticker: "0050", name: "x", amount: 100, shares: 1, cost_basis: 100, deleted_at: null }],
+    stock_trades: [{ id: "t", holding_id: "h", action: "buy", trade_date: "2026-12-01", updated_at: "2026-12-01T00:00:00+00:00", shares: 1, price: 99, fee: 1, native_fee: 1, total_amount: 100, settlement_status: "settled", source_tx_id: null, deleted_at: null }],
+    transactions: [],
+  };
+  const database = (broken = "") => stub((url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/auth/v1/user") return Response.json({ id: me, aud: "authenticated" });
+    const table = pathname.replace("/rest/v1/", "");
+    return table === broken ? Response.json({ message: "down" }, { status: 500 }) : Response.json(rows[table]);
+  });
+
+  // Not set up: closed, and nothing is asked.
+  database();
+  assert.equal((await post({ code: makeStockAppCode(me, secret) })).status, 503);
+  assert.equal((await signedIn("session")).status, 503);
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://db.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  process.env.NEXT_PUBLIC_STOCK_APP_URL = "https://stock.test/";
+  process.env.STOCK_APP_SECRET = "too short";
+  assert.equal((await post({ code: makeStockAppCode(me, "too short") })).status, 503);
+  process.env.STOCK_APP_SECRET = secret;
+
+  // Without a valid code nothing is read.
+  for (const body of ["", "x", "null", "[]", {}, { code: "" }, { code: "A".repeat(48) }, { code: makeStockAppCode(me, `${secret}!`) },
+    { code: makeStockAppCode(me, secret, Date.now() - 1000) }, " ".repeat(300) + JSON.stringify({ code: makeStockAppCode(me, secret) })]) {
+    const refused = await post(body);
+    assert.equal(refused.status, 401, JSON.stringify(body));
+    assert.equal(refused.headers.get("access-control-allow-origin"), "https://stock.test", "the page must be able to tell why");
+  }
+  assert.equal((await signedIn()).status, 401);
+  assert.equal(calls.length, 0);
+
+  // Signed in: a code for a day. The stock app swaps it for a lasting one.
+  let response = await signedIn("session");
+  assert.equal(response.status, 200);
+  assert.equal(cache(response), "private, no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), null, "other sites cannot read a code");
+  const link = (await response.json()) as { code: string; expires_at: number };
+  assert.ok(Math.abs(link.expires_at - Date.now() - 86_400_000) < 5000);
+  assert.deepEqual(readStockAppCode(link.code, secret), { userId: me, temporary: true });
+  calls = [];
+  response = await post({ code: link.code });
+  assert.equal(response.status, 200);
+  assert.equal(cache(response), "private, no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://stock.test");
+  const { code: lasting, ...trades } = await response.json();
+  assert.deepEqual(readStockAppCode(lasting, secret), { userId: me, temporary: false });
+  assert.deepEqual(trades.stock_trades.map((row: { id: string }) => row.id), ["t"]);
+  assert.equal(calls.length, 4);
+  for (const url of calls) {
+    const query = new URL(url).searchParams;
+    assert.equal(query.get("user_id"), `eq.${me}`, "only rows of the code's own account");
+    assert.equal(query.get("deleted_at"), "is.null");
+    assert.ok(!query.get("select")?.includes("*"), "only the columns it needs");
+  }
+
+  // Later opens use the lasting code, and get no new one.
+  assert.deepEqual(await (await post({ code: lasting })).json(), trades);
+
+  // One table down: an error, never a shorter list.
+  for (const table of Object.keys(rows)) {
+    database(table);
+    assert.equal((await post({ code: lasting })).status, 502, table);
+  }
+  down();
+  assert.equal((await post({ code: lasting })).status, 502);
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+}
 
 async function main() {
   // --- validation happens before any upstream call
@@ -132,6 +213,8 @@ async function main() {
   ]) {
     assert.equal((await run).status, 502);
   }
+
+  await stockAppTests();
 
   console.log("api route tests passed");
 }

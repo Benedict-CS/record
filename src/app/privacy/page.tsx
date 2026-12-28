@@ -54,6 +54,15 @@ export default function PrivacyPage() {
           </p>
         </section>
 
+        {process.env.NEXT_PUBLIC_STOCK_APP_URL ? (
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+            <h2 className="text-sm font-medium">股票練習本</h2>
+            <p className="mt-1.5 text-[var(--muted)]">
+              在「股票」按「開股票練習本」並連接之後，那個網站會在你的瀏覽器裡讀取這個帳號的股票買賣，好自動更新。它看不到銀行、花費和備註，也不能修改。沒按就不會連接；在那邊按「中斷」就會停。
+            </p>
+          </section>
+        ) : null}
+
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
           <h2 className="text-sm font-medium">刪除帳號</h2>
           <p className="mt-1.5 text-[var(--muted)]">

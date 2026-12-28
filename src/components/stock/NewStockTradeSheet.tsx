@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
-import { useToast, type ToastAction } from "@/components/ToastProvider";
+import { useToast } from "@/components/ToastProvider";
 import {
   defaultFundingHoldingId,
   fieldClass,
@@ -44,15 +44,12 @@ export function NewStockTradeSheet({
   bankHoldings,
   heldShares,
   onClose,
-  tradeSavedAction,
 }: {
   request: NewTradeRequest;
   bankHoldings: Holding[];
   /** Shares held now, for 賣出. */
   heldShares: number;
   onClose: () => void;
-  /** Button in the message after a buy or sell is saved. */
-  tradeSavedAction?: ToastAction;
 }) {
   const { bookId, book } = useBook();
   const { show } = useToast();
@@ -212,9 +209,7 @@ export function NewStockTradeSheet({
               ? `已記錄買進，從 ${selectedBankName} 扣款 ${formatMoney(tradeTotal, currency)}`
               : `已記錄賣出，入帳到 ${selectedBankName} ${formatMoney(tradeTotal, currency)}`
             : `已記錄${action === "buy" ? "買進" : "賣出"}，${settlementCopy(action, settlementDate, selectedBankName)}`;
-      show(message, action !== "dividend" && tradeSavedAction
-        ? { variant: "success", action: tradeSavedAction, duration: 8000 }
-        : { variant: "success" });
+      show(message, { variant: "success" });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "儲存交易失敗");

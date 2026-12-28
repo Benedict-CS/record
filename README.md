@@ -35,7 +35,7 @@ Live site: https://record.benedicttiong.site
 - Receipt photo on a booking (local first; Storage upload after `018`)
 - Split an expense with named shares
 - Compact `/today` page + PWA shortcut (not a real iOS home-screen widget)
-- **Stocks** — 台股 and US holdings with FIFO cost, settlement, dividends, and daily or intraday quotes; an optional button hands the trades to a separate stock app inside a link (nothing is uploaded)
+- **Stocks** — 台股 and US holdings with FIFO cost, settlement, dividends, and daily or intraday quotes; an optional button connects a separate stock app, which then reads the stock trades (only those, read-only) each time it opens
 - Installable PWA · light UI only (**no dark mode**)
 
 ## Local setup

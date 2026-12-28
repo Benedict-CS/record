@@ -1,6 +1,6 @@
 # Record 專案交接紀錄
 
-最後更新：2026-12-25（Asia/Taipei）
+最後更新：2026-12-28（Asia/Taipei）
 
 接手前先看這一節；下面是依日期的歷史紀錄，當時的「尚未完成」多半已處理。每一輪的細節在 `docs/IMPROVEMENT_LOG.md`。
 
@@ -8,7 +8,7 @@
 
 - 上線方式：驗證（`npm test`、`npx tsc --noEmit -p .`、`npm run lint`、`npm run build`）後 push `main` 一次，由 Vercel Git 自動部署。不 push 功能分支，不另外跑 `npm run deploy`。
 - Migration 檔案為 `001`–`033`。`001`–`029` 已確認套用在正式資料庫；`030`–`032` 使用者於 2026-12-25 回報已執行。`033` 使用者於 2026-12-28 回報已執行。`027` 不可重跑。
-- 推播、cron、美股報價、「帶到股票練習本」需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
+- 推播、cron、美股報價、「開股票練習本」需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
 - 每週自動備份（2026-12-28 起）：`/api/cron/backup` 存到 Vercel Blob `record-backups`，程式在 `src/lib/backup/weekly.ts`。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
 - 憑證不寫進 Git、文件、終端輸出或部署紀錄；對話中貼過的憑證若仍有效，建議輪替。
@@ -244,6 +244,14 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - The comparison is hidden when the earlier period was only partly recorded.
 - Dividends were only visible inside a small 「已實現（含股利）」 line: the stock card now has its own 「已領股利」, the overview a total, and the ledger row says where it is counted (`movementNote`).
 
-## 2026-12-28 stock app reminder
+## 2026-12-28 stock app updates by itself
+
+- Replaces the link that carried the trades and the reminder below. 持股總覽 has 「開股票練習本」: the link carries a connection code valid for a day (`GET /api/stock-app`, signed in). The stock app swaps it for a lasting one and from then on asks `POST /api/stock-app` when it is opened or shown again.
+- The answer is `stockAppPayload` of that account only, read with the service role and only the columns it needs. No accounts, balances, spending, notes or book names; nothing can be written. A failed table read is an error (502), never a shorter list.
+- Codes are signed, not stored (`src/lib/stock-app-code.ts`): no table, no migration, no database writes. A new `STOCK_APP_SECRET` disconnects every device.
+- Only the origin in `NEXT_PUBLIC_STOCK_APP_URL` may read the answer in a browser. If the shape of the link or the answer changes, release the stock app first.
+- `rowsOf` / `allRowsOf` moved from `push/dispatch.ts` to `src/lib/supabase/rows.ts`.
+
+## 2026-12-28 stock app reminder (replaced the same day)
 
 - The stock app only updates through the 「帶到股票練習本」 link; nothing is sent by itself. The message after saving a buy or sell now carries that button, and 持股總覽 says when this device has buys or sells it has not handed over (`stockAppMark`, stored per account in `record_stock_app_sent:<user>`; dividends, quotes and `updated_at` do not count).

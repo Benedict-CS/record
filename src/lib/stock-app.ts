@@ -1,18 +1,23 @@
 /**
- * 「帶到股票練習本」: hands the stock trades to the owner's stock app.
- *
- * The rows travel in the link itself, after the #. Browsers never send that
- * part to a server, so no backend (ours or theirs) sees them. Only stocks are
- * included: no accounts, balances, spending or notes.
+ * What the stock app (股票練習本) gets from /api/stock-app: the stock trades and
+ * what is needed to count them. No accounts, balances, spending, notes or book
+ * names.
  */
 import type { Book, Holding, StockTrade, Transaction } from "@/lib/types";
 
 export interface StockAppRows {
-  books: Book[];
-  holdings: Holding[];
-  trades: StockTrade[];
+  books: Pick<Book, "id" | "currency" | "deleted_at">[];
+  holdings: Pick<
+    Holding,
+    "id" | "book_id" | "kind" | "market" | "ticker" | "name" | "amount" | "shares" | "cost_basis" | "deleted_at"
+  >[];
+  trades: Pick<
+    StockTrade,
+    | "id" | "holding_id" | "action" | "trade_date" | "updated_at" | "shares" | "price" | "fee" | "native_fee"
+    | "total_amount" | "settlement_status" | "source_tx_id" | "deleted_at"
+  >[];
   /** `invest` transactions; only those without a filled-in trade are sent. */
-  contributions: Transaction[];
+  contributions: Pick<Transaction, "id" | "type" | "target_holding_id" | "amount" | "deleted_at">[];
 }
 
 /** Same shape as the JSON backup, cut down to what the stock app reads. */
@@ -22,8 +27,8 @@ export function stockAppPayload({ books, holdings, trades, contributions }: Stoc
     (row) => row.kind === "stock" && !row.deleted_at && liveBooks.has(row.book_id),
   );
   const stockBooks = books.filter((book) => stocks.some((row) => row.book_id === book.id));
-  // Short ids keep the link short. Trades keep their own id, so sending them
-  // again updates the rows over there instead of adding copies.
+  // Trades keep their own id, so the stock app can tell new from changed ones.
+  // The other ids mean nothing there, so they stay here.
   const bookId = new Map(stockBooks.map((row, index) => [row.id, String(index)]));
   const shortId = new Map(stocks.map((row, index) => [row.id, String(index)]));
   const liveTrades = trades.filter((row) => !row.deleted_at && shortId.has(row.holding_id));
@@ -70,49 +75,4 @@ export function stockAppPayload({ books, holdings, trades, contributions }: Stoc
         amount: row.amount,
       })),
   };
-}
-
-/**
- * Short fingerprint of the buys and sells, to notice when the stock app has
- * not been given the latest ones. Left out: dividends (it has its own), quotes
- * and `updated_at`, which change without a new trade. "" = nothing to send.
- */
-export function stockAppMark(payload: ReturnType<typeof stockAppPayload>): string {
-  const rows = payload.stock_trades
-    .filter((row) => row.action === "buy" || row.action === "sell")
-    .map((row) => JSON.stringify([
-      row.id, row.action, row.trade_date, row.shares, row.price, row.fee, row.total_amount, row.settlement_status,
-    ]))
-    .sort();
-  if (!rows.length) return "";
-  let hash = 7;
-  for (const char of rows.join()) hash = (hash * 131 + char.charCodeAt(0)) % 35184372088832;
-  return `${rows.length}-${hash.toString(36)}`;
-}
-
-async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array | null> {
-  try {
-    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  } catch {
-    return null; // Safari before 16.4 cannot compress.
-  }
-}
-
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** `#rec-1…` = deflate-raw + base64url, `#rec-0…` = base64url only. */
-export async function stockAppHref(
-  base: string,
-  payload: ReturnType<typeof stockAppPayload>,
-): Promise<string> {
-  const plain = new TextEncoder().encode(JSON.stringify(payload));
-  const packed = await deflate(plain);
-  return `${base.replace(/\/+$/, "")}/#rec-${packed ? 1 : 0}${base64Url(packed ?? plain)}`;
 }

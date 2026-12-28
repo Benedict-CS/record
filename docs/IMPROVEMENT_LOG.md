@@ -267,3 +267,10 @@
 - The link covers every book, waits for the first sync, and is rebuilt when a trade changes. No extra requests or database writes.
 - Shown only when `NEXT_PUBLIC_STOCK_APP_URL` is set.
 - `/holdings?kind=stock` opens the stock panel and scrolls to 持股總覽.
+
+## 2026-12-28 — the stock app updates by itself
+
+- 「帶到股票練習本」 had to be pressed after every trade. It is now 「開股票練習本」: pressed once, it connects the stock app, which reads new, changed and deleted trades whenever it is opened.
+- Read-only, stock trades only, one account per code. Codes are signed and not stored; the one in the link stops working after a day.
+- Requests: one small GET when the stock panel first opens, one POST when the stock app is opened or shown again (and one more six seconds later if nothing was new). No polling, no database writes.
+- The privacy page says what the connected app can read.
