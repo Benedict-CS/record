@@ -213,7 +213,7 @@ export function SyncBootBanner() {
           type="button"
           onClick={() => void retry()}
           disabled={retrying}
-          className="shrink-0 inline-flex min-h-9 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] shadow-2xs transition hover:bg-[#FEE2E2] active:scale-[0.99] disabled:opacity-60"
+          className="tap-area shrink-0 inline-flex min-h-9 items-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] shadow-2xs transition hover:bg-[#FEE2E2] active:scale-[0.99] disabled:opacity-60"
         >
           {retrying ? "重試中…" : "重試"}
         </button>

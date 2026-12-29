@@ -249,7 +249,7 @@ export function PwaUpdatePrompt() {
         <button
           type="button"
           onClick={handleDismiss}
-          className="inline-flex min-h-[38px] items-center justify-center rounded-xl px-2.5 text-xs font-medium text-[var(--muted)] transition-colors hover:text-[var(--ink)] active:scale-95"
+          className="tap-area inline-flex min-h-[38px] items-center justify-center rounded-xl px-2.5 text-xs font-medium text-[var(--muted)] transition-colors hover:text-[var(--ink)] active:scale-95"
         >
           稍後
         </button>
@@ -257,7 +257,7 @@ export function PwaUpdatePrompt() {
           type="button"
           onClick={handleApplyUpdate}
           disabled={applying}
-          className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-70"
+          className="tap-area inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] shadow-2xs hover:bg-[#D1FAE5] px-3.5 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-70"
         >
           {applying
             ? updateReady

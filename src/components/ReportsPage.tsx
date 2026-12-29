@@ -640,7 +640,7 @@ export function ReportsPage() {
                       setYear(nowYear);
                       setMonth(nowMonth);
                     }}
-                    className="inline-flex min-h-9 items-center px-3 text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
+                    className="tap-area inline-flex min-h-9 items-center px-3 text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
                   >
                     回到本月
                   </button>
@@ -649,7 +649,7 @@ export function ReportsPage() {
                   <button
                     type="button"
                     onClick={() => setYear(nowYear)}
-                    className="inline-flex min-h-9 items-center px-3 text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
+                    className="tap-area inline-flex min-h-9 items-center px-3 text-[11px] text-[var(--accent)] underline-offset-2 hover:underline"
                   >
                     回到今年
                   </button>

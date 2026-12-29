@@ -134,7 +134,7 @@ export function MonthSummary({
             <button
               type="button"
               onClick={onGoCurrent}
-              className="min-h-9 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+              className="tap-area min-h-9 px-2 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
             >
               回到今天
             </button>

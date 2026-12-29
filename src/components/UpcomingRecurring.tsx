@@ -118,7 +118,7 @@ export function UpcomingRecurring() {
         <p className="text-xs font-semibold text-[var(--ink)]">每月固定</p>
         <Link
           href="/recurring"
-          className="min-h-9 inline-flex items-center text-[11px] font-medium text-[var(--accent)] hover:underline active:scale-95"
+          className="tap-area min-h-9 inline-flex items-center text-[11px] font-medium text-[var(--accent)] hover:underline active:scale-95"
         >
           每月固定 ›
         </Link>

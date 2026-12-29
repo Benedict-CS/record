@@ -454,7 +454,7 @@ const TransactionRow = memo(function TransactionRow({
       />
       <button
         type="button"
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left"
+        className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 text-left after:absolute after:inset-x-0 after:-inset-y-1.5"
         aria-pressed={selectable ? isSelected : undefined}
         onClick={() => {
           // While selecting, the click bubbles to the row, which
@@ -1235,7 +1235,7 @@ export function TransactionList({
                     <p className="truncate font-medium text-[var(--ink)]">{trade.action === "buy" ? "買進" : trade.action === "sell" ? "賣出" : "股利"}{trade.action === "dividend" ? "" : ` ${formatShares(trade.shares)} × ${formatStockPrice(trade.price, movementDetail.quoteCurrency)}${movementDetail.quoteCurrency === "USD" ? " USD" : ""}`}</p>
                     <p className="mt-0.5 text-[var(--muted)]">金額 {formatMoney(trade.total_amount, currency)} · 費用 {formatMoney(trade.fee_twd ?? trade.fee, currency)}</p>
                   </div>
-                  <Link href={`/holdings?editStockTrade=${encodeURIComponent(trade.id)}`} className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]" onClick={() => setMovementDetail(null)}>編輯</Link>
+                  <Link href={`/holdings?editStockTrade=${encodeURIComponent(trade.id)}`} className="tap-area inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[#BFDBFE] bg-[#F0F7FF] px-3 text-xs font-semibold text-[#2563EB]" onClick={() => setMovementDetail(null)}>編輯</Link>
                 </div>
               ))}
             </div>

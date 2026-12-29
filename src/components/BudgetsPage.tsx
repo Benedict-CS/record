@@ -565,7 +565,7 @@ export function BudgetsPage() {
                       document.getElementById("budget-input-overall")?.focus();
                     });
                   }}
-                  className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
+                  className="tap-area inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
                 >
                   帶入 {formatMoney(effectiveOverallBudget.amount, currency)}
                 </button>
@@ -602,7 +602,7 @@ export function BudgetsPage() {
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void saveBudget(null)}
                   aria-label={scope === "year" ? "儲存年度總預算" : "儲存總預算"}
-                  className="inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+                  className="tap-area inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
                 >
                   {savingKey === draftKey(null) ? "…" : "儲存"}
                 </button>
@@ -721,7 +721,7 @@ export function BudgetsPage() {
                               document.getElementById(`budget-input-${category.id}`)?.focus();
                             });
                           }}
-                          className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
+                          className="tap-area inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 text-xs text-[var(--muted)] hover:text-[var(--ink)] active:scale-95"
                         >
                           帶入 {formatMoney(effective.amount, currency)}
                         </button>
@@ -765,7 +765,7 @@ export function BudgetsPage() {
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => void saveBudget(category.id)}
                           aria-label={`儲存 ${category.name} ${scope === "year" ? "年度" : ""}預算`}
-                          className="inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
+                          className="tap-area inline-flex min-h-9 shrink-0 items-center self-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-xs font-semibold text-[#0F7A5F] shadow-2xs transition hover:bg-[#D1FAE5] active:scale-[0.99] disabled:opacity-60"
                         >
                           {savingKey === key ? "…" : "儲存"}
                         </button>

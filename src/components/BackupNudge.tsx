@@ -51,7 +51,7 @@ export function BackupNudge() {
         type="button"
         onClick={() => snoozeBackupReminder()}
         aria-label="兩週後再提醒"
-        className="inline-flex min-h-10 shrink-0 items-center rounded-xl px-2 text-sm text-[var(--muted)]"
+        className="tap-area inline-flex min-h-10 shrink-0 items-center rounded-xl px-2 text-sm text-[var(--muted)]"
       >
         ×
       </button>

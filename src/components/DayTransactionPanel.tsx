@@ -125,7 +125,7 @@ export function DayTransactionPanel({
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="mt-2.5 inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
+            className="tap-area mt-2.5 inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
           >
             + 記這一天
           </button>

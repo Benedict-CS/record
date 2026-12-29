@@ -116,7 +116,7 @@ export function BorrowedField({
                     setAmountStr("");
                     onBorrowedAmountChange(null);
                   }}
-                  className="text-[var(--accent)] hover:underline"
+                  className="tap-area text-[var(--accent)] hover:underline"
                 >
                   同總額 ({formatMoney(amount, currency)})
                 </button>

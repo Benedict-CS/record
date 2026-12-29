@@ -81,7 +81,7 @@ export function DiscountField({
                 <button
                   type="button"
                   onClick={() => onDiscountAmountChange(null)}
-                  className="text-[var(--accent)] hover:underline"
+                  className="tap-area text-[var(--accent)] hover:underline"
                 >
                   清除金額
                 </button>

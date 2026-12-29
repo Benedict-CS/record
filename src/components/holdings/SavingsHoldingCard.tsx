@@ -43,7 +43,7 @@ export function SavingsHoldingCard({
         type="button"
         onClick={() => onEdit(holding)}
         aria-label={`編輯 ${holding.name}`}
-        className="block w-full rounded-lg text-left"
+        className="relative block w-full rounded-lg text-left after:absolute after:inset-x-0 after:-inset-y-1.5"
       >
         <span className="flex items-start gap-3">
           <span
