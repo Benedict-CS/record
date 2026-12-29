@@ -3,6 +3,7 @@
  * an in-memory PostgREST/Storage (a fetch stub) and in-memory local tables.
  * Nothing here touches the network or IndexedDB.
  */
+import { editHook } from "@/lib/db/edit-stamp";
 import { db } from "@/lib/db/schema";
 import { createClient } from "@/lib/supabase/client";
 
@@ -48,6 +49,12 @@ class Collection {
 
 class MemoryTable {
   rows = new Map<string, Row>();
+  constructor(private name = "") {}
+  /** Stores a change of an existing row, with the "updating" hook of schema.ts. */
+  private change(row: Row, next: Row) {
+    const extra = TABLES.includes(this.name as never) ? editHook(this.name, next as object, row as object) : {};
+    this.rows.set(row.id, structuredClone({ ...next, ...extra }));
+  }
   where(index: string) {
     return {
       equals: (key: unknown) => new Collection(this, (row) => row[index] === key),
@@ -65,7 +72,9 @@ class MemoryTable {
   bulkGet(ids: string[]) { return Promise.all(ids.map((id) => this.get(id))); }
   async put(row: Row) {
     await tick();
-    this.rows.set(row.id, structuredClone(row));
+    const old = this.rows.get(row.id);
+    if (old) this.change(old, row);
+    else this.rows.set(row.id, structuredClone(row));
   }
   add(row: Row) { return this.put(row); }
   async bulkPut(rows: Row[]) { for (const row of rows) await this.put(row); }
@@ -74,7 +83,7 @@ class MemoryTable {
     await tick();
     const row = this.rows.get(id);
     if (!row) return 0;
-    this.rows.set(id, structuredClone({ ...row, ...patch }));
+    this.change(row, { ...row, ...patch });
     return 1;
   }
   async delete(id: string) {
@@ -92,7 +101,7 @@ export function local(name: TableName) {
 /** Another device, or the same one: swap in a different set of local tables. */
 export function newDevice() {
   localTables = Object.fromEntries(
-    [...TABLES, "receipts", "sync_state"].map((name) => [name, new MemoryTable()]),
+    [...TABLES, "receipts", "sync_state"].map((name) => [name, new MemoryTable(name)]),
   );
   return switchDevice(localTables);
 }

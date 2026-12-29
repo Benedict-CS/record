@@ -2233,6 +2233,8 @@ export async function updateHolding(
   const next: Partial<Holding> = { ...patch, ...touchMeta() };
   if (patch.amount !== undefined) {
     next.amount = roundMoney(Math.max(0, patch.amount));
+    // Typed by hand: it replaces the balance instead of adding to it.
+    next.moved_from = null;
   }
   if (patch.annual_rate !== undefined) {
     next.annual_rate = Math.max(0, patch.annual_rate);

@@ -79,10 +79,13 @@ async function readOwnedRows(ownerId: string | null): Promise<Record<BackupTable
         .then((rows) => rows.filter((row) => sameOwner(row.user_id, ownerId))),
     ),
   );
-  return Object.fromEntries(BACKUP_TABLES.map((key, i) => [key, lists[i]])) as Record<
+  const rows = Object.fromEntries(BACKUP_TABLES.map((key, i) => [key, lists[i]])) as Record<
     BackupTable,
     SyncMeta[]
   >;
+  // Only the next upload of this device needs it.
+  for (const row of rows.holdings as Array<{ moved_from?: unknown }>) delete row.moved_from;
+  return rows;
 }
 
 /**
@@ -198,6 +201,9 @@ export async function importBackup(
     const local = await readOwnedRows(ownerId);
     const receiptIds = new Set((await db.receipts.toCollection().primaryKeys()) as string[]);
     const { plan } = buildPlan(json, local, receiptIds, effectiveMode, deleteExtras);
+    // A restored balance replaces the one in the cloud, like one typed by hand.
+    const here = new Set(local.holdings.map((row) => row.id));
+    for (const row of plan.writes.holdings) if (here.has(row.id)) row.moved_from = null;
     for (const key of BACKUP_TABLES) {
       const writes = plan.writes[key];
       if (writes.length) await tableOf(key).bulkPut(writes as unknown as SyncMeta[]);

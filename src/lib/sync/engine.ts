@@ -18,6 +18,7 @@ import {
   pullIsFresh,
   takePullPage,
 } from "@/lib/sync/pull-page";
+import { entryMoves, followPulled, joinBalances, tradeMoves } from "@/lib/sync/balance-merge";
 import { emptyTwinHoldings, lastEditedBefore } from "@/lib/sync/legacy-cleanup";
 import { withTabLockOrSkip } from "@/lib/sync/tab-lock";
 import {
@@ -223,11 +224,12 @@ function formatSyncError(error: unknown, context?: string): string {
   return `${prefix}同步失敗，請稍後再試`;
 }
 
-function stripSyncStatus<T extends { sync_status: SyncStatus }>(
+function stripSyncStatus<T extends { sync_status: SyncStatus; moved_from?: string | null }>(
   row: T,
-): Omit<T, "sync_status"> {
-  const { sync_status, ...rest } = row;
-  void sync_status; // Pulled out of the object only to discard it.
+): Omit<T, "sync_status" | "moved_from"> {
+  const { sync_status, moved_from, ...rest } = row;
+  void sync_status; // Both pulled out of the object only to discard them.
+  void moved_from;
   return rest;
 }
 
@@ -637,9 +639,11 @@ async function mergeRemoteCategoriesRows(remoteRows: CloudCategory[]) {
 }
 
 /** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
-function mergeRemoteTransactions(remoteRows: CloudTransaction[]) {
-  return db.transaction("rw", db.transactions, db.receipts, () =>
-    mergeRemoteTransactionsRows(remoteRows),
+function mergeRemoteTransactions(remoteRows: CloudTransaction[], holdings: CloudHolding[]) {
+  return db.transaction("rw", db.transactions, db.receipts, db.holdings, () =>
+    followPulled(db.transactions, remoteRows, holdings, entryMoves, () =>
+      mergeRemoteTransactionsRows(remoteRows),
+    ),
   );
 }
 
@@ -1078,8 +1082,12 @@ async function mergeRemoteHoldingsRows(remoteRows: CloudHolding[]) {
 }
 
 /** Read-compare-write in one transaction so a local edit cannot slip in between and be overwritten. */
-function mergeRemoteStockTrades(remoteRows: CloudStockTrade[]) {
-  return db.transaction("rw", db.stock_trades, () => mergeRemoteStockTradesRows(remoteRows));
+function mergeRemoteStockTrades(remoteRows: CloudStockTrade[], holdings: CloudHolding[]) {
+  return db.transaction("rw", db.stock_trades, db.holdings, () =>
+    followPulled(db.stock_trades, remoteRows, holdings, tradeMoves, () =>
+      mergeRemoteStockTradesRows(remoteRows),
+    ),
+  );
 }
 
 async function mergeRemoteStockTradesRows(remoteRows: CloudStockTrade[]) {
@@ -1243,7 +1251,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
   await mergeRemoteBooks(books as CloudBook[]);
   await mergeRemoteAccounts(accounts as CloudAccount[]);
   await mergeRemoteCategories(categories as CloudCategory[]);
-  await mergeRemoteTransactions(transactions as CloudTransaction[]);
+  await mergeRemoteTransactions(transactions as CloudTransaction[], holdings as CloudHolding[]);
   await mergeRemoteBudgets(budgets as CloudBudget[]);
   await mergeRemoteTemplates(templates as CloudTemplate[]);
   await mergeRemoteHoldings(holdings as CloudHolding[]);
@@ -1251,7 +1259,7 @@ async function pullAll(userId: string, options: PullOptions = {}) {
     await mergeRemoteRecurring(recurringResult as CloudRecurringRule[]);
   }
   if (stockTradesResult) {
-    await mergeRemoteStockTrades(stockTradesResult as CloudStockTrade[]);
+    await mergeRemoteStockTrades(stockTradesResult as CloudStockTrade[], holdings as CloudHolding[]);
     if (typeof localStorage !== "undefined") {
       safeStorage.set(stockBootFlag, "1");
     }
@@ -1276,8 +1284,16 @@ const refusedVersions = new Set<string>();
 
 async function pushPending(
   userId: string,
+  /** Everything in the cloud was read just now. */
+  complete = false,
 ): Promise<{ schemaGap: SchemaGap; staleSkipped: boolean }> {
   const supabase = createClient();
+
+  // First: the balances read below already contain what other devices moved.
+  if (!(await joinBalances(supabase, userId, complete, (row) => mergeRemoteHoldingsRows([row])))) {
+    await db.sync_state.update(syncStateKey(userId), { last_full_pull_at: null });
+    return { schemaGap: null, staleSkipped: true };
+  }
 
   const [books, accounts, categories, transactions, budgets, templates, holdings, recurringRules, stockTrades] =
     await Promise.all([
@@ -1977,7 +1993,7 @@ async function runSyncOnce(options: RunSyncOptions): Promise<void> {
     }
 
     await pushLocalReceipts(supabase, user.id);
-    const { schemaGap, staleSkipped } = await pushPending(user.id);
+    const { schemaGap, staleSkipped } = await pushPending(user.id, full);
     await pullMissingReceipts(supabase, user.id);
     const syncState = await db.sync_state.get(syncStateKey(user.id));
     await db.sync_state.put({

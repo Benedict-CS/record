@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { laterEditStamp } from "@/lib/db/edit-stamp";
+import { editHook } from "@/lib/db/edit-stamp";
 import type {
   Account,
   Book,
@@ -541,10 +541,7 @@ export class RecordDB extends Dexie {
       "books", "accounts", "categories", "transactions", "budgets",
       "templates", "holdings", "recurring_rules", "stock_trades",
     ]) {
-      this.table(name).hook("updating", (changes, _id, row) => {
-        const updated_at = laterEditStamp(changes, row);
-        return updated_at ? { updated_at } : undefined;
-      });
+      this.table(name).hook("updating", (changes, _id, row) => editHook(name, changes, row));
     }
   }
 }

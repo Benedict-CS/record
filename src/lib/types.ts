@@ -327,6 +327,8 @@ export interface Holding extends SyncMeta {
   /** Per-stock monthly buy schedule and target budget. */
   buy_schedule_days?: number[];
   monthly_budget?: number;
+  /** This device only, while a balance waits for its upload: see balanceStart(). */
+  moved_from?: string | null;
 }
 
 export type CloudHolding = Omit<Holding, "sync_status">;

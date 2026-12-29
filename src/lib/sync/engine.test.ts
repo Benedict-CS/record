@@ -3,6 +3,7 @@ import {
   pulledAgo, resetCloud, row, seedCloud, tx, switchDevice, uuid,
 } from "./test-cloud";
 import { getSyncStatus, runSync, startSyncListeners, waitForSyncIdle } from "./engine";
+import { createTransaction, softDeleteTransaction, updateHolding, updateTransaction } from "@/lib/db/crud";
 import { createStockTrade, resyncStockHoldings, updateStockMarketPrice } from "@/lib/db/stock-trades";
 import { setOwnerId } from "@/lib/db/owner";
 import { postDueRecurring } from "@/lib/db/recurring-post";
@@ -359,6 +360,76 @@ const scenarios: Record<string, () => Promise<void>> = {
     network.onLine = false;
     await postDueRecurring(BOOK, "2026-12-29");
     assert(local("holdings").get(bank)!.amount === 4000, "offline it waits for the entry");
+  },
+
+  async "a bank balance keeps what two devices recorded without knowing of each other"() {
+    const bank = uuid(20);
+    const account = uuid(21);
+    const devices: Record<string, ReturnType<typeof newDevice>> = {};
+    const onDevice = (name: string) => {
+      switchDevice(devices[name]);
+      localStorage.setItem("ledger_client_id", name);
+    };
+    const begin = async () => {
+      resetCloud();
+      seedCloud();
+      const old = ago(48 * HOUR);
+      cloud.tables.accounts.set(account, row(account, old, { name: "銀行", type: "bank", sort_order: 1 }));
+      cloud.tables.holdings.set(bank, row(bank, old, { name: "活存", kind: "savings", amount: 1000 }));
+      for (const name of ["pc", "phone"]) {
+        devices[name] = newDevice();
+        onDevice(name);
+        await sync();
+      }
+    };
+    const spend = (amount: number, type: "expense" | "income" = "expense") =>
+      createTransaction(BOOK, {
+        type, amount, date: "2026-12-29", note: "", account_id: account, category_id: null, holding_id: bank,
+      });
+    const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+    const settle = async (expected: number, label: string) => {
+      for (const name of ["pc", "phone", "pc", "phone"]) {
+        onDevice(name);
+        pulledAgo(HOUR);
+        await sync();
+      }
+      for (const name of ["pc", "phone"]) {
+        onDevice(name);
+        const here = local("holdings").get(bank)!;
+        assert(here.amount === expected, `${label}: ${name} ${here.amount}, expected ${expected}`);
+        assert(here.sync_status === "synced" && !here.moved_from, `${label}: ${name} has nothing waiting`);
+      }
+      const there = cloud.tables.holdings.get(bank)!;
+      assert(there.amount === expected && !("moved_from" in there), `${label}: cloud ${there.amount}`);
+    };
+
+    for (const [first, second] of [["pc", "phone"], ["phone", "pc"]]) {
+      await begin();
+      onDevice("pc"); await spend(100); await later();
+      onDevice("phone"); await spend(50); await spend(20, "income");
+      // The later entry may also be the first to arrive.
+      onDevice(first); await sync();
+      onDevice(second); await sync();
+      await settle(870, `${first} first`);
+      // Afterwards both go on as usual.
+      onDevice("pc"); await spend(70); await sync();
+      await settle(800, "the next entry");
+    }
+
+    await begin();
+    onDevice("pc"); const mine = (await spend(100))!; await sync();
+    await settle(900, "one entry");
+    onDevice("phone"); await updateTransaction(mine.id, { amount: 130 }); await later();
+    onDevice("pc"); await spend(50); await sync();
+    await settle(820, "a corrected entry");
+    onDevice("phone"); await softDeleteTransaction(mine.id); await later();
+    onDevice("pc"); await spend(10); await sync();
+    await settle(940, "a deleted entry");
+
+    // A balance typed from the bank's own figure is the balance.
+    onDevice("phone"); await spend(40); await sync(); await later();
+    onDevice("pc"); await updateHolding(bank, { amount: 700 }); await sync();
+    await settle(700, "typed by hand");
   },
 
   async "an unchanged ledger costs one incremental pull and no writes"() {
