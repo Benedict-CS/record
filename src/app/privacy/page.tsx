@@ -36,6 +36,9 @@ export default function PrivacyPage() {
             的資料庫，並且只屬於這個帳號。別人登入自己的帳號看不到你的列。未登入時記在這台的帳，不會在你登入時自動變成這個帳號的資料。
           </p>
           <p className="mt-1.5 text-[var(--muted)]">
+            登入時設定的通知（時間和選項），以及這台裝置收通知用的位址，也會存在這個帳號裡，沒打開記帳本時才收得到。
+          </p>
+          <p className="mt-1.5 text-[var(--muted)]">
             為了避免資料不見，登入的帳號每週會自動備份一份（含收據照片，留最近 12
             份），每個月底也會記下當天的總資產，好畫走勢圖。兩者都放在 Vercel
             的私人儲存空間，不對外公開。
@@ -54,7 +57,7 @@ export default function PrivacyPage() {
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
           <h2 className="text-sm font-medium">只留在這台的東西</h2>
           <p className="mt-1.5 text-[var(--muted)]">
-            記帳提醒的時間存在這台裝置。你若允許瀏覽器通知，許可也只在這台。你自己下載的
+            沒有登入時，通知的設定只存在這台裝置。瀏覽器的通知許可也只在這台。你自己下載的
             JSON 備份在你的檔案裡，刪帳號不會刪那些檔案。
           </p>
         </section>
@@ -75,7 +78,7 @@ export default function PrivacyPage() {
             <Link href="/delete-account" className="text-[var(--accent)] underline-offset-2 hover:underline">
               刪除帳號
             </Link>{" "}
-            把雲端帳號、雲端帳目、自動備份和每個月底的總資產刪掉，同時清掉這台裝置上這個帳號的紀錄。不能復原。
+            把雲端帳號、雲端帳目、通知設定、自動備份和每個月底的總資產刪掉，同時清掉這台裝置上這個帳號的紀錄。不能復原。
           </p>
           <p className="mt-1.5 text-[var(--muted)]">
             其他手機或電腦上已經下載的副本不會跟著消失，請到那些裝置清除這個網站的資料。沒登入時記在這台的帳會留下。
