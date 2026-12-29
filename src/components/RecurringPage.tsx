@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ListSkeleton } from "@/components/Skeleton";
@@ -850,13 +850,13 @@ export function RecurringPage({
         ＋ 新增每月固定
       </button>
       {list}
-      <BottomSheet
+      <FormSheet
         open={sheetOpen}
         onClose={closeSheet}
         title={editingId ? "修改每月固定" : "新增每月固定"}
       >
         {form}
-      </BottomSheet>
+      </FormSheet>
     </div>
   );
 

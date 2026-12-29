@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { roundMoney } from "@/lib/calculator";
 import type { CreditCardAccountDebt } from "@/lib/credit-card";
 import { payCreditCardBill } from "@/lib/db/crud";
@@ -145,7 +145,7 @@ export function PayCreditCardSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open={open}
       onClose={onClose}
       title="繳信用卡費"
@@ -319,6 +319,6 @@ export function PayCreditCardSheet({
           {submitting ? "處理中…" : "確認銀行已扣款"}
         </button>
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

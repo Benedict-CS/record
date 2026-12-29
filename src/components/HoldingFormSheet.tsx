@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { useBook } from "@/components/BookProvider";
 import { COMPOUNDING_OPTIONS, HOLDING_KINDS } from "@/lib/holding-kinds";
 import { formatMoney, todayLocal } from "@/lib/format";
@@ -131,7 +131,7 @@ export function HoldingFormSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open={open}
       onClose={onClose}
       title={holding ? "編輯資產" : "新增存款／股票"}
@@ -323,6 +323,6 @@ export function HoldingFormSheet({
           </div>
         ) : null}
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

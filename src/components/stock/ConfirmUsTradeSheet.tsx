@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { useBook } from "@/components/BookProvider";
 import { useToast } from "@/components/ToastProvider";
 import { defaultFundingHoldingId, fieldClass, labelClass, softBlue } from "@/components/stock/styles";
@@ -71,7 +71,7 @@ export function ConfirmUsTradeSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open
       onClose={onClose}
       title={`確認實際${verb}`}
@@ -115,6 +115,6 @@ export function ConfirmUsTradeSheet({
           {busy ? "儲存中…" : isSell ? "確認入帳" : "確認實扣"}
         </button>
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

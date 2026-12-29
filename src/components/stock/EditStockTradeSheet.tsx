@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -212,7 +212,7 @@ export function EditStockTradeSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open
       onClose={onClose}
       title={`編輯交易 · ${holding?.ticker || holding?.name || "股票"}`}
@@ -348,6 +348,6 @@ export function EditStockTradeSheet({
         </button>
       </div>
     </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

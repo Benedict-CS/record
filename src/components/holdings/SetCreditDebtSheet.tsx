@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { roundMoney } from "@/lib/calculator";
 import { statementDueDate, type CreditCardAccountDebt } from "@/lib/credit-card";
 import { setCreditCardPendingDebt } from "@/lib/db/crud";
@@ -97,7 +97,7 @@ export function SetCreditDebtSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open={open}
       onClose={onClose}
       title="校正卡費"
@@ -189,6 +189,6 @@ export function SetCreditDebtSheet({
           {submitting ? "儲存中…" : "儲存（不扣存款）"}
         </button>
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

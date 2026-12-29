@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { useBook } from "@/components/BookProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -252,7 +252,7 @@ export function NewStockTradeSheet({
       : settlementCopy(action, settlementDate, selectedBankName);
 
   return (
-    <BottomSheet open onClose={onClose} title={tradeTitle} description={tradeDescription}>
+    <FormSheet open onClose={onClose} title={tradeTitle} description={tradeDescription}>
       <form onSubmit={(event) => void submitTrade(event)} className="space-y-3">
         {isUs && action === "buy" ? (
           <div className="grid grid-cols-2 gap-2">
@@ -515,6 +515,6 @@ export function NewStockTradeSheet({
           {busy ? "儲存中…" : "儲存交易"}
         </button>
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

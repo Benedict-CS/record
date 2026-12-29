@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import { currencyLabel } from "@/lib/format";
 import type { Book, BookCurrency } from "@/lib/types";
 
@@ -57,7 +57,7 @@ export function BookFormSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open={open}
       onClose={onClose}
       title={isEdit ? "重新命名帳本" : "新增帳本"}
@@ -121,6 +121,6 @@ export function BookFormSheet({
           {saving ? "儲存中…" : isEdit ? "儲存" : "建立帳本"}
         </button>
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }

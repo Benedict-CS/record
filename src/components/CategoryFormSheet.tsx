@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { BottomSheet } from "@/components/BottomSheet";
+import { FormSheet } from "@/components/FormSheet";
 import {
   CATEGORY_ICON_SLUGS,
   CategoryIcon,
@@ -135,7 +135,7 @@ export function CategoryFormSheet({
   }
 
   return (
-    <BottomSheet
+    <FormSheet
       open={open}
       onClose={onClose}
       title={isEdit ? "編輯分類" : "新增分類"}
@@ -286,6 +286,6 @@ export function CategoryFormSheet({
 
         {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
       </form>
-    </BottomSheet>
+    </FormSheet>
   );
 }
