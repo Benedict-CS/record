@@ -16,7 +16,7 @@ import {
   updateRecurringRule,
 } from "@/lib/db/recurring-post";
 import { db } from "@/lib/db/schema";
-import { formatMoney, todayLocal } from "@/lib/format";
+import { formatMoney, formatMonthDay, todayLocal } from "@/lib/format";
 import {
   isMonth,
   MAX_SCHEDULED_MONTHS,
@@ -54,15 +54,15 @@ function NextDueLine({ rule }: { rule: RecurringRule }) {
   if (!next) return null;
   return (
     <p className="mt-1 text-xs tabular-nums text-[var(--ink)]">
-      下次 {next.date.slice(5).replace("-", "/")} · {upcomingChargeLabel(next.daysUntil)}
+      下次 {formatMonthDay(next.date)} · {upcomingChargeLabel(next.daysUntil)}
     </p>
   );
 }
 
-/** "2026-12" → "2026年12月"; anything else passes through unchanged. */
+/** "2026-12" → "2026 年 12 月", kept on one line; anything else passes through unchanged. */
 function formatMonth(value: string): string {
   const match = /^(\d{4})-(\d{2})$/.exec(value);
-  return match ? `${match[1]}年${Number(match[2])}月` : value;
+  return match ? `${match[1]}\u00a0年\u00a0${Number(match[2])}\u00a0月` : value;
 }
 
 /** Due now and not yet posted for the current period. */
@@ -199,7 +199,7 @@ export function RecurringPage({
         });
         if (next && next.daysUntil > 0) {
           show(
-            `${rule.name} 尚未到扣款日（${next.date.slice(5).replace("-", "/")}）`,
+            `${rule.name} 尚未到扣款日（${formatMonthDay(next.date)}）`,
             { variant: "info" },
           );
         } else {
@@ -853,7 +853,7 @@ export function RecurringPage({
       <FormSheet
         open={sheetOpen}
         onClose={closeSheet}
-        title={editingId ? "修改每月固定" : "新增每月固定"}
+        title={editingId ? "編輯每月固定" : "新增每月固定"}
       >
         {form}
       </FormSheet>

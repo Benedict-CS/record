@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBook } from "@/components/BookProvider";
 import { useToast } from "@/components/ToastProvider";
-import { formatMoney, todayLocal } from "@/lib/format";
+import { formatMoney, formatMonthDay, todayLocal } from "@/lib/format";
 import { useAccounts, useRecurringRules } from "@/lib/hooks/useLedgerData";
 import { nextUpcomingCharge, upcomingChargeLabel } from "@/lib/recurring";
 import { postDueRecurring } from "@/lib/db/recurring-post";
@@ -93,7 +93,7 @@ export function UpcomingRecurring() {
           );
         } else if (next.daysUntil > 0) {
           show(
-            `${rule.name} 尚未到扣款日（${next.date.slice(5).replace("-", "/")}）`,
+            `${rule.name} 尚未到扣款日（${formatMonthDay(next.date)}）`,
             { variant: "info" },
           );
         } else {
