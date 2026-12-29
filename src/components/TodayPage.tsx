@@ -7,7 +7,7 @@ import { useBook } from "@/components/BookProvider";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { TransactionList } from "@/components/TransactionList";
 import { monthSummary } from "@/lib/db/crud";
-import { formatDayHeading, formatMoney } from "@/lib/format";
+import { formatDayHeading, formatMoney, signedMoney } from "@/lib/format";
 import {
   useAccounts,
   useCategories,
@@ -55,7 +55,7 @@ export function TodayPage() {
               <div className="min-w-0 rounded-xl bg-[var(--paper)] px-2 py-2">
                 <p className="text-[11px] text-[var(--muted)]">結餘</p>
                 <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">
-                  {formatMoney(periodBalance(summary), currency)}
+                  {signedMoney(periodBalance(summary), currency)}
                 </p>
               </div>
             </div>

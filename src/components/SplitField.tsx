@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatMoney } from "@/lib/format";
+import { MINUS, formatMoney } from "@/lib/format";
 import { fillFriendNames, friendLabel, nextFriendName } from "@/lib/split-draft";
 import {
   normalizeSplitName,
@@ -301,7 +301,7 @@ export function SplitField({
               <div className="flex items-center justify-between text-emerald-700">
                 <span>已收到（從花費扣除）</span>
                 <span className="tabular-nums font-medium">
-                  -{formatMoney(settledSum, currency)}
+                  {MINUS}{formatMoney(settledSum, currency)}
                 </span>
               </div>
             ) : null}

@@ -6,6 +6,7 @@ import {
   monthlyProjection,
   yearlyInterest,
 } from "./interest";
+import { formatMoney, signedMoney } from "./format";
 import type { Holding } from "./types";
 
 function assert(condition: unknown, label: string): asserts condition {
@@ -93,5 +94,11 @@ assert(toAmountValue("10+") === null, "incomplete expression");
 assert(toAmountValue("50-80") === null, "a negative result cannot be saved");
 assert(toAmountValue("0.1+0.2") === 0.3, "binary cents round to 0.30");
 assert(toAmountValue("10/3") === 3.33, "division rounds to cents");
+
+// One minus sign in the whole app, also where a negative amount goes through formatMoney.
+assert(formatMoney(-1234) === "−$1,234", "negative TWD uses the typographic minus");
+assert(formatMoney(-12.5, "MYR") === "−RM\u00a012.50", "negative MYR uses it too");
+assert(signedMoney(-1234) === formatMoney(-1234), "both ways of writing it look the same");
+assert(formatMoney(1234) === "$1,234" && signedMoney(1234) === "+$1,234", "positive amounts are unchanged");
 
 console.log("money tests passed");

@@ -62,12 +62,12 @@ assert(
 
 assert(
   splitsSummary(300, parseSplits([{ name: "阿明", amount: 100 }])) ===
-    "分帳待還 100 (阿明) · 自己 200",
+    "分帳待還 $100 (阿明) · 自己 $200",
   "one friend pending summary",
 );
 assert(
   splitsSummary(300, parseSplits([{ name: "阿明", amount: 100, settled: true }])) ===
-    "分帳已全還 · 自己 200",
+    "分帳已全還 · 自己 $200",
   "all settled summary",
 );
 assert(
@@ -77,8 +77,18 @@ assert(
       { name: "阿明", amount: 100, settled: true },
       { name: "小華", amount: 150, settled: false },
     ]),
-  ) === "待還 150 (小華) · 已還 100 · 自己 250",
+  ) === "待還 $150 (小華) · 已還 $100 · 自己 $250",
   "partial settled summary",
+);
+assert(
+  splitsSummary(12000, parseSplits([{ name: "阿明", amount: 3000 }])) ===
+    "分帳待還 $3,000 (阿明) · 自己 $9,000",
+  "large amounts have separators like every other amount",
+);
+assert(
+  splitsSummary(100, parseSplits([{ name: "阿明", amount: 23.6 }]), "MYR") ===
+    "分帳待還 RM 23.60 (阿明) · 自己 RM 76.40".replaceAll("RM ", "RM\u00a0"),
+  "amounts carry the ledger's currency",
 );
 
 console.log("split.test.ts ok");

@@ -1,4 +1,5 @@
 import { roundMoney } from "./calculator";
+import { formatMoney, type MoneyCurrency } from "./format";
 import type { SplitShare } from "./types";
 
 export const SPLIT_NAME_MAX = 20;
@@ -84,12 +85,14 @@ export function deductionsOverAmount(
   return roundMoney(reimb + splitTotal(splits)) > roundMoney(amount) + 0.001;
 }
 
+/** `amount`: what was paid, less a reimbursement that has arrived. */
 export function splitsSummary(
   amount: number,
   splits: SplitShare[] | null | undefined,
+  currency?: MoneyCurrency,
 ): string | null {
   if (!splits?.length) return null;
-  const self = splitSelfPay(amount, splits);
+  const self = formatMoney(splitSelfPay(amount, splits), currency);
   const pending = splits.filter((row) => !row.settled);
   const settled = splits.filter((row) => row.settled);
 
@@ -98,8 +101,8 @@ export function splitsSummary(
   }
   if (settled.length === 0) {
     const names = pending.map((row) => row.name).join("、");
-    return `分帳待還 ${splitPendingTotal(splits)} (${names}) · 自己 ${self}`;
+    return `分帳待還 ${formatMoney(splitPendingTotal(splits), currency)} (${names}) · 自己 ${self}`;
   }
   const pendingNames = pending.map((row) => row.name).join("、");
-  return `待還 ${splitPendingTotal(splits)} (${pendingNames}) · 已還 ${splitSettledTotal(splits)} · 自己 ${self}`;
+  return `待還 ${formatMoney(splitPendingTotal(splits), currency)} (${pendingNames}) · 已還 ${formatMoney(splitSettledTotal(splits), currency)} · 自己 ${self}`;
 }

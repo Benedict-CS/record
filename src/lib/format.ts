@@ -1,5 +1,8 @@
 export type MoneyCurrency = "TWD" | "MYR" | string;
 
+/** Typographic minus used for every outgoing amount (never an ASCII hyphen). */
+export const MINUS = "−";
+
 export function formatMoney(
   value: number,
   currency: MoneyCurrency = "TWD",
@@ -9,11 +12,8 @@ export function formatMoney(
     style: "currency",
     currency: code,
     maximumFractionDigits: code === "MYR" ? 2 : 0,
-  }).format(value);
+  }).format(value).replace("-", MINUS);
 }
-
-/** Typographic minus used for every outgoing amount (never an ASCII hyphen). */
-export const MINUS = "−";
 
 /**
  * Money with an explicit sign: "+$1,200" / "−$1,200" / "$0".

@@ -233,10 +233,6 @@ const TransactionRow = memo(function TransactionRow({
   const reimbReceived =
     reimbAmount != null &&
     tx.reimbursement_status === "received";
-  const selfPay =
-    reimbAmount != null
-      ? Math.max(0, tx.amount - reimbAmount)
-      : null;
   const isSplit = tx.type === "expense" && Boolean(tx.splits?.length);
   const splitSettled = isSplit ? splitSettledTotal(tx.splits) : 0;
   const splitPendingRows = isSplit
@@ -335,7 +331,11 @@ const TransactionRow = memo(function TransactionRow({
           ? `已還給 ${borrowedPayerName}`
           : null,
         discountSrc ? `${discountSrc}折抵` : null,
-        splitsSummary(tx.amount, tx.splits ?? null),
+        splitsSummary(
+          tx.amount - (reimbReceived ? (reimbAmount ?? 0) : 0),
+          tx.splits ?? null,
+          currency,
+        ),
       ].filter(Boolean);
 
   // One pending action inline; everything else (incl. undo) lives in ⋯.
@@ -484,13 +484,9 @@ const TransactionRow = memo(function TransactionRow({
           <span className="text-sm font-semibold tabular-nums">
             {amountText}
           </span>
-          {reimbReceived && selfPay != null ? (
+          {reimbReceived || splitSettled > 0 ? (
             <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
               實付 {formatMoney(tx.amount, currency)}
-            </span>
-          ) : splitSettled > 0 ? (
-            <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
-              原付 {formatMoney(tx.amount, currency)}
             </span>
           ) : discounted ? (
             <span className="text-[10px] font-normal tabular-nums text-[var(--muted)] no-underline">
