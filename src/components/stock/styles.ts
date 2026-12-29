@@ -15,6 +15,7 @@ export const tabUnselected = "border border-[#E2E8F0] bg-white/80 font-medium te
 
 /** 複委託 (US) settles in TWD the next business day; Taiwan stocks are T+2. */
 export function settlementDateFor(holding: Pick<Holding, "market"> | null | undefined, tradeDate: string) {
+  if (!tradeDate) return ""; // The date field was cleared.
   return holding?.market === "US" ? usSettlementDate(tradeDate) : defaultSettlementDate(tradeDate);
 }
 

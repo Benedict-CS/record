@@ -5,7 +5,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { useBook } from "@/components/BookProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
-import { defaultFundingHoldingId, fieldClass, labelClass, undoPill } from "@/components/stock/styles";
+import { defaultFundingHoldingId, fieldClass, labelClass, settlementDateFor, undoPill } from "@/components/stock/styles";
 import { roundMoney } from "@/lib/calculator";
 import {
   settleStockTrade,
@@ -53,7 +53,15 @@ export function EditStockTradeSheet({
   const [editNativeTax, setEditNativeTax] = useState(String(trade.native_tax ?? 0));
   const [editActualTwd, setEditActualTwd] = useState(String(trade.total_amount));
   const [editDate, setEditDate] = useState(trade.trade_date);
-  const [editSettlementDate, setEditSettlementDate] = useState(trade.settlement_date ?? trade.trade_date);
+  // The settlement day moves with the trade day until it is set by hand. Dividends and
+  // US trades recorded with the real amount have one day for both.
+  const storedSettlementDate = trade.settlement_date ?? trade.trade_date;
+  const settlementAfter = (date: string) =>
+    storedSettlementDate === trade.trade_date ? date : settlementDateFor(holding, date);
+  const [editSettlementDate, setEditSettlementDate] = useState(storedSettlementDate);
+  const [ownSettlementDate, setOwnSettlementDate] = useState(
+    () => settlementAfter(trade.trade_date) !== storedSettlementDate,
+  );
   const [editFundedByDividend, setEditFundedByDividend] = useState(Boolean(trade.funded_by_dividend));
   const editFx = trade.fx_rate ?? book?.stock_usd_twd_rate ?? 0;
   const [busy, setBusy] = useState(false);
@@ -283,13 +291,32 @@ export function EditStockTradeSheet({
 
       <div className="grid grid-cols-2 gap-2">
         <label className={labelClass}>
-          成交日期
-          <input type="date" required max={trade.trade_date > today ? trade.trade_date : today} value={editDate} onChange={(event) => setEditDate(event.target.value)} className={`${fieldClass} mt-1`} />
+          {trade.action === "dividend" ? "入帳日期" : "成交日期"}
+          <input
+            type="date"
+            required
+            max={trade.trade_date > today ? trade.trade_date : today}
+            value={editDate}
+            onChange={(event) => {
+              setEditDate(event.target.value);
+              if (!ownSettlementDate) setEditSettlementDate(settlementAfter(event.target.value));
+            }}
+            className={`${fieldClass} mt-1`}
+          />
         </label>
         {trade.action !== "dividend" ? (
           <label className={labelClass}>
             交割日期
-            <input type="date" required value={editSettlementDate} onChange={(event) => setEditSettlementDate(event.target.value)} className={`${fieldClass} mt-1`} />
+            <input
+              type="date"
+              required
+              value={editSettlementDate}
+              onChange={(event) => {
+                setOwnSettlementDate(true);
+                setEditSettlementDate(event.target.value);
+              }}
+              className={`${fieldClass} mt-1`}
+            />
           </label>
         ) : null}
       </div>
