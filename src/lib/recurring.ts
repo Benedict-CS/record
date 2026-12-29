@@ -46,6 +46,26 @@ export function scheduledMonthCount(startMonth: string, endMonth: string): numbe
 }
 
 /**
+ * How many months saving this range would record at once. Later months wait for
+ * their day, and months the rule has already posted are not written again.
+ */
+export function monthsToCatchUp(input: {
+  startMonth: string;
+  endMonth: string;
+  today: string;
+  /** The rule as it is stored, when it is being edited. */
+  stored?: { start_month: string; last_posted: string | null };
+}): number {
+  const thisMonth = input.today.slice(0, 7);
+  const { stored } = input;
+  const posted = new Set(
+    stored?.last_posted ? monthSpan(stored.start_month, stored.last_posted) : [],
+  );
+  const last = input.endMonth < thisMonth ? input.endMonth : thisMonth;
+  return monthSpan(input.startMonth, last).filter((month) => !posted.has(month)).length;
+}
+
+/**
  * Months that should get a row, oldest first.
  * A month is only included once its due day has arrived (today >= due date).
  * With an end month, months after endMonth are skipped.

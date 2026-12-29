@@ -1,6 +1,7 @@
 import {
   dueDate,
   monthSpan,
+  monthsToCatchUp,
   nextUpcomingCharge,
   periodsDue,
   recurringExpenseRowsMissing,
@@ -16,6 +17,15 @@ function assert(condition: unknown, label: string): asserts condition {
 assert(dueDate(2026, 2, 31) === "2026-02-28", "February clamps day 31");
 assert(dueDate(2024, 2, 31) === "2024-02-29", "leap February clamps day 31");
 assert(dueDate(2026, 10, 1) === "2026-10-01", "day 1 stays the first");
+
+const catchUpCount = (startMonth: string, endMonth: string, last_posted: string | null = null) =>
+  monthsToCatchUp({
+    startMonth, endMonth, today: "2026-12-29", stored: { start_month: "2024-01", last_posted },
+  });
+assert(catchUpCount("2026-12", "2029-11") === 1, "36 instalments from this month record one now");
+assert(catchUpCount("2024-01", "2026-12") === 36, "three past years at once are 36 months");
+assert(catchUpCount("2024-01", "2026-11", "2026-12") === 0, "an old rule can be given an end month");
+assert(catchUpCount("2023-06", "2026-12", "2026-12") === 7, "only the months added in front count");
 
 const waiting = periodsDue({
   startMonth: "2026-10",

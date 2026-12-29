@@ -20,6 +20,7 @@ import { formatMoney, todayLocal } from "@/lib/format";
 import {
   isMonth,
   MAX_SCHEDULED_MONTHS,
+  monthsToCatchUp,
   nextUpcomingCharge,
   scheduledMonthCount,
   upcomingChargeLabel,
@@ -274,7 +275,10 @@ export function RecurringPage({
         setError("結束月份不能早於開始月份");
         return;
       }
-      if (span > MAX_SCHEDULED_MONTHS) {
+      const backlog = monthsToCatchUp({
+        startMonth, endMonth, today: todayLocal(), stored: editingRule,
+      });
+      if (backlog > MAX_SCHEDULED_MONTHS) {
         setError(`一次最多先記 ${MAX_SCHEDULED_MONTHS} 個月`);
         return;
       }
