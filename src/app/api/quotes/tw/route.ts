@@ -12,6 +12,26 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 /**
+ * 盤中: last trades from 證交所即時行情. In mid-session some of its connections never
+ * answer while others need 3 to 7 seconds, so a silent one is given up and asked again.
+ */
+async function fetchTwLive(codes: string[]) {
+  for (const limit of [7_000, 12_000]) {
+    try {
+      const response = await fetch(twseLiveUrl(codes), {
+        cache: "no-store",
+        headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (Record app)" },
+        signal: AbortSignal.timeout(limit),
+      });
+      if (response.ok) return markLiveToday(parseTwseLive(await response.json(), codes), "TW");
+    } catch {
+      // Timed out or not readable.
+    }
+  }
+  return [];
+}
+
+/**
  * GET /api/quotes/tw?codes=0050,0056 → latest TWSE closing quotes.
  * CDN-cached (see closeCacheControl); no Supabase access, no secrets.
  */
@@ -31,23 +51,13 @@ export async function GET(request: Request) {
     return Response.json({ error: "codes required" }, { status: 400 });
   }
   if (live === "1") {
-    // 盤中: last trades from 證交所即時行情, shared by everyone for 60s.
-    try {
-      const response = await fetch(twseLiveUrl(codes), {
-        cache: "no-store",
-        headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (Record app)" },
-        // Mid-session answers can take 4 to 8 seconds; the page does not wait for them.
-        signal: AbortSignal.timeout(20_000),
-      });
-      const quotes = response.ok ? markLiveToday(parseTwseLive(await response.json(), codes), "TW") : [];
-      if (quotes.length === 0) return Response.json({ error: "unavailable" }, { status: 502 });
-      return Response.json(
-        { quotes, source: "TWSE-live", fetchedAt: new Date().toISOString() },
-        { headers: { "Cache-Control": LIVE_CACHE_CONTROL } },
-      );
-    } catch {
-      return Response.json({ error: "unavailable" }, { status: 502 });
-    }
+    // Shared by everyone for 60s.
+    const quotes = await fetchTwLive(codes);
+    if (quotes.length === 0) return Response.json({ error: "unavailable" }, { status: 502 });
+    return Response.json(
+      { quotes, source: "TWSE-live", fetchedAt: new Date().toISOString() },
+      { headers: { "Cache-Control": LIVE_CACHE_CONTROL } },
+    );
   }
   const quotes = await fetchTwCloses(codes);
   if (quotes.length === 0) {

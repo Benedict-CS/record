@@ -246,6 +246,18 @@ async function main() {
   const quote = (await response.json()).quotes[0];
   assert.equal(quote.date, "2020-12-16");
   assert.equal(quote.live, undefined);
+  assert.equal(calls.length, 1);
+  // A connection that never answers, or an error page: asked once more, not more often.
+  const answer = Response.json({ msgArray: [{ c: "0050", n: "x", z: "-", y: "85", v: "9", d: "20201216", t: "10:00:05", trade: { z: "86", t: "10:00:01" } }] });
+  for (const first of [() => { throw new DOMException("timeout", "TimeoutError"); }, () => new Response("<html>"), () => new Response("", { status: 503 })]) {
+    stub(() => (calls.length === 1 ? first() : answer.clone()));
+    response = await tw(get("/api/quotes/tw?codes=0050&live=1"));
+    assert.equal((await response.json()).quotes[0].close, 86);
+    assert.equal(calls.length, 2);
+    stub(first);
+    assert.equal((await tw(get("/api/quotes/tw?codes=0050&live=1"))).status, 502);
+    assert.equal(calls.length, 2);
+  }
 
   // --- 美股
   delete process.env.FINNHUB_API_KEY;
