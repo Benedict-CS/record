@@ -17,7 +17,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 import { formatCalcNumber } from "@/lib/calculator";
 import { db } from "@/lib/db/schema";
-import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
+import { getReceipt, saveWithReceipt, type ReceiptChange } from "@/lib/db/receipts";
 import {
   normalizeDiscountAmount,
   normalizeDiscountSource,
@@ -36,7 +36,7 @@ import { totalWithFee } from "@/lib/fee";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
 import { rememberAccount, rememberHolding, rememberTxType } from "@/lib/last-account";
 import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
-import { compressReceiptFile } from "@/lib/receipt";
+import { compressReceiptFile, localReceiptPath } from "@/lib/receipt";
 import { recordHasAdvancedValue } from "@/lib/advanced-fields";
 import {
   canCopyEntry,
@@ -683,24 +683,20 @@ export function TransactionEditor({
 
     setSaving(true);
     try {
-      let receipt_path = clearReceipt
-        ? null
-        : (transaction.receipt_path ?? null);
+      let receipt_path = transaction.receipt_path ?? null;
+      let photo: ReceiptChange = null;
       if (clearReceipt) {
-        await deleteReceipt(transaction.id);
+        receipt_path = null;
+        photo = "remove";
       } else if (receiptFile) {
-        const compressed = await compressReceiptFile(receiptFile).catch(() => {
+        photo = await compressReceiptFile(receiptFile).catch(() => {
           throw new Error("這張收據照片無法讀取，請換一張或移除後再儲存");
         });
-        receipt_path = await putReceipt({
-          id: transaction.id,
-          mime: compressed.mime,
-          dataUrl: compressed.dataUrl,
-        });
+        receipt_path = localReceiptPath(transaction.id);
       }
 
       if (isTransfer) {
-        await updateTransaction(transaction.id, {
+        await saveWithReceipt(transaction.id, photo, () => updateTransaction(transaction.id, {
           type: "transfer",
           amount,
           date,
@@ -721,7 +717,7 @@ export function TransactionEditor({
           discount_amount: null,
           discount_source: null,
           fee_amount: transaction.fee_amount ?? null,
-        });
+        }));
         if (book?.id && effectiveAccountId) rememberAccount(book.id, effectiveAccountId);
         if (book?.id && bankMove && holdingId) rememberHolding(book.id, holdingId);
         void runSync();
@@ -729,7 +725,7 @@ export function TransactionEditor({
         return;
       }
 
-      await updateTransaction(transaction.id, {
+      await saveWithReceipt(transaction.id, photo, () => updateTransaction(transaction.id, {
         type,
         amount: totalAmount ?? 0,
         date,
@@ -776,7 +772,7 @@ export function TransactionEditor({
           (type === "expense" || type === "hold") && feeAmount != null && feeAmount > 0
             ? feeAmount
             : null,
-      });
+      }));
       rememberTxType(type);
       if ((type === "expense" || type === "income") && effectiveCategoryId) {
         rememberCategory(type, String(effectiveCategoryId));

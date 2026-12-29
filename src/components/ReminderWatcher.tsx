@@ -22,6 +22,7 @@ import {
   registerDailyReminderSync,
   subscribeReminderSettings,
 } from "@/lib/reminder";
+import { useAuth } from "@/components/AuthProvider";
 import { syncPushSubscription } from "@/lib/push/cloud";
 
 /** Re-check once a minute so a notification can fire after the chosen time. */
@@ -69,6 +70,7 @@ export function ReminderWatcher() {
     getReminderSettingsSnapshot,
     getReminderSettingsServerSnapshot,
   );
+  const userId = useAuth().user?.id;
   const hasEntryToday = items.length > 0;
   const budgetUsedPct = useMemo(() => {
     if (!today) return null;
@@ -81,7 +83,8 @@ export function ReminderWatcher() {
     if (!ready) return;
     void pullReminderFromCloud();
     void syncPushSubscription();
-  }, [ready, settings.enabled]);
+    // Signing out dropped this device's push address: a new sign-in needs one.
+  }, [ready, settings.enabled, userId]);
 
   useEffect(() => {
     if (!ready || minuteBucket <= 0 || loading || !today) return;

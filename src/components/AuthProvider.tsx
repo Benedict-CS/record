@@ -19,6 +19,7 @@ import {
 import { formatAuthError, formatDeleteAccountError } from "@/lib/auth-errors";
 import { removeLocalAccount } from "@/lib/db/delete-account";
 import { setOwnerId } from "@/lib/db/owner";
+import { dropPushSubscription } from "@/lib/push/cloud";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   blockSync,
@@ -203,7 +204,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     blockSync();
     try {
       await waitForSyncIdle();
-      await supabase.auth.signOut();
+      // Offline with an expired token the library keeps the session, and the
+      // next start would be signed in again. Say so instead of「已登出」.
+      // It keeps trying for half a minute; a stored valid session reads at once.
+      const stuck = await Promise.race([
+        supabase.auth.getSession().then(({ error }) => isAuthRetryableFetchError(error)),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 6000)),
+      ]);
+      if (stuck) {
+        throw new Error("現在連不上網路，還沒登出。連上後再試一次。");
+      }
+      // Not longer than a moment: a slow network must not hold up the sign-out.
+      await Promise.race([
+        dropPushSubscription(),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      // Only this device; the default would sign out every other one too.
+      await supabase.auth.signOut({ scope: "local" });
       setOwnerId(null);
       setUser(null);
       resetLocalSyncStatus();
@@ -235,6 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localError =
           "雲端帳號已刪除，但這台有一部分紀錄清不掉。請到瀏覽器清除這個網站的資料。";
       }
+      await dropPushSubscription();
       await supabase.auth.signOut().catch(() => undefined);
       setOwnerId(null);
       setUser(null);

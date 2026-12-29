@@ -320,4 +320,11 @@
 - One rule per number on every page: 自付 takes an entry off once, the calendar counts up to today like Home and the report, held money in the budget matches the report, deleted categories are a single 未分類, comparisons say 「不含待報銷」.
 - The MYR ledger no longer shows the TWD investment plan. A link to a later month opens that month.
 - Every form asks before a half-filled one is closed. Small buttons have a larger touch area. One minus sign, one date style.
-- Not finished, kept locally as `refs/wip/receipts` (saving the receipt photo together with the entry) and `refs/wip/sync-stamps` (devices whose clocks differ).
+- Finished in the next section: the receipt photo and the balance of two devices.
+
+## 2026-12-30 — balances of two devices, receipts, signing out
+
+- A balance waiting for its upload remembers the cloud version it started from (`moved_from`, this device only). When another device changed it meanwhile, this device's own movements are added to the cloud's number (`src/lib/sync/balance-merge.ts`). A balance typed by hand or restored replaces it, as before.
+- A receipt photo is stored together with its entry: a refused save leaves the old photo alone.
+- 登出 signs out this device only, and drops its push address, so card bills no longer appear there. Signing in again renews it. Offline with an expired token it says that it has not signed out.
+- Restore, undo and the reminder texts were read through: nothing to correct.

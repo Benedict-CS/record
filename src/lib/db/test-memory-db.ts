@@ -117,6 +117,10 @@ class MemoryTable {
     this.store(this.rows.get(row.id), row);
     return row.id;
   }
+  async delete(id: string) {
+    await this.enter();
+    this.rows.delete(id);
+  }
   async bulkAdd(rows: Row[]) { for (const row of rows) await this.add(row); }
   async bulkPut(rows: Row[]) { for (const row of rows) await this.put(row); }
   async update(id: string, patch: Partial<Row>) {

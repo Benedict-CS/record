@@ -21,6 +21,25 @@ export async function putReceipt(input: {
   return localReceiptPath(input.id);
 }
 
+/** What a save does to the photo of an entry; null leaves it alone. */
+export type ReceiptChange = { mime: string; dataUrl: string } | "remove" | null;
+
+/**
+ * Store an entry and its photo together. When the entry is refused (the bank
+ * holds too little, for example), the photo it had stays as well.
+ */
+export async function saveWithReceipt(
+  id: string,
+  change: ReceiptChange,
+  save: () => Promise<unknown>,
+): Promise<void> {
+  await db.transaction("rw", db.receipts, db.transactions, db.holdings, db.accounts, async () => {
+    await save();
+    if (change === "remove") await deleteReceipt(id);
+    else if (change) await putReceipt({ id, ...change });
+  });
+}
+
 export async function deleteReceipt(id: string): Promise<void> {
   await db.receipts.delete(id);
 }

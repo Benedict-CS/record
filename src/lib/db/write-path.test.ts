@@ -19,6 +19,7 @@ import {
   softDeleteRecurringRule,
   updateRecurringRule,
 } from "./recurring-post";
+import { saveWithReceipt } from "./receipts";
 import { db } from "./schema";
 import {
   createStockHolding,
@@ -439,6 +440,31 @@ const cases: Record<string, () => Promise<void>> = {
       rows.filter((row) => row.type === "invest").map((row) => [row.note, row.holding_id]),
       [...Array(3).fill(["定期", bank.id]), ["定期", next.id]],
     );
+  },
+
+  "a refused save leaves the photo of the entry alone": async () => {
+    const bank = await setup(100);
+    const spend = (amount: number) => ({
+      type: "expense" as const, amount, date: "2026-02-01", account_id: BANK, holding_id: bank.id,
+    });
+    const photo = (dataUrl: string) => ({ mime: "image/jpeg", dataUrl });
+    const stored = async (id: string) => (await db.receipts.get(id))?.data_url;
+    await saveWithReceipt("one", photo("old"), () => createTransaction(BOOK, { ...spend(40), id: "one" }));
+    assert.deepEqual([await stored("one"), await amountOf(bank.id)], ["old", 60]);
+    for (const change of [photo("new"), "remove"] as const) {
+      await assert.rejects(
+        saveWithReceipt("one", change, () => updateTransaction("one", spend(500))), /餘額不足/,
+      );
+      assert.equal(await stored("one"), "old");
+    }
+    await assert.rejects(
+      saveWithReceipt("two", photo("x"), () => createTransaction(BOOK, { ...spend(500), id: "two" })), /餘額不足/,
+    );
+    assert.equal(await stored("two"), undefined);
+    await saveWithReceipt("one", photo("new"), () => updateTransaction("one", spend(50)));
+    assert.deepEqual([await stored("one"), await amountOf(bank.id)], ["new", 50]);
+    await saveWithReceipt("one", "remove", () => updateTransaction("one", spend(50)));
+    assert.equal(await stored("one"), undefined);
   },
 
   "a rule without a start month is refused instead of dropping what it posted": async () => {

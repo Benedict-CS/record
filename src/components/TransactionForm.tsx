@@ -19,8 +19,8 @@ import {
   normalizeDiscountAmount,
   normalizeDiscountSource,
 } from "@/lib/discount";
-import { deleteReceipt, getReceipt, putReceipt } from "@/lib/db/receipts";
-import { compressReceiptFile } from "@/lib/receipt";
+import { getReceipt, saveWithReceipt, type ReceiptChange } from "@/lib/db/receipts";
+import { compressReceiptFile, localReceiptPath } from "@/lib/receipt";
 import { deductionsOverAmount, parseSplits, splitsOverAmount } from "@/lib/split";
 import { formatCalcNumber } from "@/lib/calculator";
 import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
@@ -444,18 +444,16 @@ export function TransactionForm({
     setSaving(true);
     try {
       const id = isEdit && initial ? initial.id : draftId;
-      let receipt_path = clearReceipt ? null : (initial?.receipt_path ?? null);
+      let receipt_path = initial?.receipt_path ?? null;
+      let photo: ReceiptChange = null;
       if (clearReceipt) {
-        await deleteReceipt(id);
+        receipt_path = null;
+        photo = "remove";
       } else if (receiptFile) {
-        const compressed = await compressReceiptFile(receiptFile).catch(() => {
+        photo = await compressReceiptFile(receiptFile).catch(() => {
           throw new Error("這張收據照片無法讀取，請換一張或移除後再儲存");
         });
-        receipt_path = await putReceipt({
-          id,
-          mime: compressed.mime,
-          dataUrl: compressed.dataUrl,
-        });
+        receipt_path = localReceiptPath(id);
       }
 
       const payload = {
@@ -511,9 +509,9 @@ export function TransactionForm({
       };
 
       if (isEdit && initial) {
-        await updateTransaction(initial.id, payload);
+        await saveWithReceipt(id, photo, () => updateTransaction(initial.id, payload));
       } else {
-        await createTransaction(bookId!, { ...payload, id });
+        await saveWithReceipt(id, photo, () => createTransaction(bookId!, { ...payload, id }));
         setAmount(null);
         setReimbursable(null);
         setNote("");

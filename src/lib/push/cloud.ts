@@ -153,3 +153,20 @@ export async function syncPushSubscription(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Before signing out: this device must not go on showing the account's
+ * notifications (they name its card bill). Signing in again subscribes anew.
+ */
+export async function dropPushSubscription(): Promise<void> {
+  if (!isBrowser() || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return;
+    await subscription.unsubscribe();
+    await createClient().from("push_subscriptions").delete().eq("endpoint", subscription.endpoint);
+  } catch {
+    // Offline: the push service refuses the old address once it is unsubscribed.
+  }
+}
