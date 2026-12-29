@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import {
   createHolding,
   createTransaction,
+  listCreditCardTransactions,
   markReimbursementReceived,
   restoreDeletedPair,
   restoreDeletedPairs,
   restoreHolding,
+  setCreditCardPendingDebt,
   softDeleteHolding,
   softDeleteTransaction,
   softDeleteTransactions,
@@ -24,6 +26,7 @@ import {
   softDeleteStockTrade,
 } from "./stock-trades";
 import { resetTestDb } from "./test-memory-db";
+import { creditCardDebtSummary } from "../credit-card";
 import type { Account, Book } from "../types";
 
 const BOOK = "book";
@@ -138,6 +141,35 @@ const cases: Record<string, () => Promise<void>> = {
     await db.holdings.update(bank.id, { amount: 250 });
     await assert.rejects(restoreDeletedPairs([again.deleted[1], again.deleted[0]]), /餘額不足/);
     assert.deepEqual([await isLive(first.id), await isLive(last.id)], [false, true]);
+  },
+
+  "correcting only this statement leaves 下期累積 to the card's own entries": async () => {
+    await setup(0);
+    const card = "acc-card";
+    await db.accounts.add({
+      ...meta, id: card, book_id: BOOK, name: "信用卡", type: "credit",
+      currency: "TWD", sort_order: 1, opening_balance: 0,
+    } as Account);
+    const buy = (amount: number, date: string) =>
+      createTransaction(BOOK, { type: "expense", amount, date, account_id: card });
+    const shown = async () => {
+      const rows = await listCreditCardTransactions(BOOK);
+      const { accounts } = creditCardDebtSummary([(await db.accounts.get(card))!], rows, "2026-12-29");
+      return [accounts[0].unpaidDebt, accounts[0].nextCycleAccrued];
+    };
+    await buy(2000, "2026-12-01");
+    await buy(800, "2026-12-20");
+    const twice = await buy(200, "2026-12-21");
+    await setCreditCardPendingDebt(BOOK, card, 1900, "2026-12-29");
+    assert.deepEqual(await shown(), [1900, 1000]);
+    await softDeleteTransaction(twice.id);
+    assert.deepEqual(await shown(), [1900, 800]);
+    // What is reported back is what the page shows, also when less was typed than is recorded.
+    for (const typed of [500, 950]) {
+      const saved = await setCreditCardPendingDebt(BOOK, card, 1900, "2026-12-29", typed);
+      assert.deepEqual([saved.unpaidDebt, saved.nextCycleAccrued], [1900, Math.max(typed, 800)]);
+      assert.deepEqual(await shown(), [1900, Math.max(typed, 800)]);
+    }
   },
 
   "a balance that is too low is shown in the ledger's currency": async () => {

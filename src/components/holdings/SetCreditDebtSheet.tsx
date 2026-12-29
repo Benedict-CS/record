@@ -45,6 +45,9 @@ export function SetCreditDebtSheet({
       ? String(defaultCard.nextCycleAccrued)
       : "",
   );
+  // The field shows the app's own figure. Only a figure that was typed is the bank's:
+  // stored as such, it would hide a card entry that is deleted later.
+  const [nextTyped, setNextTyped] = useState(false);
   const nextDue = nextStatementDate ? statementDueDate(nextStatementDate) : null;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,16 +76,17 @@ export function SetCreditDebtSheet({
 
     setSubmitting(true);
     try {
-      await setCreditCardPendingDebt(
+      const saved = await setCreditCardPendingDebt(
         bookId,
         selectedCard.account.id,
         parsedDebt,
         undefined,
-        parsedNext,
+        nextTyped ? parsedNext : undefined,
       );
       void runSync();
+      const more = nextTyped && saved.nextCycleAccrued > parsedNext;
       onUpdated(
-        `已更新「${selectedCard.account.name}」：本期待繳 ${formatMoney(parsedDebt, currency)}、下期累積 ${formatMoney(parsedNext, currency)}（存款未扣）`,
+        `已更新「${selectedCard.account.name}」：本期待繳 ${formatMoney(saved.unpaidDebt, currency)}、下期累積 ${formatMoney(saved.nextCycleAccrued, currency)}（${more ? "已記的消費比填的多，" : ""}存款未扣）`,
       );
       onClose();
     } catch (err) {
@@ -119,6 +123,7 @@ export function SetCreditDebtSheet({
                 setNextText(
                   nextCard.nextCycleAccrued > 0 ? String(nextCard.nextCycleAccrued) : "",
                 );
+                setNextTyped(false);
               }
               setError(null);
             }}
@@ -163,6 +168,7 @@ export function SetCreditDebtSheet({
             value={nextText}
             onChange={(event) => {
               setNextText(event.target.value);
+              setNextTyped(true);
               setError(null);
             }}
             placeholder="0"

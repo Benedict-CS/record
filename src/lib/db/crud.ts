@@ -965,6 +965,7 @@ export async function payCreditCardBill(
  * Update a credit card account's 待繳 (closed statement, not yet paid)
  * directly without deducting any bank holdings or adding fake expense rows.
  * Spending dated after the last statement closing date stays 下期累積.
+ * Returns what the card shows now: 下期累積 never falls below its own entries.
  */
 export async function setCreditCardPendingDebt(
   bookId: string,
@@ -973,7 +974,7 @@ export async function setCreditCardPendingDebt(
   asOf: string = todayLocal(),
   /** 下期累積 the bank shows now (未出帳). Omit to keep the stored one. */
   nextCycleTotal?: number,
-): Promise<void> {
+): Promise<{ unpaidDebt: number; nextCycleAccrued: number }> {
   const safeDebt = roundMoney(targetDebt);
   if (!Number.isFinite(safeDebt) || safeDebt < 0) {
     throw new Error("待繳卡費金額不能小於 0");
@@ -1015,11 +1016,13 @@ export async function setCreditCardPendingDebt(
     asOf,
     manualUnbilledCharge(creditAccountId, stored, transactions),
   );
-  await updateAccount(creditAccountId, {
+  const patch = {
     opening_balance: nextOpening,
     card_unbilled_amount: stored?.amount ?? null,
     card_unbilled_as_of: stored?.asOf ?? null,
-  });
+  };
+  await updateAccount(creditAccountId, patch);
+  return creditCardDebtSummary([{ ...creditAccount, ...patch }], transactions, asOf).accounts[0];
 }
 
 /** Live rows that touch a credit account (charges, refunds, payments). */
