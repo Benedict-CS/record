@@ -1,4 +1,5 @@
 import {
+  comparisonNote,
   periodBalance,
   periodSpend,
   reimbursedAmount,
@@ -24,5 +25,8 @@ assert(reimbursedAmount(year) === 1737, "reimbursed uses the received amount, no
 const withIncome = { income: 50000, expense: 8035, selfPay: 7135, reimbursableReceived: 900 };
 assert(periodBalance(withIncome) === 50000 - 7135, "income reduces the shown balance");
 assert(reimbursedAmount(withIncome) === 900, "received reimbursable is not spend");
+
+assert(comparisonNote({ excludesPending: false }) === "", "nothing left out, nothing to say");
+assert(comparisonNote({ excludesPending: true }) === "（不含待報銷）", "says what the difference leaves out");
 
 console.log("summary display ok");

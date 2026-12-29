@@ -9,6 +9,7 @@ import { compareSummaries, monthSummary } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
 import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/format";
 import { useMonthTransactions } from "@/lib/hooks/useLedgerData";
+import { comparisonNote } from "@/lib/summary-display";
 import type { Transaction } from "@/lib/types";
 
 export function MonthSummary({
@@ -55,19 +56,17 @@ export function MonthSummary({
   const currency = book?.currency;
   const spendDelta = comparison.expenseDelta;
   // Only compare when last month has records: "多花 $X" vs nothing is noise.
-  const showDelta = monthSummary(previousCounted).selfPay > 0;
+  const showDelta = comparison.previousExpense > 0;
 
   const footnotes: string[] = [];
   if (showDelta) {
-    footnotes.push(
+    const text =
       Math.abs(spendDelta) < 0.005
-        ? isCurrentMonth
-          ? "自付支出和上月同一天一樣"
-          : "自付支出和上月一樣"
+        ? `支出和${isCurrentMonth ? "上月同期" : "上月"}一樣`
         : `${isCurrentMonth ? "比上月同期" : "比上月"}${
             spendDelta > 0 ? "多花" : "少花"
-          } ${formatMoney(Math.abs(spendDelta), currency)}`,
-    );
+          } ${formatMoney(Math.abs(spendDelta), currency)}`;
+    footnotes.push(`${text}${comparisonNote(comparison)}`);
   }
   if (discountSummary.total > 0) {
     footnotes.push(`折抵省 ${formatMoney(discountSummary.total, currency)}`);

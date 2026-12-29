@@ -1,6 +1,6 @@
 import { categoryBreakdown, compareSummaries, monthSummary, monthlyTotalsForYear } from "@/lib/db/crud";
 import { shiftYearMonth } from "@/lib/format";
-import { periodBalance, periodSpend } from "@/lib/summary-display";
+import { comparisonNote, periodBalance, periodSpend } from "@/lib/summary-display";
 import type { Category, Transaction } from "@/lib/types";
 
 /** A finished month, or a finished year when `month` is absent. */
@@ -50,6 +50,7 @@ export function buildReview(period: ReviewPeriod, transactions: Transaction[], c
   const current = transactions.filter((tx) => tx.date >= start && tx.date < endExclusive);
   const previous = transactions.filter((tx) => tx.date >= previousStart && tx.date < start);
   const summary = monthSummary(current);
+  const comparison = compareSummaries(summary, monthSummary(previous));
   const hasPrevious = entries.some((tx) => tx.date < start);
   // Recording that began halfway through the earlier period would make this one look expensive.
   const fullPrevious = entries.some(
@@ -67,7 +68,8 @@ export function buildReview(period: ReviewPeriod, transactions: Transaction[], c
     income: summary.income,
     balance: periodBalance(summary),
     /** Same measure as 與上期比較 on the report; null without a complete earlier period. */
-    spendDelta: fullPrevious ? compareSummaries(summary, monthSummary(previous)).expenseDelta : null,
+    spendDelta: fullPrevious ? comparison.expenseDelta : null,
+    spendDeltaNote: comparisonNote(comparison),
     top: categoryBreakdown(current, categories, "expense").filter((row) => row.amount > 0).slice(0, 3),
     /** Days without spending; unknown when recording only started this month. */
     quietDays:

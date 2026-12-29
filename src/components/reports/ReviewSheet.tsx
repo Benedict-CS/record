@@ -100,6 +100,7 @@ export function ReviewSheet({
               {delta !== null && delta !== 0 ? (
                 <p className={`mt-1 text-sm font-medium tabular-nums ${delta < 0 ? "text-[#15803D]" : "text-[#C2410C]"}`}>
                   比{previousWord}{delta < 0 ? "少" : "多"}花 {formatMoney(Math.abs(delta), currency)}
+                  {review.spendDeltaNote}
                 </p>
               ) : null}
             </div>

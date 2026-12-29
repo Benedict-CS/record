@@ -39,6 +39,16 @@ assert.equal(february.quietDays, 26);
 assert.deepEqual(february.top.map((row) => [row.name, row.amount]), [["娛樂", 200], ["吃飯", 150]]);
 assert.equal(february.mostMonth, null);
 
+assert.equal(february.spendDeltaNote, "");
+const awaiting = buildReview(
+  { year: 2027, month: 2 },
+  [...rows, tx("2027-02-05", 90, { reimbursable_amount: 90, reimbursement_status: "pending" })],
+  categories,
+);
+assert.equal(awaiting.spend, 440);
+assert.equal(awaiting.spendDelta, -150, "same measure as the report");
+assert.equal(awaiting.spendDeltaNote, "（不含待報銷）", "440 is not 150 less than January's 500");
+
 const late = buildReview({ year: 2027, month: 2 }, [tx("2027-01-20", 5), ...rows.slice(1)], categories);
 assert.equal(late.spendDelta, null, "January was only half recorded");
 

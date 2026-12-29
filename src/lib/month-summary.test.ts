@@ -101,6 +101,19 @@ const comparison = compareSummaries(withReimb, monthSummary([
   tx({ type: "expense", amount: 300, date: "2026-07-10" }),
 ]));
 assert(comparison.expenseDelta === 788, "spending comparison excludes pending reimbursements from both periods");
+assert(comparison.currentExpense === 1088 && comparison.previousExpense === 300, "the two compared amounts belong to the difference");
+assert(comparison.excludesPending, "the text has to say that 待報銷 is left out");
+assert(
+  !compareSummaries(monthSummary([tx({ type: "expense", amount: 5, date: "2026-08-01" })]), monthSummary([])).excludesPending,
+  "without 待報銷 the difference is that of the shown 支出",
+);
+const onlyPending = monthSummary([
+  tx({ type: "expense", amount: 400, date: "2026-07-02", reimbursable_amount: 400, reimbursement_status: "pending" }),
+]);
+assert(
+  compareSummaries(monthSummary([tx({ type: "expense", amount: 300, date: "2026-08-01" })]), onlyPending).previousExpense === 0,
+  "a period with only 待報銷 has nothing to compare with",
+);
 
 const crossMonth = monthSummary([
   tx({

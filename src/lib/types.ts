@@ -259,6 +259,11 @@ export interface PeriodSummary {
 export interface SummaryComparison {
   incomeDelta: number;
   expenseDelta: number;
+  /** The two spending amounts behind `expenseDelta`: 支出 without 待報銷. */
+  currentExpense: number;
+  previousExpense: number;
+  /** One of them left out some 待報銷, so the shown text has to say it. */
+  excludesPending: boolean;
   incomePercent: number;
   expensePercent: number;
 }

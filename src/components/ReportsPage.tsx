@@ -41,6 +41,7 @@ import {
   type MoneyCurrency,
 } from "@/lib/format";
 import { clampLedgerPeriod, LEDGER_START_YEAR } from "@/lib/period-jump";
+import { comparisonNote } from "@/lib/summary-display";
 import {
   dateRangeSeries,
   fromFirstRecord,
@@ -700,10 +701,11 @@ export function ReportsPage() {
               </div>
               <div className="grid flex-1 grid-cols-2 gap-2">
                 <DeltaCard
-                  label="支出"
+                  label={`支出${comparisonNote(comparison)}`}
                   delta={comparison.expenseDelta}
                   percent={comparison.expensePercent}
-                  previous={previousSummary.selfPay}
+                  hasCurrent={summary.selfPay > 0}
+                  previous={comparison.previousExpense}
                   positiveIsGood={false}
                   currency={currency}
                 />
@@ -711,6 +713,7 @@ export function ReportsPage() {
                   label="收入"
                   delta={comparison.incomeDelta}
                   percent={comparison.incomePercent}
+                  hasCurrent={summary.income > 0}
                   previous={previousSummary.income}
                   positiveIsGood
                   currency={currency}
@@ -952,6 +955,7 @@ function DeltaCard({
   label,
   delta,
   percent,
+  hasCurrent,
   previous,
   positiveIsGood,
   currency,
@@ -959,14 +963,14 @@ function DeltaCard({
   label: string;
   delta: number;
   percent: number;
+  hasCurrent: boolean;
   previous: number;
   positiveIsGood: boolean;
   currency?: MoneyCurrency;
 }) {
-  const current = previous + delta;
   const flat = Math.abs(delta) < 0.005;
   const up = delta > 0;
-  const noCurrent = Math.abs(current) < 0.005;
+  const noCurrent = !hasCurrent;
   const noPrevious = previous <= 0;
   const good = positiveIsGood ? up : !up;
   const tone =

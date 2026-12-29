@@ -2469,6 +2469,9 @@ export function compareSummaries(
   return {
     incomeDelta,
     expenseDelta,
+    currentExpense: currentOutOfPocket,
+    previousExpense: previousOutOfPocket,
+    excludesPending: current.reimbursablePending > 0 || previous.reimbursablePending > 0,
     incomePercent:
       previous.income === 0 ? 0 : (incomeDelta / previous.income) * 100,
     expensePercent:
