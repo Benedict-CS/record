@@ -21,7 +21,7 @@ import {
 } from "@/lib/credit-card";
 import { db } from "@/lib/db/schema";
 import { seedBookContents } from "@/lib/db/seed";
-import { formatMoney, isIsoDate, todayLocal } from "@/lib/format";
+import { isIsoDate, todayLocal } from "@/lib/format";
 import { parseSplits } from "@/lib/split";
 import {
   hasDiscount,
@@ -48,6 +48,7 @@ import {
   applyInvestMove,
   assertInvestNotFilled,
   reverseInvestMove,
+  shortfallError,
 } from "@/lib/db/invest-move";
 import { isOpenItem } from "@/lib/open-items";
 import {
@@ -196,11 +197,7 @@ async function commitHoldingSpend(input: {
     );
   }
   if (result.shortfallId) {
-    const holding = rows.find((row) => row?.id === result.shortfallId);
-    const name = holding?.name ?? "存款";
-    throw new Error(
-      `「${name}」餘額不足，目前 ${formatMoney(holding?.amount ?? 0)}`,
-    );
+    throw await shortfallError(rows.find((row) => row?.id === result.shortfallId)!);
   }
 
   const stamp = touchMeta();

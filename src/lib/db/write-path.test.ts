@@ -140,6 +140,20 @@ const cases: Record<string, () => Promise<void>> = {
     assert.deepEqual([await isLive(first.id), await isLive(last.id)], [false, true]);
   },
 
+  "a balance that is too low is shown in the ledger's currency": async () => {
+    const twd = await setup(100);
+    await db.books.add({ ...meta, id: "my", name: "馬來西亞", currency: "MYR", sort_order: 1 } as Book);
+    await db.accounts.add({
+      ...meta, id: "my-bank", book_id: "my", name: "銀行", type: "bank",
+      currency: "MYR", sort_order: 0, opening_balance: 0,
+    } as Account);
+    const myr = await createHolding("my", { name: "Maybank", kind: "savings", amount: 12.35 });
+    const spend = (book: string, account_id: string, holding_id: string) =>
+      createTransaction(book, { type: "expense", amount: 200.5, date: "2026-02-01", account_id, holding_id });
+    await assert.rejects(spend("my", "my-bank", myr.id), /「Maybank」餘額不足，目前 RM\s?12\.35$/);
+    await assert.rejects(spend(BOOK, BANK, twd.id), /「國泰」餘額不足，目前 \$100$/);
+  },
+
   "undo brings back an expense whose bank was deleted": async () => {
     const bank = await setup(1000);
     const tx = await createTransaction(BOOK, {

@@ -2,6 +2,7 @@ import { getClientId } from "@/lib/client-id";
 import { db } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/format";
 import { isSpendableBankHolding } from "@/lib/holding-spend";
+import type { Holding } from "@/lib/types";
 
 const INVEST_TARGET_KINDS = ["fund", "stock"] as const;
 
@@ -15,6 +16,17 @@ function stamp() {
     client_id: getClientId(),
     sync_status: "pending" as const,
   };
+}
+
+/**
+ * The bank holds too little. The balance is shown in the ledger's currency, read
+ * from an account because books are not part of these write transactions.
+ */
+export async function shortfallError(bank: Holding): Promise<Error> {
+  const account = await db.accounts.where("book_id").equals(bank.book_id).first();
+  return new Error(
+    `「${bank.name}」餘額不足，目前 ${formatMoney(bank.amount, account?.currency)}`,
+  );
 }
 
 async function loadPair(
@@ -90,9 +102,7 @@ export async function applyInvestMove(input: {
   }
   const nextSource = centsOf(source.amount) - centsOf(input.amount);
   if (nextSource < 0) {
-    throw new Error(
-      `「${source.name}」餘額不足，目前 ${formatMoney(source.amount)}`,
-    );
+    throw await shortfallError(source);
   }
   const meta = stamp();
   await db.holdings.update(source.id, { amount: nextSource / 100, ...meta });
@@ -134,7 +144,7 @@ export async function replaceInvestMove(input: {
     let cents = centsOf(row.amount) + delta;
     if (cents < 0) {
       if (row.id === next.sourceId) {
-        throw new Error(`「${row.name}」餘額不足，目前 ${formatMoney(row.amount)}`);
+        throw await shortfallError(row);
       }
       // The fund fell below what was paid in: it stops at 0, as on delete.
       cents = 0;
@@ -170,9 +180,7 @@ export async function reverseInvestMove(input: {
   let nextTarget = centsOf(target.amount) - centsOf(input.amount);
   if (nextTarget < 0 && input.lenient) nextTarget = 0;
   if (nextTarget < 0) {
-    throw new Error(
-      `「${target.name}」餘額不足，目前 ${formatMoney(target.amount)}`,
-    );
+    throw await shortfallError(target);
   }
   const meta = stamp();
   await db.holdings.update(target.id, { amount: nextTarget / 100, ...meta });
