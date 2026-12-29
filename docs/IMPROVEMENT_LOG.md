@@ -293,3 +293,7 @@
 
 - A script or style file that failed to load (weak signal, or a release at that moment) left the app on its loading screen. It now reloads by itself, at most twice a minute, and then shows 「點一下重新載入」. The same button appears when it is still loading after 20 seconds.
 - The six open package advisories (build tools only, one high) are closed.
+
+## 2026-12-29 — intraday 台股 prices show up again
+
+- During the session the page often kept the previous price, because the exchange leaves its main price field empty when a snapshot has no trade. The last trade is now read from its second field, with the time of that trade.

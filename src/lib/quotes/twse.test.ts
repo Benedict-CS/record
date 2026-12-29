@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { normaliseTwCodes, parseTwseCsv, parseTwseRows, rocDateToIso } from "./twse";
+import { normaliseTwCodes, parseTwseCsv, parseTwseLive, parseTwseRows, rocDateToIso } from "./twse";
 
 assert.equal(rocDateToIso("1151215"), "2026-12-15");
 assert.equal(rocDateToIso("991231"), "2010-12-31");
@@ -43,4 +43,36 @@ console.log("twse quote tests passed");
   ]);
   assert.deepEqual(parseTwseCsv("not a csv"), []);
   console.log("twse csv tests passed");
+}
+
+// Live answers (getStockInfo.jsp).
+{
+  const live = (fields: Record<string, unknown>) =>
+    parseTwseLive({ msgArray: [{ c: "0050", n: "元大台灣50", d: "20261215", t: "10:05:30", y: "100.0000", v: "1200", ...fields }] }, ["0050"]);
+  const trade = { z: "101.5000", t: "10:04:58", v: 1 };
+
+  // A trade in this very snapshot wins.
+  assert.deepEqual(live({ z: "102.0000", trade }), [
+    { code: "0050", name: "元大台灣50", date: "2026-12-15", close: 102, change: 2, changePct: 2, live: true, time: "10:05" },
+  ]);
+  // None in this snapshot: the last trade, with its own time.
+  assert.deepEqual(live({ z: "-", trade }), [
+    { code: "0050", name: "元大台灣50", date: "2026-12-15", close: 101.5, change: 1.5, changePct: 1.5, live: true, time: "10:04" },
+  ]);
+  // Nothing traded yet today: an older trade is not a price of today.
+  assert.deepEqual(live({ z: "-", v: "0", trade }), []);
+  assert.deepEqual(live({ z: "-", v: "-", trade }), []);
+  // No trade at all, or not in the expected shape.
+  assert.deepEqual(live({ z: "-" }), []);
+  assert.deepEqual(live({ z: "-", trade: null }), []);
+  assert.deepEqual(live({ z: "-", trade: { z: "-", t: "-" } }), []);
+  assert.deepEqual(live({ z: "102.0000", d: "" }), []);
+  assert.deepEqual(parseTwseLive(null, ["0050"]), []);
+  // Both markets are asked, the wrong one comes back empty.
+  assert.deepEqual(
+    parseTwseLive({ msgArray: [{}, { c: "6488", d: "20261215", z: "-", v: "5", y: "50", trade }, { c: "0050", d: "20261215", z: "9" }] }, ["6488"])
+      .map((q) => [q.code, q.close]),
+    [["6488", 101.5]],
+  );
+  console.log("twse live tests passed");
 }

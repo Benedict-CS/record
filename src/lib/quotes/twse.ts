@@ -64,7 +64,11 @@ export function twseLiveUrl(codes: readonly string[]) {
   return `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(channels)}&json=1&delay=0`;
 }
 
-/** Parse getStockInfo.jsp: z = last trade ("-" before the first trade), y = previous close. */
+/**
+ * Parse getStockInfo.jsp: y = previous close, v = volume today, z = trade in this very
+ * snapshot. z is "-" whenever that snapshot had none, also in the middle of a session
+ * (0050: 11 of 11 looks on 2026-12-29); the last trade is then in `trade` ({ z, t }).
+ */
 export function parseTwseLive(body: unknown, codes: readonly string[]): TwQuote[] {
   const list = (body as { msgArray?: unknown[] } | null)?.msgArray;
   if (!Array.isArray(list)) return [];
@@ -75,7 +79,10 @@ export function parseTwseLive(body: unknown, codes: readonly string[]): TwQuote[
     const m = item as Record<string, unknown>;
     const code = String(m.c ?? "").trim().toUpperCase();
     if (!wanted.has(code) || quotes.some((q) => q.code === code)) continue;
-    const last = toNumber(m.z);
+    // Nothing traded yet today: `trade` may still hold an older price.
+    const earlier = toNumber(m.v) > 0 ? (m.trade as Record<string, unknown> | null | undefined) : null;
+    const source = toNumber(m.z) > 0 ? m : earlier;
+    const last = toNumber(source?.z);
     const previous = toNumber(m.y);
     const day = String(m.d ?? "");
     if (!(last > 0) || !/^\d{8}$/.test(day)) continue;
@@ -88,7 +95,7 @@ export function parseTwseLive(body: unknown, codes: readonly string[]): TwQuote[
       change,
       changePct: previous > 0 ? (change / previous) * 100 : 0,
       live: true,
-      time: String(m.t ?? "").slice(0, 5),
+      time: String(source?.t ?? "").slice(0, 5),
     });
   }
   return quotes;

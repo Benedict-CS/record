@@ -266,3 +266,7 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 - The second try waits because Vercel serves old and new files mixed for up to 8.5 s after a release (measured on another app of this account).
 - `npm audit` is 0: `overrides` for `serialize-javascript` 7 and for `semver` under next-pwa. Both are build tools only.
 - Verified with Chrome and WebKit against a local build with dummy addresses: each of the 19 start files missing once, for 8.5 s, always, or never answering, plus normal and offline visits. On the live site: normal, one file missing, offline. A real iPhone and signed-in screens were not exercised.
+
+## 2026-12-29 intraday 台股 price often missing
+
+- 證交所即時行情 only fills `z` when the current snapshot has a trade. Most of the time it is "-" (0050: 11 of 11 looks in mid-session), which was read as "no trade yet": `/api/quotes/tw?live=1` answered 502 and the page kept the previous price. `parseTwseLive` now takes the last trade from the `trade` field, with its own time, once there is volume today.
