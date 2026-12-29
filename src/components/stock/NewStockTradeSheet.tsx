@@ -190,9 +190,10 @@ export function NewStockTradeSheet({
         tax_twd: isUs ? usTaxTwd : taxValue,
         funded_by_dividend: action === "buy" && fundedByDividend,
       });
-      // Each real deduction becomes the new reference rate (a 圈存 amount carries
-      // a ×1.05 buffer, so it never does). Dividends keep the rate untouched.
-      if (isUs && !usAwaiting && action !== "dividend" && actualTwdValue > 0 && effectiveFx > 0) {
+      // 現值 follows the broker's daily rate (useTwQuotes). A real deduction only
+      // stands in while the ledger has no rate at all; a 圈存 amount never does,
+      // it carries a ×1.05 buffer.
+      if (isUs && !usAwaiting && action !== "dividend" && !(usdTwdRate > 0) && actualTwdValue > 0 && effectiveFx > 0) {
         await updateStockUsdTwdRate(bookId, effectiveFx);
       }
       void runSync();

@@ -51,8 +51,9 @@ export function ConfirmUsTradeSheet({
     setError("");
     try {
       await confirmUsStockTrade(trade.id, value, bankId || undefined);
-      // The latest actual deduction is the best USD/TWD for valuing US holdings.
-      if (bookId && rate > 0) await updateStockUsdTwdRate(bookId, rate);
+      // 現值 follows the broker's daily rate (useTwQuotes) and this trade keeps its
+      // own; a real deduction only stands in while the ledger has no rate at all.
+      if (bookId && rate > 0 && !(usdTwdRate > 0)) await updateStockUsdTwdRate(bookId, rate);
       void runSync();
       const diff = roundMoney(trade.total_amount - value);
       show(
