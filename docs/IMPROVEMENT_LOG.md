@@ -309,3 +309,15 @@
 - Recording one dividend ends only its own notice (the nearest pay date), not a newer one of the same ETF. A date the exchange moved no longer shows twice, and when one source is down the app asks again after 30 minutes.
 - 確認實扣 of a US purchase no longer replaces the daily broker rate.
 - The weekly backup also covers accounts that have only deposits or stocks. Restored books and accounts no longer carry a column the cloud lacks. If the safety copy before a restore cannot be saved, an older one is not kept in its place.
+
+## 2026-12-30 — second review: money, monthly entries, sums, look
+
+- Closing prices and dividend notices also cover 上櫃 stocks and bond ETFs (櫃買中心, official files, asked only for what 證交所 does not list).
+- Correcting the trade date moves the settlement date along, unless it was set by hand. A corrected dividend date moves its entry too.
+- The 房租預留 amount follows the account to other devices and a new phone.
+- 每月固定: editing a rule keeps months that were corrected by hand, months whose shares are recorded, and months paid by a deleted bank. A second device no longer takes the same payment twice while a sync is half done. An empty 開始月份 is refused (it deleted every posted month). A rule may run longer than 24 months.
+- 校正卡費: an untouched 下期累積 is no longer stored as the bank's figure. Card payments and refunds of deposits cannot be copied. Two open shares of one friend are one share.
+- One rule per number on every page: 自付 takes an entry off once, the calendar counts up to today like Home and the report, held money in the budget matches the report, deleted categories are a single 未分類, comparisons say 「不含待報銷」.
+- The MYR ledger no longer shows the TWD investment plan. A link to a later month opens that month.
+- Every form asks before a half-filled one is closed. Small buttons have a larger touch area. One minus sign, one date style.
+- Not finished, kept locally as `refs/wip/receipts` (saving the receipt photo together with the entry) and `refs/wip/sync-stamps` (devices whose clocks differ).

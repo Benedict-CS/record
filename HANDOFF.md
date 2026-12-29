@@ -1,6 +1,6 @@
 # Record 專案交接紀錄
 
-最後更新：2026-12-29（Asia/Taipei）
+最後更新：2026-12-30（Asia/Taipei）
 
 接手前先看這一節；下面是依日期的歷史紀錄，當時的「尚未完成」多半已處理。每一輪的細節在 `docs/IMPROVEMENT_LOG.md`。
 
@@ -11,6 +11,10 @@
 - 推播、cron、美股報價、「開股票練習本」需要的環境變數見 `SETUP.md` 5.3，Production 已設定。
 - 每週自動備份（2026-12-28 起）：`/api/cron/backup` 存到 Vercel Blob `record-backups`，程式在 `src/lib/backup/weekly.ts`。
 - 月底總資產（2026-12 起）：每月最後一天 22 點的提醒 cron 順便記一次，存在同一個空間的 `assets/<user id>/<YYYY-MM>.json`，寫入後不再改；漏掉的由隔月 1–5 號早上的 cron 補。「還沒換成股數的定期定額」以實際轉入的紀錄為上限（`openContributions`），不能只看持股存的金額。程式在 `src/lib/assets/`。以前的餘額沒有保存，不能事後重算。
+- 台股收盤價先問證交所，沒有的再問櫃買中心（上櫃股票、債券 ETF），程式在 `src/lib/quotes/latest.ts`；兩邊公布時間不同，所以每檔各自留較新的一筆（`newestPerStock`）。
+- 「房租預留」的金額存在登入帳號的 `user_metadata.rent_reserve_twd`，不用資料表，程式在 `src/lib/rent-reserve.ts`。
+- 編輯「每月固定」時，自己改過的月份、已補記股數的定期定額月份都不會被改寫；銀行已刪除的月份金額也不動（`src/lib/db/recurring-post.ts`）。
+- 表單視窗用 `FormSheet`（不是 `BottomSheet`），填到一半關掉會先問。
 - 刪除帳號走 `/api/account`：先刪雲端帳號，再刪它的自動備份和月底總資產。
 - 打開時缺檔會自動重新載入（`src/lib/start-reload.ts`，由 layout 寫進 `<head>`）。`package.json` 的 `overrides` 讓 next-pwa 用已修補的 `serialize-javascript` 和 `semver`；更新 next-pwa 時看能不能拿掉。
 - 全部服務都是免費方案：外部 API 一律經過自己的路由與 CDN 快取，不加輪詢。
