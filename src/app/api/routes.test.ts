@@ -308,7 +308,9 @@ async function main() {
   // One table fails: the other still counts, for a shorter time. Nothing read: an error.
   tables("etfDiv");
   response = await dividends(get("/api/dividends/tw?codes=0050,2330"));
-  assert.deepEqual((await response.json()).events.map((e: { code: string }) => e.code), ["2330"]);
+  const partly = await response.json();
+  assert.deepEqual(partly.events.map((e: { code: string }) => e.code), ["2330"]);
+  assert.equal(partly.complete, false, "the app must know that something is missing");
   assert.equal(cache(response), "public, s-maxage=1800");
   response = await dividends(get("/api/dividends/tw?codes=0050"));
   assert.equal(response.status, 502);

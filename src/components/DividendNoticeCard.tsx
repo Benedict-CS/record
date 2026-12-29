@@ -6,7 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 import { formatMoney, formatMonthDay } from "@/lib/format";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
 import { estimateUsDividend, US_PAY_DELAY_DAYS } from "@/lib/quotes/us-dividends";
-import { sharesEntitled, type ExDividendEvent } from "@/lib/quotes/twse-dividends";
+import {
+  keepKnownEvents,
+  recordedExDates,
+  sharesEntitled,
+  TW_PAY_DELAY_DAYS,
+  type ExDividendEvent,
+} from "@/lib/quotes/twse-dividends";
 import { formatShares } from "@/lib/stocks";
 import type { Holding, StockTrade } from "@/lib/types";
 
@@ -19,6 +25,8 @@ const SOURCES: Record<Market, { storeKey: string; url: string }> = {
 const DONE_KEY = "record_tw_dividends_done_v1";
 /** Announcements change at most daily. */
 const REFRESH_MS = 12 * 60 * 60 * 1000;
+/** One of two sources did not answer: ask again soon, not half a day later. */
+const INCOMPLETE_REFRESH_MS = 30 * 60 * 1000;
 /** Taiwan ETFs pay about a month after the ex date; stop nagging after this. */
 const KEEP_DAYS = 75;
 
@@ -77,13 +85,12 @@ function useDividendEvents(market: Market, codes: string, today: string) {
     }
     void fetch(`${url}${encodeURIComponent(codes)}`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { events?: ExDividendEvent[] } | null) => {
+      .then((body: { events?: ExDividendEvent[]; complete?: boolean } | null) => {
         if (cancelled || !body?.events) return;
         answered = true;
-        const merged = new Map(kept.map((e) => [eventKey(e), e]));
-        for (const event of body.events) merged.set(eventKey(event), event);
-        const next = [...merged.values()].sort((a, b) => a.exDate.localeCompare(b.exDate));
-        writeJson(storeKey, { fetchedAt: Date.now(), codes, events: next } satisfies Store);
+        const next = keepKnownEvents(kept, { events: body.events, complete: body.complete }, market, today);
+        const fetchedAt = Date.now() - (body.complete === false ? REFRESH_MS - INCOMPLETE_REFRESH_MS : 0);
+        writeJson(storeKey, { fetchedAt, codes, events: next } satisfies Store);
         setEvents(next);
       })
       .catch(() => {});
@@ -102,8 +109,7 @@ const codesOf = (holdings: Holding[], market: Market) =>
 /**
  * Home card: ex-dividend notices. 台股 (TWSE) show the expected cash and yield
  * before the ex date (an ETF's amount follows later); 美股 appear from the ex
- * date on. Then it asks to record
- * the dividend once paid, until a 股利 trade dated on/after the ex date exists.
+ * date on. Then it asks to record the dividend once paid, until its 股利 trade exists.
  */
 export function DividendNoticeCard({
   holdings,
@@ -130,6 +136,17 @@ export function DividendNoticeCard({
 
   const notices = useMemo(() => {
     const doneSet = new Set(done);
+    const recordedOf = new Map(stocks.map((holding) => [
+      holding.id,
+      recordedExDates(
+        events.filter((event) =>
+          event.code === String(holding.ticker).toUpperCase() && sharesEntitled(trades, holding.id, event.exDate) > 0),
+        trades
+          .filter((t) => !t.deleted_at && t.holding_id === holding.id && t.action === "dividend")
+          .map((t) => t.trade_date),
+        holding.market === "US" ? US_PAY_DELAY_DAYS : TW_PAY_DELAY_DAYS,
+      ),
+    ]));
     return events.flatMap((event) => {
       if (doneSet.has(eventKey(event))) return [];
       if (today > addDays(event.exDate, KEEP_DAYS)) return [];
@@ -137,10 +154,7 @@ export function DividendNoticeCard({
       if (!holding) return [];
       const shares = sharesEntitled(trades, holding.id, event.exDate);
       if (shares <= 0) return [];
-      const recorded = trades.some(
-        (t) => !t.deleted_at && t.holding_id === holding.id && t.action === "dividend" && t.trade_date >= event.exDate,
-      );
-      if (recorded) return [];
+      if (recordedOf.get(holding.id)?.has(event.exDate)) return [];
       if (holding.market === "US") {
         const { grossUsd, twd } = estimateUsDividend(shares, event.cashDividend, usdTwdRate);
         if (!(grossUsd > 0)) return [];

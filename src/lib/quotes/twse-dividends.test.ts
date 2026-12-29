@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { isTwEtfCode, parseTwseEtfDividends, parseTwseExDividends, sharesEntitled, twseEtfDividendUrl } from "./twse-dividends";
+import {
+  isTwEtfCode, keepKnownEvents, parseTwseEtfDividends, parseTwseExDividends, recordedExDates, sharesEntitled,
+  TW_PAY_DELAY_DAYS, twseEtfDividendUrl, type ExDividendEvent,
+} from "./twse-dividends";
 
 // Shape of the real TWT48U_ALL response.
 const rows = [
@@ -51,5 +54,39 @@ const trades = [
   { holding_id: "other", action: "buy", trade_date: "2026-12-01", shares: 999 },
 ];
 assert.equal(sharesEntitled(trades, "h", "2027-01-21"), 50);
+
+// --- which notices are done
+{
+  // Real dates of a monthly ETF: the first money arrives after the next ex date.
+  const monthly = [
+    { exDate: "2026-03-03", payDate: "2026-03-27" },
+    { exDate: "2026-03-18", payDate: "2026-04-15" },
+  ];
+  const done = (paid: string[]) => [...recordedExDates(monthly, paid, TW_PAY_DELAY_DAYS)].sort();
+  assert.deepEqual(done([]), []);
+  assert.deepEqual(done(["2026-03-27"]), ["2026-03-03"], "the newer dividend is still to come");
+  assert.deepEqual(done(["2026-04-15"]), ["2026-03-18"], "the older one was never recorded");
+  assert.deepEqual(done(["2026-04-15", "2026-03-27"]), ["2026-03-03", "2026-03-18"]);
+  assert.deepEqual(done(["2026-04-20", "2026-04-20"]), ["2026-03-03", "2026-03-18"], "both recorded late, on one day");
+  assert.deepEqual(done(["2026-03-05"]), ["2026-03-03"], "recorded before the money was there");
+  assert.deepEqual(done(["2026-02-11"]), [], "an older dividend");
+  // Without a pay date: about four weeks after the ex date.
+  assert.deepEqual([...recordedExDates([{ exDate: "2026-07-01" }, { exDate: "2026-07-25" }], ["2026-07-30"], 28)], ["2026-07-01"]);
+}
+
+// --- what stays when a new answer arrives
+{
+  const event = (code: string, exDate: string): ExDividendEvent => ({ code, name: code, exDate, cashDividend: 1 });
+  const today = "2027-01-15";
+  const known = [event("0050", "2027-01-21"), event("0056", "2026-12-21"), event("2330", "2026-12-17"), event("2330", "2027-01-19")];
+  const dates = (market: "TW" | "US", answer: { events: ExDividendEvent[]; complete?: boolean }) =>
+    keepKnownEvents(known, answer, market, today).map((row) => `${row.code} ${row.exDate.slice(5)}`);
+  // The exchange moved 0050 to the 22nd: one notice, not two. The stock already ex stays.
+  assert.deepEqual(dates("TW", { complete: true, events: [event("0050", "2027-01-22"), event("0056", "2026-12-21")] }),
+    ["2330 12-17", "0056 12-21", "0050 01-22"]);
+  // Part of the answer is missing: nothing known is dropped.
+  assert.equal(dates("TW", { complete: false, events: [] }).length, 4);
+  assert.equal(dates("US", { complete: true, events: [] }).length, 0);
+}
 
 console.log("twse dividend tests passed");

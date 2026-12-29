@@ -60,6 +60,52 @@ export function parseTwseExDividends(rows: unknown, codes: readonly string[]): E
   return events;
 }
 
+/** Days from the ex date to the money, used while the pay date is unknown (台股 17 to 36 days). */
+export const TW_PAY_DELAY_DAYS = 28;
+
+/**
+ * Ex dates of one stock whose dividend is already recorded. Each payment stands
+ * for one dividend, the one paid nearest to it. "Any payment since the ex date"
+ * is not enough: an ETF that pays monthly goes ex again before the last money
+ * is there, and recording that money would silence the newer notice too.
+ */
+export function recordedExDates(
+  events: readonly Pick<ExDividendEvent, "exDate" | "payDate">[],
+  paidOn: readonly string[],
+  payDelayDays: number,
+): Set<string> {
+  const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
+  const dueOn = (event: Pick<ExDividendEvent, "exDate" | "payDate">) =>
+    event.payDate ? day(event.payDate) : day(event.exDate) + payDelayDays;
+  const recorded = new Set<string>();
+  for (const paid of [...paidOn].sort()) {
+    const nearest = events
+      .filter((event) => event.exDate <= paid && !recorded.has(event.exDate))
+      .sort((a, b) => Math.abs(dueOn(a) - day(paid)) - Math.abs(dueOn(b) - day(paid)))[0];
+    if (nearest) recorded.add(nearest.exDate);
+  }
+  return recorded;
+}
+
+/**
+ * What a device keeps of the notices it knows when a new answer arrives. The
+ * list for 台股 stocks drops a dividend after its ex date, so those stay. Every
+ * other list still has it: a date missing there was moved or cancelled.
+ */
+export function keepKnownEvents(
+  known: readonly ExDividendEvent[],
+  answer: { events: readonly ExDividendEvent[]; complete?: boolean },
+  market: "TW" | "US",
+  today: string,
+): ExDividendEvent[] {
+  const key = (event: ExDividendEvent) => `${event.code}_${event.exDate}`;
+  const kept = known.filter(
+    (event) => !answer.complete || (market === "TW" && !isTwEtfCode(event.code) && event.exDate <= today),
+  );
+  return [...new Map([...kept, ...answer.events].map((event) => [key(event), event])).values()]
+    .sort((a, b) => a.exDate.localeCompare(b.exDate));
+}
+
 /** Shares that receive the dividend: held at the close before the ex date. */
 export function sharesEntitled(
   trades: readonly { holding_id: string; action: string; trade_date: string; shares: number; deleted_at?: string | null }[],

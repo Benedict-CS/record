@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   }
   const complete = found.every((events) => events !== null);
   return Response.json(
-    { events: found.flatMap((events) => events ?? []), source: "Yahoo Finance", fetchedAt: new Date().toISOString() },
+    { events: found.flatMap((events) => events ?? []), complete, source: "Yahoo Finance", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": complete ? "public, s-maxage=43200, stale-while-revalidate=43200" : "public, s-maxage=1800" } },
   );
 }

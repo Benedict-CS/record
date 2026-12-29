@@ -62,7 +62,7 @@ export async function GET(request: Request) {
   }
   const complete = found.every((events) => events !== null);
   return Response.json(
-    { events: found.flatMap((events) => events ?? []), source: "TWSE", fetchedAt: new Date().toISOString() },
+    { events: found.flatMap((events) => events ?? []), complete, source: "TWSE", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": complete ? "public, s-maxage=21600, stale-while-revalidate=43200" : "public, s-maxage=1800" } },
   );
 }
