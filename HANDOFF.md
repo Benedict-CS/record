@@ -270,3 +270,10 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 ## 2026-12-29 intraday 台股 price often missing
 
 - 證交所即時行情 only fills `z` when the current snapshot has a trade. Most of the time it is "-" (0050: 11 of 11 looks in mid-session), which was read as "no trade yet": `/api/quotes/tw?live=1` answered 502 and the page kept the previous price. `parseTwseLive` now takes the last trade from the `trade` field, with its own time, once there is volume today.
+
+## 2026-12-29 dividend notices of 台股 ETFs
+
+- 除權除息預告表 (TWT48U) leaves an ETF's amount empty until shortly before the ex date, and rows without an amount were skipped: an ETF such as 0050 would have had no notice. ETFs (codes starting with 00) now come from 證交所「ETF 分配收益」, which also has the pay date and still lists an event after its ex date. Stocks keep using TWT48U.
+- `cashDividend: 0` = not announced: the card says 「每股金額還沒公布」 and 「記錄股利」 opens the form without an amount.
+- An answer in another shape counts as a failure (502 when nothing could be read), never as "no dividends". The table filters by whole years and is asked once for all ETFs.
+- Verified with the live table and, for the card, Chrome with made-up holdings. No real ETF of the user has gone ex since the notice exists.

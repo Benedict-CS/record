@@ -101,7 +101,8 @@ const codesOf = (holdings: Holding[], market: Market) =>
 
 /**
  * Home card: ex-dividend notices. 台股 (TWSE) show the expected cash and yield
- * before the ex date; 美股 appear from the ex date on. Then it asks to record
+ * before the ex date (an ETF's amount follows later); 美股 appear from the ex
+ * date on. Then it asks to record
  * the dividend once paid, until a 股利 trade dated on/after the ex date exists.
  */
 export function DividendNoticeCard({
@@ -149,13 +150,18 @@ export function DividendNoticeCard({
         }`;
         return [{ event, holding, prefill: grossUsd.toFixed(2), detail, upcoming: false }];
       }
+      const upcoming = today < event.exDate;
+      if (!(event.cashDividend > 0)) {
+        return [{ event, holding, prefill: "", detail: `${formatShares(shares)} · 每股金額還沒公布`, upcoming }];
+      }
       const amount = Math.round(shares * event.cashDividend);
       const price = holding.market_price ?? 0;
       const yieldPct = price > 0 ? (event.cashDividend / price) * 100 : 0;
-      const upcoming = today < event.exDate;
       const detail = upcoming
         ? `每股 $${event.cashDividend} · ${formatShares(shares)} 預估 ${formatMoney(amount, "TWD")}${yieldPct > 0 ? ` · 單次殖利率 ${yieldPct.toFixed(2)}%` : ""}`
-        : `預估 ${formatMoney(amount, "TWD")}（${formatShares(shares)}）· 入帳後按「記錄股利」`;
+        : `預估 ${formatMoney(amount, "TWD")}（${formatShares(shares)}）· ${
+          event.payDate && today < event.payDate ? `${formatMonthDay(event.payDate)} 入帳` : "入帳後按「記錄股利」"
+        }`;
       return [{ event, holding, prefill: String(amount), detail, upcoming }];
     });
   }, [done, events, stocks, today, trades, usdTwdRate]);

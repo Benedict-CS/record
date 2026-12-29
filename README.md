@@ -92,7 +92,7 @@ Everything else runs in the browser. All routes are free-tier friendly: answers 
 | `/api/quotes/us?symbols=` | Finnhub (`FINNHUB_API_KEY`) | same as above; 60 s while New York trades |
 | `/api/dividends/us?symbols=` | Yahoo Finance chart data (no key) | 12 h |
 | `/api/fx/usdtwd` | 期交所 OpenAPI (fallback open.er-api.com) | up to 3 h, never past midnight in Taipei |
-| `/api/dividends/tw?codes=` | TWSE ex-dividend notices | 6 h |
+| `/api/dividends/tw?codes=` | TWSE ex-dividend notices (stocks) and distributions (ETFs) | 6 h |
 | `/api/cron/digest`, `/api/cron/reminders?slot=` | Vercel Cron, `Authorization: Bearer $CRON_SECRET` only | none |
 
 Parameters must be sorted and exact, otherwise the answer is 400 (a variant would bypass the CDN cache).

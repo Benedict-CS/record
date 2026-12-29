@@ -297,3 +297,7 @@
 ## 2026-12-29 — intraday 台股 prices show up again
 
 - During the session the page often kept the previous price, because the exchange leaves its main price field empty when a snapshot has no trade. The last trade is now read from its second field, with the time of that trade.
+
+## 2026-12-29 — dividend notices of 台股 ETFs
+
+- The exchange announces an ETF's amount only shortly before the ex date, and the notice waited for an amount, so it would not have appeared for ETFs. It now shows the ex date first (「每股金額還沒公布」), then the estimate, and after the ex date the day the money arrives.

@@ -272,6 +272,36 @@ async function main() {
   assert.equal((await response.json()).events.length, 1);
   assert.equal(cache(response), "public, s-maxage=1800");
 
+  // --- 台股股利: ETFs and stocks have a table each, only the one needed is asked
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  const roc = (iso: string) => [Number(iso.slice(0, 4)) - 1911, iso.slice(5, 7), iso.slice(8, 10)];
+  const [year, month, day] = roc(soon);
+  const etfTable = {
+    fields: ["證券代號", "證券簡稱", "除息交易日", "收益分配基準日", "收益分配發放日", "收益分配金額 (每1受益權益單位)"],
+    data: [["0050", "元大台灣50", `${year}年${month}月${day}日`, "", "", null], ["0050", "元大台灣50", "110年01月22日", "", "", "3.05"]],
+  };
+  const stockTable = [{ Date: `${year}${month}${day}`, Code: "2330", Name: "台積電", Exdividend: "息", CashDividend: "5.000000" }];
+  const tables = (broken = "") => stub((url) => broken && url.includes(broken)
+    ? new Response("<html>", { status: 200 })
+    : Response.json(url.includes("etfDiv") ? etfTable : stockTable));
+  tables();
+  response = await dividends(get("/api/dividends/tw?codes=0050"));
+  assert.deepEqual((await response.json()).events, [{ code: "0050", name: "元大台灣50", exDate: soon, cashDividend: 0 }]);
+  assert.match(cache(response), /s-maxage=21600/);
+  assert.deepEqual(calls.map((url) => url.includes("etfDiv")), [true]);
+  tables();
+  response = await dividends(get("/api/dividends/tw?codes=0050,2330"));
+  assert.deepEqual((await response.json()).events.map((e: { code: string }) => e.code).sort(), ["0050", "2330"]);
+  assert.equal(calls.length, 2);
+  // One table fails: the other still counts, for a shorter time. Nothing read: an error.
+  tables("etfDiv");
+  response = await dividends(get("/api/dividends/tw?codes=0050,2330"));
+  assert.deepEqual((await response.json()).events.map((e: { code: string }) => e.code), ["2330"]);
+  assert.equal(cache(response), "public, s-maxage=1800");
+  response = await dividends(get("/api/dividends/tw?codes=0050"));
+  assert.equal(response.status, 502);
+  assert.equal(cache(response), "");
+
   // --- 匯率: 國泰 uses the last close before today in Taipei (three readings of its app)
   const taipeiDay = (ago: number) =>
     new Date(Date.now() + 8 * 3_600_000 - ago * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
