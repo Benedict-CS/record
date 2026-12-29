@@ -269,7 +269,7 @@ Full details: `docs/IMPROVEMENT_LOG.md`.
 
 ## 2026-12-29 intraday 台股 price often missing
 
-- 證交所即時行情 only fills `z` when the current snapshot has a trade. Most of the time it is "-" (0050: 11 of 11 looks in mid-session), which was read as "no trade yet": `/api/quotes/tw?live=1` answered 502 and the page kept the previous price. `parseTwseLive` now takes the last trade from the `trade` field, with its own time, once there is volume today.
+- 證交所即時行情 only fills `z` when the current snapshot has a trade. Most of the time it is "-" (0050: 11 of 11 looks in mid-session), which was read as "no trade yet": `/api/quotes/tw?live=1` answered 502 and the page kept the previous price. `parseTwseLive` now takes the last trade from the `trade` field, with its own time, once there is volume today. The exchange can also need more than 8 seconds in mid-session, so the route waits up to 20.
 
 ## 2026-12-29 dividend notices of 台股 ETFs
 

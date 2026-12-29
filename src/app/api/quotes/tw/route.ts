@@ -36,7 +36,8 @@ export async function GET(request: Request) {
       const response = await fetch(twseLiveUrl(codes), {
         cache: "no-store",
         headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (Record app)" },
-        signal: AbortSignal.timeout(8_000),
+        // Mid-session answers can take 4 to 8 seconds; the page does not wait for them.
+        signal: AbortSignal.timeout(20_000),
       });
       const quotes = response.ok ? markLiveToday(parseTwseLive(await response.json(), codes), "TW") : [];
       if (quotes.length === 0) return Response.json({ error: "unavailable" }, { status: 502 });
