@@ -214,6 +214,18 @@ export function HoldingsPage() {
     setSheetOpen(true);
   }
 
+  function toggleKind(id: typeof kindFilter) {
+    const opening = kindFilter !== id;
+    setKindFilter(opening ? id : "all");
+    if (!opening) return;
+    // The details open below the whole list, on a phone out of sight.
+    window.requestAnimationFrame(() => {
+      const details = document.getElementById("asset-list")?.nextElementSibling;
+      const top = details?.getBoundingClientRect().top ?? 0;
+      if (top > window.innerHeight * 0.6) window.scrollBy({ top: top - 12 });
+    });
+  }
+
   function closeSheet() {
     setSheetOpen(false);
     setEditing(null);
@@ -341,7 +353,7 @@ export function HoldingsPage() {
             </section>
           </div>
 
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
+          <section id="asset-list" className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3.5">
             <div className="space-y-2">
               <h2 className="text-sm font-semibold text-[var(--ink)]">資產明細</h2>
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -396,7 +408,7 @@ export function HoldingsPage() {
                       <button
                         type="button"
                         aria-expanded={kindFilter === group.id}
-                        onClick={() => setKindFilter((current) => current === group.id ? "all" : group.id)}
+                        onClick={() => toggleKind(group.id)}
                         className={`flex min-h-16 w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition hover:bg-white active:scale-[0.99] ${kindFilter === group.id ? "border-[#A7DCC7] bg-[#F0F8F4]" : "border-[var(--line)] bg-[var(--surface)]"}`}
                       >
                         <span className="flex !h-7 !w-7 shrink-0 items-center justify-center rounded-full bg-[#0F7A5F]" aria-hidden>
