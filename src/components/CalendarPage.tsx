@@ -99,6 +99,9 @@ export function CalendarPage() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const { user } = useAuth();
   const rentReserveTwd = useMonthlyRentReserveTwd(user);
+  // 0050, VOO and the money set aside for them and the rent are planned in New
+  // Taiwan dollars. In another currency's ledger the amounts would read as RM.
+  const hasPlan = currency === "TWD";
   /** Row to open from /calendar?date=…&tx=…, once its month has loaded. */
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
 
@@ -150,7 +153,7 @@ export function CalendarPage() {
       }
     }
 
-    if (monthPrefix.slice(0, 7) < INVESTMENT_START_MONTH) return rows;
+    if (!hasPlan || monthPrefix.slice(0, 7) < INVESTMENT_START_MONTH) return rows;
 
     const holding0050 = holdings.find((holding) =>
       holding.kind === "stock" && (holding.ticker === "0050" || holding.name.includes("0050")),
@@ -213,7 +216,7 @@ export function CalendarPage() {
         : row);
     }
     return [...uniqueRows.values()];
-  }, [accounts, currency, holdings, month, stockTrades, transactions, year]);
+  }, [accounts, currency, hasPlan, holdings, month, stockTrades, transactions, year]);
 
   const remindersByDate = useMemo(() => {
     const map = new Map<string, CalendarReminder[]>();
@@ -369,7 +372,7 @@ export function CalendarPage() {
   const monthRentReserveDate = rentReserveDateOf(year, month);
   const selectedYear = Number(selectedDate.slice(0, 4));
   const selectedMonth = Number(selectedDate.slice(5, 7));
-  const inInvestmentPeriod = selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH;
+  const inInvestmentPeriod = hasPlan && selectedDate.slice(0, 7) >= INVESTMENT_START_MONTH;
   const selectedRentReserve = inInvestmentPeriod && selectedDate === rentReserveDateOf(selectedYear, selectedMonth);
   const selectedVooReserve = inInvestmentPeriod && selectedDate === vooReserveDateOf(selectedYear, selectedMonth);
   const selectedIsReserveDay = selectedRentReserve || selectedVooReserve;
@@ -474,7 +477,7 @@ export function CalendarPage() {
                 const isSelected = dateKey === selectedDate;
                 const isRentReserveDay = dateKey === monthRentReserveDate;
                 const isVooReserveDay = dateKey === monthVooReserveDate;
-                const isReserveReminderDay = (isRentReserveDay || isVooReserveDay) && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
+                const isReserveReminderDay = hasPlan && (isRentReserveDay || isVooReserveDay) && dateKey.slice(0, 7) >= INVESTMENT_START_MONTH;
                 // Amounts stay in the accessible name only; the cell itself shows markers.
                 const labelParts = [`${year} 年 ${month} 月 ${day} 日`];
                 if (isToday) labelParts.push("今天");
