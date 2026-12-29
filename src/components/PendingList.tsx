@@ -443,7 +443,7 @@ function GroupCard({
               {formatMoney(group.amount, currency)}
             </span>
             <span className="mx-1.5 opacity-50">·</span>
-            <span>{many ? span : singleSubtitle}</span>
+            <span className="inline-block">{many ? span : singleSubtitle}</span>
           </p>
         </button>
         <div className="flex shrink-0 items-center gap-1.5">

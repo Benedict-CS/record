@@ -511,7 +511,7 @@ export function BudgetsPage() {
                     className={[
                       "font-semibold tabular-nums",
                       overallPacing.isOver
-                        ? "text-rose-600"
+                        ? "text-rose-700"
                         : "text-emerald-700",
                     ].join(" ")}
                   >
@@ -659,7 +659,7 @@ export function BudgetsPage() {
                             {category.name}
                           </p>
                           {effective.badgeText ? (
-                            <span className="inline-flex items-center rounded-md bg-[var(--line)]/60 px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted)]">
+                            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-[var(--line)]/60 px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted)]">
                               {effective.badgeText}
                             </span>
                           ) : null}
@@ -674,18 +674,18 @@ export function BudgetsPage() {
                               <span
                                 className={
                                   spent > effective.amount
-                                    ? "font-semibold text-rose-600"
+                                    ? "font-semibold text-rose-700"
                                     : ""
                                 }
                               >
                                 {formatPercentUsed(spent, effective.amount)}
                               </span>
                               {spent > effective.amount ? (
-                                <span className="ml-1 font-semibold text-rose-600">
+                                <span className="ml-1 inline-block whitespace-nowrap font-semibold text-rose-700">
                                   （超支 {formatMoney(spent - effective.amount, currency)}）
                                 </span>
                               ) : (
-                                <span className="ml-1 text-[var(--muted)]">
+                                <span className="ml-1 inline-block whitespace-nowrap text-[var(--muted)]">
                                   （剩 {formatMoney(effective.amount - spent, currency)}）
                                 </span>
                               )}
