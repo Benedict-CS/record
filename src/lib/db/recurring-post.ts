@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/crud";
 import {
   dueDate,
+  isMonth,
   monthSpan,
   periodsDue,
   recurringExpenseRowsMissing,
@@ -68,6 +69,11 @@ function splitCharge(rule: RecurringRule) {
     rule.held_amount != null && rule.held_amount > 0 ? cents(rule.held_amount) : 0,
   );
   return { spent: (total - held) / 100, held: held / 100 };
+}
+
+/** Without a start month a rule covers no month: saving would drop all it posted. */
+function assertStartMonth(input: { startMonth: string }) {
+  if (!isMonth(input.startMonth)) throw new Error("請選擇開始月份");
 }
 
 /** Months already generated for this rule, oldest first. */
@@ -433,6 +439,7 @@ export async function createRecurringRule(
     targetHoldingId: string | null;
   },
 ): Promise<RecurringRule> {
+  assertStartMonth(input);
   const count = await db.recurring_rules.where("book_id").equals(bookId).count();
   const rule: RecurringRule = {
     id: crypto.randomUUID(),
@@ -817,6 +824,7 @@ export async function updateRecurringRule(
   id: string,
   input: RuleDraft,
 ): Promise<RecurringRule> {
+  assertStartMonth(input);
   return db.transaction(
     "rw",
     db.recurring_rules,

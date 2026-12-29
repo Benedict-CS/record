@@ -18,6 +18,7 @@ import {
 import { db } from "@/lib/db/schema";
 import { formatMoney, todayLocal } from "@/lib/format";
 import {
+  isMonth,
   MAX_SCHEDULED_MONTHS,
   nextUpcomingCharge,
   scheduledMonthCount,
@@ -261,6 +262,10 @@ export function RecurringPage({
     }
     if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) {
       setError("扣款日要在 1 到 31 之間");
+      return;
+    }
+    if (!isMonth(startMonth)) {
+      setError("請選擇開始月份");
       return;
     }
     if (endMonth) {

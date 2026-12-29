@@ -383,6 +383,19 @@ const cases: Record<string, () => Promise<void>> = {
     );
   },
 
+  "a rule without a start month is refused instead of dropping what it posted": async () => {
+    const bank = await setup(10000);
+    const draft = rule({ amount: 1000, holdingId: bank.id });
+    const created = await createRecurringRule(BOOK, draft);
+    await postDueRecurring(BOOK, "2026-03-10");
+    for (const startMonth of ["", "2026/1", "2026-1"]) {
+      await assert.rejects(updateRecurringRule(created.id, { ...draft, startMonth }), /請選擇開始月份/);
+      await assert.rejects(createRecurringRule(BOOK, { ...draft, startMonth }), /請選擇開始月份/);
+    }
+    assert.equal(await amountOf(bank.id), 7000);
+    assert.equal((await db.transactions.toArray()).filter((row) => !row.deleted_at).length, 3);
+  },
+
   "months cut off by an end date come back when it is moved again": async () => {
     const bank = await setup(10000);
     const today = "2026-04-10";

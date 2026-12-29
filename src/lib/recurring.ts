@@ -32,6 +32,11 @@ export function monthSpan(startMonth: string, endMonth: string): string[] {
   return list;
 }
 
+/** True for YYYY-MM. A cleared month field gives "", an old browser any text. */
+export function isMonth(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
 /** Inclusive month count, or null when either side is not YYYY-MM. */
 export function scheduledMonthCount(startMonth: string, endMonth: string): number | null {
   const start = monthIndex(startMonth);
