@@ -4,6 +4,7 @@ import { monthlyUsBuyDate } from "@/lib/us-market-day";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
 import { useBook } from "@/components/BookProvider";
 import { DayTransactionPanel } from "@/components/DayTransactionPanel";
 import type { LedgerMovementEntry } from "@/components/TransactionList";
@@ -95,7 +96,8 @@ export function CalendarPage() {
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState(today);
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const rentReserveTwd = useMonthlyRentReserveTwd();
+  const { user } = useAuth();
+  const rentReserveTwd = useMonthlyRentReserveTwd(user);
   /** Row to open from /calendar?date=…&tx=…, once its month has loaded. */
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
 

@@ -22,7 +22,7 @@
 | 推播提醒 | ✅ | 更多 →「通知」。晚上「今天記了沒」與早上待辦（0050／VOO／信用卡）。登入且跑過 `017`、`031`、設好 VAPID／service role／`CRON_SECRET` 後，關掉 App 也能推 |
 | 忘記密碼／重設密碼（寄信） | ❌ **尚未做** | 需要寄信；Supabase 內建信箱有嚴格 rate limit，正式做建議先接自訂 SMTP |
 | Google／其他社群登入 | ❌ | 刻意不做 |
-| Username（非 Email）登入 | ✅ | 例如 `benedict` + 密碼。`009` 把 `ben111611@gmail.com` 改成這個名稱 |
+| Username（非 Email）登入 | ✅ | 例如 `benedict` + 密碼。`009` 把舊的 Email 改成這個名稱 |
 | 帳密寫在 `.env` | ❌ | `.env` 只放 Supabase URL／anon key，**不要**放使用者密碼 |
 
 ---
