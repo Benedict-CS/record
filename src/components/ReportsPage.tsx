@@ -934,6 +934,7 @@ export function ReportsPage() {
           categoryName={detail.name}
           color={detail.color}
           kind={detail.kind}
+          categories={categories}
           transactions={activeTransactions}
           currency={currency}
           periodLabel={periodLabel}

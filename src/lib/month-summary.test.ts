@@ -1,4 +1,5 @@
 import {
+  breakdownCategoryId,
   categoryBreakdown,
   compareSummaries,
   computeAccountFlowTotals,
@@ -11,7 +12,7 @@ import {
   transactionsToCsv,
   yearlyTotals,
 } from "./db/crud";
-import type { Transaction } from "./types";
+import type { Category, Transaction } from "./types";
 
 function assert(condition: unknown, label: string): asserts condition {
   if (!condition) throw new Error(label);
@@ -205,6 +206,24 @@ assert(
 const dayBuckets = groupTransactionsByDay(mixed);
 const march20 = dayBuckets.find((bucket) => bucket.date === "2026-03-20");
 assert(march20?.income === 0, "calendar day income skips a linked refund");
+
+// Entries of deleted categories and entries without one are a single 未分類.
+const orphans = [
+  tx({ type: "expense", amount: 10, date: "2026-08-01", category_id: "deleted-1" }),
+  tx({ type: "expense", amount: 20, date: "2026-08-01", category_id: "deleted-2", tag: "treat" }),
+  tx({ type: "expense", amount: 30, date: "2026-08-01", category_id: null }),
+  tx({ type: "expense", amount: 40, date: "2026-08-01", category_id: "live" }),
+];
+const live = [{ id: "live", name: "午餐", kind: "expense" }] as Category[];
+const orphanRows = categoryBreakdown(orphans, live, "expense");
+assert(
+  orphanRows.map((row) => `${row.name} ${row.amount} ${row.treatAmount}`).join() === "未分類 60 20,午餐 40 0",
+  "one 未分類 row, however many categories were deleted",
+);
+assert(
+  orphans.filter((row) => breakdownCategoryId(row, new Set(["live"])) === orphanRows[0].categoryId).length === 3,
+  "its detail list finds the same three entries",
+);
 
 const quoted = csvCell('午餐, "特餐"');
 assert(quoted === '"午餐, ""特餐"""', "csv cells quote commas and inner quotes");

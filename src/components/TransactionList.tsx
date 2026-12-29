@@ -57,14 +57,6 @@ import { formatShares, formatStockPrice } from "@/lib/stocks";
 import { movementNote, type StockSettlementMovement } from "@/lib/stock-settlement-movements";
 import type { Account, Category, Holding, Transaction } from "@/lib/types";
 
-const TYPE_LABEL: Record<Transaction["type"], string> = {
-  income: "收入",
-  expense: "支出",
-  transfer: "轉帳",
-  hold: "扣住",
-  invest: "定期定額",
-};
-
 function IconPlus({ className }: { className?: string }) {
   return (
     <svg
@@ -226,6 +218,9 @@ const TransactionRow = memo(function TransactionRow({
   const isHold = tx.type === "hold";
   const holdReleased =
     isHold && tx.hold_status === "released";
+  // Cash coming back, not earnings: no page counts it as 收入.
+  const isHoldRefund =
+    tx.type === "income" && tx.note.startsWith(HOLD_REFUND_NOTE_PREFIX);
   const reimbAmount =
     tx.type === "expense" &&
     tx.reimbursable_amount != null &&
@@ -295,7 +290,7 @@ const TransactionRow = memo(function TransactionRow({
       ? tx.note.trim() || "暫時扣住"
       : tx.type === "invest"
         ? tx.note.trim() || "定期定額"
-        : category?.name ?? TYPE_LABEL[tx.type];
+        : category?.name ?? (isHoldRefund ? "扣住退回" : "未分類");
 
   const note = isHold ? "" : tx.note.trim();
   const accountName = accountMap[tx.account_id] ?? "帳戶";
@@ -321,6 +316,7 @@ const TransactionRow = memo(function TransactionRow({
         // The note is what people look for, so it is never the clipped part.
         tx.type === "invest" ? null : note || null,
         tx.type === "invest" ? investMove || null : accountName,
+        isHoldRefund ? "不計入收入" : null,
         holdReleased
           ? "已退回"
           : isHold && title !== "暫時扣住"

@@ -2311,6 +2311,14 @@ export async function recordHoldingInterest(
 
 export { monthSummary } from "@/lib/month-summary";
 
+/** Category an entry counts under; null = 未分類, also when its category was deleted. */
+export function breakdownCategoryId(
+  tx: Pick<Transaction, "category_id">,
+  liveIds: ReadonlySet<string>,
+): string | null {
+  return tx.category_id && liveIds.has(tx.category_id) ? tx.category_id : null;
+}
+
 export function categoryBreakdown(
   transactions: Transaction[],
   categories: Category[],
@@ -2322,10 +2330,11 @@ export function categoryBreakdown(
   >();
   const refundIds =
     type === "income" ? holdRefundIncomeIds(transactions) : new Set<string>();
+  const liveIds = new Set(categories.map((category) => category.id));
   for (const tx of transactions) {
     if (tx.type !== type) continue;
     if (type === "income" && isHoldRefundIncome(tx, refundIds)) continue;
-    const key = tx.category_id;
+    const key = breakdownCategoryId(tx, liveIds);
     const amount =
       type === "expense" ? expenseDisplayAmount(tx) : tx.amount;
     const bucket = map.get(key) ?? {

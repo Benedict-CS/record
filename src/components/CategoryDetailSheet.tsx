@@ -5,15 +5,16 @@ import { useBodyScrollLock, useFocusTrap } from "@/components/BottomSheet";
 import { TransactionEditor } from "@/components/TransactionEditor";
 import { borrowedPayer, isBorrowed, isBorrowedPending } from "@/lib/borrowed";
 import { compareSameDayTransactions } from "@/lib/day-order";
+import { breakdownCategoryId } from "@/lib/db/crud";
 import { MINUS, formatMoney, type MoneyCurrency } from "@/lib/format";
 import {
   expenseDisplayAmount,
   holdRefundIncomeIds,
   isHoldRefundIncome,
 } from "@/lib/reimbursement";
-import { useAccounts, useCategories } from "@/lib/hooks/useLedgerData";
+import { useAccounts } from "@/lib/hooks/useLedgerData";
 import { TREAT_TAG } from "@/lib/transaction-tag";
-import type { CategoryKind, Transaction } from "@/lib/types";
+import type { Category, CategoryKind, Transaction } from "@/lib/types";
 
 /** Rows mounted per 「顯示更多」 step (全部 scope can hold years of rows). */
 const DETAIL_PAGE_SIZE = 200;
@@ -23,10 +24,13 @@ function rowAmount(tx: Transaction) {
 }
 
 type Props = {
+  /** null = 未分類: entries without a category and those whose category was deleted. */
   categoryId: string | null;
   categoryName: string;
   color: string;
   kind: CategoryKind;
+  /** The live categories the clicked breakdown was made with. */
+  categories: Category[];
   /** Transactions for the selected period; rows are filtered locally. */
   transactions: Transaction[];
   currency?: MoneyCurrency;
@@ -40,6 +44,7 @@ export function CategoryDetailSheet({
   categoryName,
   color,
   kind,
+  categories,
   transactions,
   currency,
   periodLabel,
@@ -49,7 +54,6 @@ export function CategoryDetailSheet({
   const sheetRef = useRef<HTMLDivElement>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const accounts = useAccounts();
-  const categories = useCategories();
 
   useBodyScrollLock(true);
   useFocusTrap(sheetRef, true, onClose);
@@ -58,10 +62,11 @@ export function CategoryDetailSheet({
     const refundIds =
       kind === "income" ? holdRefundIncomeIds(transactions) : new Set<string>();
     const nameOf = () => categoryName;
+    const liveIds = new Set(categories.map((category) => category.id));
     return transactions
       .filter((tx) => {
         if (tx.type !== kind) return false;
-        if ((tx.category_id ?? null) !== categoryId) return false;
+        if (breakdownCategoryId(tx, liveIds) !== categoryId) return false;
         if (kind === "income" && isHoldRefundIncome(tx, refundIds)) return false;
         return true;
       })
@@ -69,7 +74,7 @@ export function CategoryDetailSheet({
         if (a.date !== b.date) return b.date.localeCompare(a.date);
         return compareSameDayTransactions(a, b, nameOf);
       });
-  }, [transactions, categoryId, categoryName, kind]);
+  }, [transactions, categories, categoryId, categoryName, kind]);
 
   const [shownCount, setShownCount] = useState(DETAIL_PAGE_SIZE);
   const shownRows = rows.length > shownCount ? rows.slice(0, shownCount) : rows;
