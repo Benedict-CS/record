@@ -24,7 +24,7 @@ import {
 } from "@/lib/recurring";
 import { pullBeforeAutoWrites } from "@/lib/sync/engine";
 import { withTabLock } from "@/lib/sync/tab-lock";
-import type { RecurringRule } from "@/lib/types";
+import type { RecurringRule, Transaction } from "@/lib/types";
 
 function todayIso() {
   const now = new Date();
@@ -509,11 +509,57 @@ async function restoreReopenedPeriods(previous: RecurringRule, next: RecurringRu
   }
 }
 
-async function alignPeriod(rule: RecurringRule, period: string) {
+type CashRow = {
+  type: "expense" | "income" | "hold";
+  amount: number;
+  date: string;
+  note: string;
+};
+
+/** The entries a rule writes for one month (定期定額 has its own path). */
+function cashRowsOf(rule: RecurringRule, period: string): { main: CashRow; hold: CashRow } | null {
+  if (rule.kind === "invest") return null;
+  const [year, month] = period.split("-").map(Number);
+  const date = dueDate(year, month, rule.day_of_month);
+  const { spent, held } = splitCharge(rule);
+  return {
+    main:
+      rule.kind === "income"
+        ? { type: "income", amount: rule.amount, date, note: rule.name }
+        : { type: "expense", amount: spent, date, note: rule.name },
+    hold: { type: "hold", amount: held, date, note: holdNote(rule) },
+  };
+}
+
+/** The part of a generated entry that repeats what the rule says. */
+async function writtenByRule(rule: RecurringRule, row: CashRow) {
+  const account = await db.accounts.get(rule.account_id);
+  return {
+    amount: row.amount,
+    date: row.date,
+    note: row.note,
+    account_id: rule.account_id,
+    category_id: rule.category_id,
+    holding_id: row.type !== "hold" && account?.type === "bank" ? rule.holding_id : null,
+    reimbursable_amount:
+      row.type === "expense" &&
+      rule.reimbursable_amount != null &&
+      rule.reimbursable_amount > 0
+        ? roundMoney(Math.min(rule.reimbursable_amount, row.amount))
+        : null,
+  };
+}
+
+/**
+ * `previous` is the rule before this edit. A value on the entry that differs
+ * from what it had written was corrected by hand, so it is left alone.
+ */
+async function alignPeriod(rule: RecurringRule, period: string, previous?: RecurringRule) {
   const [year, month] = period.split("-").map(Number);
   const date = dueDate(year, month, rule.day_of_month);
   const mainId = recurringTransactionId(rule.id, period);
   const holdId = recurringTransactionId(`${rule.id}:hold`, period);
+  const before = previous ? cashRowsOf(previous, period) : null;
 
   if (rule.kind === "invest") {
     await dropGeneratedHold(holdId);
@@ -521,33 +567,12 @@ async function alignPeriod(rule: RecurringRule, period: string) {
     return;
   }
 
-  if (rule.kind === "income") {
-    await dropGeneratedHold(holdId);
-    await alignCashRow(rule, {
-      id: mainId,
-      type: "income",
-      amount: rule.amount,
-      date,
-      note: rule.name,
-    });
-    return;
+  const { main, hold } = cashRowsOf(rule, period)!;
+  if (rule.kind === "income") await dropGeneratedHold(holdId);
+  await alignCashRow(rule, { id: mainId, ...main }, previous, before?.main);
+  if (rule.kind !== "income") {
+    await alignCashRow(rule, { id: holdId, ...hold }, previous, before?.hold);
   }
-
-  const { spent, held } = splitCharge(rule);
-  await alignCashRow(rule, {
-    id: mainId,
-    type: "expense",
-    amount: spent,
-    date,
-    note: rule.name,
-  });
-  await alignCashRow(rule, {
-    id: holdId,
-    type: "hold",
-    amount: held,
-    date,
-    note: holdNote(rule),
-  });
 }
 
 async function dropGeneratedHold(id: string) {
@@ -631,13 +656,9 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
 
 async function alignCashRow(
   rule: RecurringRule,
-  input: {
-    id: string;
-    type: "expense" | "income" | "hold";
-    amount: number;
-    date: string;
-    note: string;
-  },
+  input: CashRow & { id: string },
+  previous?: RecurringRule,
+  previousRow?: CashRow,
 ) {
   await db.transaction(
     "rw",
@@ -648,11 +669,18 @@ async function alignCashRow(
     async () => {
       const existing = await db.transactions.get(input.id);
       if (existing?.deleted_at) return;
+      const before =
+        existing && previous && previousRow?.type === input.type
+          ? await writtenByRule(previous, previousRow)
+          : null;
+      // Turned into another kind by hand: no longer the rule's entry.
+      if (existing && before && existing.type !== input.type) return;
       if (
         existing &&
         existing.type === "hold" &&
         existing.hold_status === "released"
       ) {
+        if (before && existing.note !== before.note) return;
         await updateTransaction(input.id, { note: input.note });
         if (existing.release_transaction_id) {
           await updateTransaction(existing.release_transaction_id, {
@@ -665,12 +693,6 @@ async function alignCashRow(
         if (existing) await softDeleteTransaction(input.id);
         return;
       }
-      const reimbursable =
-        input.type === "expense" &&
-        rule.reimbursable_amount != null &&
-        rule.reimbursable_amount > 0
-          ? roundMoney(Math.min(rule.reimbursable_amount, input.amount))
-          : null;
       if (!existing) {
         await writeGenerated(rule, input);
         return;
@@ -689,17 +711,38 @@ async function alignCashRow(
           lenient: true,
         });
       }
+      const pick = <K extends "amount" | "date" | "note" | "category_id">(
+        key: K,
+        value: Transaction[K],
+      ): Transaction[K] =>
+        before && (existing[key] ?? null) !== (before[key] ?? null) ? existing[key] : value;
+      const amount = pick("amount", input.amount);
+      // The bank belongs to the account: both follow the rule, or neither does.
+      const paidAsWritten =
+        !before ||
+        (existing.account_id === before.account_id &&
+          (existing.holding_id ?? null) === (before.holding_id ?? null));
+      const limit =
+        before && (existing.reimbursable_amount ?? null) !== before.reimbursable_amount
+          ? existing.reimbursable_amount
+          : rule.reimbursable_amount;
+      const reimbursable =
+        input.type === "expense" && limit != null && limit > 0
+          ? roundMoney(Math.min(limit, amount))
+          : null;
       await updateTransaction(input.id, {
         type: input.type,
-        amount: input.amount,
-        date: input.date,
-        note: input.note,
-        account_id: rule.account_id,
-        category_id: rule.category_id,
+        amount,
+        date: pick("date", input.date),
+        note: pick("note", input.note),
+        account_id: paidAsWritten ? rule.account_id : existing.account_id,
+        category_id: pick("category_id", rule.category_id),
         holding_id:
-          input.type === "expense" || input.type === "income"
-            ? rule.holding_id
-            : null,
+          input.type === "hold"
+            ? null
+            : paidAsWritten
+              ? rule.holding_id
+              : existing.holding_id,
         hold_status: input.type === "hold" ? "held" : null,
         reimbursable_amount: reimbursable,
         reimbursement_status: reimbursable
@@ -738,7 +781,7 @@ export async function updateRecurringRule(
       }
       await restoreReopenedPeriods(existing, next);
       for (const period of newPeriods) {
-        await alignPeriod(next, period);
+        await alignPeriod(next, period, existing);
       }
       next.last_posted = newPeriods.at(-1) ?? null;
       await db.recurring_rules.update(id, {

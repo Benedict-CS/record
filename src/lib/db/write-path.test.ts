@@ -298,6 +298,59 @@ const cases: Record<string, () => Promise<void>> = {
     assert.equal((await db.holdings.get(stock.id))?.shares, 0);
   },
 
+  "editing a monthly rule keeps the months that were corrected by hand": async () => {
+    const bank = await setup(100000);
+    const other = await createHolding(BOOK, { name: "郵局", kind: "savings", amount: 5000 });
+    const draft = rule({
+      amount: 1000, holdingId: bank.id, reimbursableAmount: 400, heldAmount: 200, heldName: "電費",
+      categoryId: "home",
+    });
+    const created = await createRecurringRule(BOOK, draft);
+    await postDueRecurring(BOOK, "2026-04-10");
+    const row = async (month: string, type = "expense") =>
+      (await db.transactions.toArray()).find(
+        (tx) => !tx.deleted_at && tx.type === type && tx.date.startsWith(`2026-${month}`),
+      )!;
+    assert.equal(await amountOf(bank.id), 100000 - 4 * 800);
+    // February: another amount, note, day and category. March: paid from another bank.
+    await updateTransaction((await row("02")).id, {
+      amount: 950, note: "房租含水費", date: "2026-02-07", category_id: "water",
+    });
+    await updateTransaction((await row("03")).id, { holding_id: other.id });
+    // April: kept as a deposit instead of an expense.
+    await updateTransaction((await row("04")).id, { type: "hold", holding_id: null });
+    assert.deepEqual([await amountOf(bank.id), await amountOf(other.id)], [100000 - 800 - 950, 4200]);
+
+    // A new name alone moves no money.
+    await updateRecurringRule(created.id, { ...draft, name: "租金", categoryId: "rent" });
+    assert.deepEqual([await amountOf(bank.id), await amountOf(other.id)], [100000 - 800 - 950, 4200]);
+    const february = await row("02");
+    assert.deepEqual(
+      [february.amount, february.note, february.date, february.category_id, february.reimbursable_amount],
+      [950, "房租含水費", "2026-02-07", "water", 400],
+    );
+    const january = await row("01");
+    assert.deepEqual([january.amount, january.note, january.category_id], [800, "租金", "rent"]);
+
+    // A new amount reaches the untouched months; March still leaves the other bank.
+    await updateRecurringRule(created.id, {
+      ...draft, name: "租金", categoryId: "rent", amount: 1300, dayOfMonth: 6, reimbursableAmount: 500,
+    });
+    assert.deepEqual([await amountOf(bank.id), await amountOf(other.id)], [100000 - 1100 - 950, 3900]);
+    assert.deepEqual([(await row("01")).amount, (await row("01")).date], [1100, "2026-01-06"]);
+    assert.deepEqual([(await row("02")).amount, (await row("02")).reimbursable_amount], [950, 500]);
+    assert.equal((await row("03")).holding_id, other.id);
+    assert.equal((await db.transactions.toArray()).filter((tx) => tx.type === "expense").length, 3);
+
+    // Another kind of rule replaces the entry as a whole.
+    await updateRecurringRule(created.id, {
+      ...draft, name: "租金", kind: "income", categoryId: "pay", amount: 1300, heldAmount: null,
+      heldName: null, reimbursableAmount: null,
+    });
+    const income = await row("02", "income");
+    assert.deepEqual([income.amount, income.category_id], [1300, "pay"]);
+  },
+
   "months cut off by an end date come back when it is moved again": async () => {
     const bank = await setup(10000);
     const today = "2026-04-10";

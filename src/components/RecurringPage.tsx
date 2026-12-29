@@ -231,6 +231,11 @@ export function RecurringPage({
     account?.type === "bank" &&
     (kind === "income" || (kind === "expense" && !wholeHeld));
   const categories = kind === "income" ? incomeCategories : expenseCategories;
+  // A category deleted after the rule was made: show and save the same one.
+  const chosenCategoryId = categories.some((row) => row.id === categoryId)
+    ? categoryId
+    : categories[0]?.id ?? "";
+  const editingRule = editingId ? rules?.find((row) => row.id === editingId) : undefined;
   const sources = holdings.filter((row) => isSpendableBankHolding(row.kind));
   const targets = holdings.filter((row) => row.kind === "fund" || row.kind === "stock");
   const sourceIds = sources.map((row) => row.id);
@@ -343,7 +348,7 @@ export function RecurringPage({
         accountId: chosenAccount,
         categoryId:
           kind === "expense" || kind === "income"
-            ? categoryId || categories[0]?.id || null
+            ? chosenCategoryId || null
             : null,
         holdingId: kind === "invest" || bankLinked ? sourceId || null : null,
         targetHoldingId: kind === "invest" ? targetId : null,
@@ -359,7 +364,7 @@ export function RecurringPage({
       if (saved?.last_error) {
         show(saved.last_error, { variant: "error" });
       } else if (editingId) {
-        show("已更新，入帳的月份也改好了", { variant: "success" });
+        show(saved?.last_posted ? "已更新，入帳的月份也改好了" : "已更新", { variant: "success" });
       } else if (posted > 0 && endMonth) {
         show(`已設定，${posted} 期已入帳`, { variant: "success" });
       } else {
@@ -560,7 +565,7 @@ export function RecurringPage({
               <label className="block">
                 <span className="mb-1 block text-xs text-[var(--muted)]">分類</span>
                 <select
-                  value={categoryId || categories[0]?.id || ""}
+                  value={chosenCategoryId}
                   onChange={(event) => setCategoryId(event.target.value)}
                   className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-sm"
                 >
@@ -726,6 +731,11 @@ export function RecurringPage({
             </label>
           ) : null}
 
+          {editingRule?.last_posted ? (
+            <p className="text-xs leading-relaxed text-[var(--muted)]">
+              已入帳的月份會一起改，自己改過的除外。只想改之後的：把結束月份設成上個月，再新增一筆。
+            </p>
+          ) : null}
           {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}
           <button
             type="submit"
