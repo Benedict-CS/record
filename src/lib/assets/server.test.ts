@@ -170,6 +170,29 @@ async function main() {
     assert.equal(file(kept.files, A).books[0].stock, 36_000);
   }
 
+  // --- the real price sources refuse, or answer with a web page: the same
+  {
+    const { fetch: realFetch } = globalThis;
+    process.env.FINNHUB_API_KEY = "test-key";
+    const asked: string[] = [];
+    for (const answer of [
+      () => { throw new TypeError("fetch failed"); },
+      () => new Response("<html>busy</html>"),
+      () => new Response("{}", { status: 503 }),
+    ]) {
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        asked.push(String(input));
+        return answer();
+      }) as typeof fetch;
+      const kept = fakeStore();
+      const real = { admin: fakeAdmin(tables).admin, store: kept.store } as unknown as MonthEndDeps;
+      assert.deepEqual(await recordMonthEnd(night, real), { month: "2026-12", saved: 2, kept: 0, failed: 0 });
+      assert.equal(file(kept.files, A).books[0].stock, 36_000);
+    }
+    globalThis.fetch = realFetch;
+    assert.ok(asked.some((url) => url.includes("finnhub")) && !asked.some((url) => url.includes("test-key")));
+  }
+
   // --- a file that appears meanwhile is never replaced
   {
     const kept = fakeStore();
