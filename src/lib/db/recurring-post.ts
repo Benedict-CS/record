@@ -3,7 +3,7 @@ import { getClientId } from "@/lib/client-id";
 import { getOwnerId } from "@/lib/db/owner";
 import {
   applyInvestMove,
-  assertInvestNotFilled,
+  investIsFilled,
   replaceInvestMove,
   reverseInvestMove,
 } from "@/lib/db/invest-move";
@@ -623,10 +623,12 @@ async function alignPeriod(rule: RecurringRule, period: string, previous?: Recur
 }
 
 /**
- * The bank or fund of a posted entry was deleted. Its money can no longer move,
- * and charging the bank chosen since would take it out of there once more.
+ * The money of a posted entry stays as it is when its bank or fund was deleted
+ * (the bank chosen since would be charged for it once more), and when the shares
+ * it bought are recorded (they were paid with that amount).
  */
 async function moneyIsSettled(row: Transaction): Promise<boolean> {
+  if (row.type === "invest" && (await investIsFilled(row))) return true;
   const ids = [row.holding_id, row.target_holding_id].filter((id) => id != null);
   const holdings = await db.holdings.bulkGet(ids);
   return holdings.some((holding) => !holding || holding.deleted_at);
@@ -647,7 +649,7 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
     const existing = await db.transactions.get(id);
     if (existing?.deleted_at) return;
     if (existing && (await moneyIsSettled(existing))) {
-      if (existing.type === "invest") await updateTransaction(id, { date, note: rule.name });
+      if (existing.type === "invest") await updateTransaction(id, { note: rule.name });
       return;
     }
     if (existing && existing.type !== "invest") {
@@ -659,9 +661,6 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
       existing.holding_id &&
       existing.target_holding_id
     ) {
-      if (existing.target_holding_id !== rule.target_holding_id) {
-        await assertInvestNotFilled(existing);
-      }
       await replaceInvestMove({
         bookId: rule.book_id,
         previous: {
@@ -765,7 +764,6 @@ async function alignCashRow(
         existing.holding_id &&
         existing.target_holding_id
       ) {
-        await assertInvestNotFilled(existing);
         await reverseInvestMove({
           bookId: rule.book_id,
           sourceId: existing.holding_id,

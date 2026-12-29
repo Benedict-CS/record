@@ -742,7 +742,7 @@ export function RecurringPage({
 
           {editingRule?.last_posted ? (
             <p className="text-xs leading-relaxed text-[var(--muted)]">
-              已入帳的月份會一起改，自己改過的除外。只想改之後的：把結束月份設成上個月，再新增一筆。
+              已入帳的月份會一起改，{kind === "invest" ? "已補記股數" : "自己改過"}的除外。只想改之後的：把結束月份設成上個月，再新增一筆。
             </p>
           ) : null}
           {error ? <p role="alert" className="text-sm text-rose-600">{error}</p> : null}

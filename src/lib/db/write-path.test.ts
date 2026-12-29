@@ -283,13 +283,25 @@ const cases: Record<string, () => Promise<void>> = {
     });
     const base = { name: "0050", amount: 5000, holdingId: bank.id };
     await assert.rejects(softDeleteTransaction(rows[0].id), /股票交易/);
-    await assert.rejects(
-      updateRecurringRule(created.id, rule({ ...base, kind: "invest", targetHoldingId: other.id })),
-      /股票交易/,
-    );
-    await assert.rejects(updateRecurringRule(created.id, rule({ ...base, kind: "expense" })), /股票交易/);
-    assert.equal(await amountOf(bank.id), 15000);
-    assert.equal(await amountOf(stock.id), 5000);
+    // Another amount, fund, bank or kind of rule is for the months to come.
+    const post = await createHolding(BOOK, { name: "郵局", kind: "savings", amount: 9000 });
+    for (const change of [
+      { kind: "invest" as const, targetHoldingId: other.id },
+      { kind: "expense" as const },
+      { kind: "invest" as const, targetHoldingId: stock.id, holdingId: post.id },
+      { kind: "invest" as const, targetHoldingId: stock.id, amount: 3000 },
+      { kind: "invest" as const, targetHoldingId: stock.id, amount: 6000, dayOfMonth: 20 },
+    ]) {
+      await updateRecurringRule(created.id, rule({ ...base, ...change }));
+      const row = (await db.transactions.get(rows[0].id))!;
+      assert.deepEqual(
+        [row.type, row.amount, row.date, row.holding_id, row.target_holding_id],
+        ["invest", 5000, "2026-01-05", bank.id, stock.id],
+      );
+      assert.deepEqual(
+        await Promise.all([bank, stock, other, post].map((row) => amountOf(row.id))), [15000, 5000, 0, 9000],
+      );
+    }
     // Renaming the rule leaves the money where it is.
     await updateRecurringRule(created.id, rule({ ...base, name: "台灣50", kind: "invest", targetHoldingId: stock.id }));
     assert.equal(await amountOf(bank.id), 15000);

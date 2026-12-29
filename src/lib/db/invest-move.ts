@@ -56,25 +56,31 @@ async function loadPair(
   return { source, target };
 }
 
-/**
- * Refuse to take a contribution back once its executed shares are recorded: the
- * bank would get the money while the shares stay. Caller's transaction must
- * include stock_trades.
- */
-export async function assertInvestNotFilled(tx: {
+/** True once the shares a contribution bought are recorded. Needs stock_trades in scope. */
+export async function investIsFilled(tx: {
   id: string;
   target_holding_id: string | null;
-}): Promise<void> {
-  if (!tx.target_holding_id) return;
+}): Promise<boolean> {
+  if (!tx.target_holding_id) return false;
   // A deleted stock gives nothing back, and its trades can no longer be opened.
   const target = await db.holdings.get(tx.target_holding_id);
-  if (!target || target.deleted_at) return;
+  if (!target || target.deleted_at) return false;
   const fill = await db.stock_trades
     .where("holding_id")
     .equals(tx.target_holding_id)
     .filter((row) => !row.deleted_at && row.source_tx_id === tx.id)
     .first();
-  if (fill) {
+  return Boolean(fill);
+}
+
+/**
+ * Refuse to take a contribution back once its executed shares are recorded: the
+ * bank would get the money while the shares stay.
+ */
+export async function assertInvestNotFilled(
+  tx: Parameters<typeof investIsFilled>[0],
+): Promise<void> {
+  if (await investIsFilled(tx)) {
     throw new Error("這筆定期定額已補記成交股數，請先刪除那筆股票交易");
   }
 }
