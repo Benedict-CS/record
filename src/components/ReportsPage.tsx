@@ -41,7 +41,7 @@ import {
   type MoneyCurrency,
 } from "@/lib/format";
 import { clampLedgerPeriod, LEDGER_START_YEAR } from "@/lib/period-jump";
-import { comparisonNote } from "@/lib/summary-display";
+import { comparisonNote, laterNote } from "@/lib/summary-display";
 import {
   dateRangeSeries,
   fromFirstRecord,
@@ -177,9 +177,14 @@ export function ReportsPage() {
         : monthTransactions,
     [isCurrentMonth, monthTransactions, today],
   );
+  // A year or range that has begun counts up to today. One that lies wholly
+  // ahead shows what is entered already, like its months and its budget do.
+  const notBegun =
+    (scope === "year" && year > nowYear) ||
+    (scope === "range" && rangeBounds.start > today);
   const scopedCounted = useMemo(
-    () => throughToday(periodTransactions, today),
-    [periodTransactions, today],
+    () => (notBegun ? periodTransactions : throughToday(periodTransactions, today)),
+    [notBegun, periodTransactions, today],
   );
   const activeTransactions =
     scope === "month" ? monthCounted : scopedCounted;
@@ -212,7 +217,7 @@ export function ReportsPage() {
       previousYearCutoff,
     ],
   );
-  const laterCount = periodTransactions.length - activeTransactions.length;
+  const later = laterNote(periodTransactions.length - activeTransactions.length);
 
   const summary = useMemo(
     () => monthSummary(activeTransactions),
@@ -482,10 +487,8 @@ export function ReportsPage() {
                   {periodLabel}
                 </p>
                 <p className="text-[11px] text-[var(--muted)]">從開始記帳到今天</p>
-                {laterCount > 0 ? (
-                  <p className="text-[11px] text-[var(--muted)]">
-                    不含今天之後先入帳的 {laterCount} 筆
-                  </p>
+                {later ? (
+                  <p className="text-[11px] text-[var(--muted)]">{later}</p>
                 ) : null}
               </div>
             ) : scope === "range" ? (
@@ -604,10 +607,8 @@ export function ReportsPage() {
                     );
                   })}
                 </div>
-                {laterCount > 0 ? (
-                  <p className="mt-1 text-[11px] text-[var(--muted)]">
-                    不含今天之後先入帳的 {laterCount} 筆
-                  </p>
+                {later ? (
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">{later}</p>
                 ) : null}
               </div>
             ) : (
@@ -653,10 +654,8 @@ export function ReportsPage() {
                     回到今年
                   </button>
                 ) : null}
-                {laterCount > 0 ? (
-                  <p className="text-[11px] text-[var(--muted)]">
-                    不含今天之後先入帳的 {laterCount} 筆
-                  </p>
+                {later ? (
+                  <p className="text-[11px] text-[var(--muted)]">{later}</p>
                 ) : null}
               </div>
               <HoldStepButton

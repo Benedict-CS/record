@@ -9,7 +9,7 @@ import { compareSummaries, monthSummary } from "@/lib/db/crud";
 import { summarizeDiscounts } from "@/lib/discount";
 import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/format";
 import { useMonthTransactions } from "@/lib/hooks/useLedgerData";
-import { comparisonNote } from "@/lib/summary-display";
+import { comparisonNote, laterNote } from "@/lib/summary-display";
 import type { Transaction } from "@/lib/types";
 
 export function MonthSummary({
@@ -71,6 +71,8 @@ export function MonthSummary({
   if (discountSummary.total > 0) {
     footnotes.push(`折抵省 ${formatMoney(discountSummary.total, currency)}`);
   }
+  const later = laterNote(transactions.length - counted.length);
+  if (later) footnotes.push(later);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

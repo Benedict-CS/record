@@ -1,5 +1,6 @@
 import {
   comparisonNote,
+  laterNote,
   periodBalance,
   periodSpend,
   reimbursedAmount,
@@ -28,5 +29,8 @@ assert(reimbursedAmount(withIncome) === 900, "received reimbursable is not spend
 
 assert(comparisonNote({ excludesPending: false }) === "", "nothing left out, nothing to say");
 assert(comparisonNote({ excludesPending: true }) === "（不含待報銷）", "says what the difference leaves out");
+
+assert(laterNote(0) === "", "nothing later, no note");
+assert(laterNote(3) === "不含今天之後先入帳的 3 筆", "a total up to today says what it leaves out");
 
 console.log("summary display ok");

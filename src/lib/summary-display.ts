@@ -25,6 +25,14 @@ export function comparisonNote(
   return comparison.excludesPending ? "（不含待報銷）" : "";
 }
 
+/**
+ * The running month and year count up to today. Entries already dated later are
+ * on the same page, so a total without them says how many it leaves out.
+ */
+export function laterNote(count: number): string {
+  return count > 0 ? `不含今天之後先入帳的 ${count} 筆` : "";
+}
+
 /** Portion of cash expense already removed from spend by 銷帳. */
 export function reimbursedAmount(
   summary: Pick<PeriodSummary, "reimbursableReceived">,

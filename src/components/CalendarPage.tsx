@@ -38,6 +38,7 @@ import { clampLedgerPeriod, shiftLedgerDate } from "@/lib/period-jump";
 import { setMonthlyRentReserveTwd, useMonthlyRentReserveTwd } from "@/lib/rent-reserve";
 import { listStockSettlementMovements } from "@/lib/stock-settlement-movements";
 import { stockBuyHref } from "@/lib/stock-reminders";
+import { laterNote } from "@/lib/summary-display";
 import {
   CREDIT_CARD_CYCLE,
   INVESTMENT_START_DATE,
@@ -283,18 +284,22 @@ export function CalendarPage() {
     [year, month],
   );
 
-  const monthTotals = useMemo(() => {
-    let expense = 0;
-    let held = 0;
-    let income = 0;
-    for (const bucket of dayMap.values()) {
-      expense += bucket.expense;
-      held += bucket.held;
-      income += bucket.income;
+  // The running month counts up to today, like Home and the report.
+  const isCurrentMonth = today.startsWith(`${year}-${String(month).padStart(2, "0")}-`);
+  const { monthTotals, counted } = useMemo(() => {
+    const totals = { expense: 0, held: 0, income: 0 };
+    let rows = 0;
+    for (const [date, bucket] of dayMap) {
+      if (isCurrentMonth && date > today) continue;
+      rows += bucket.transactions.length;
+      totals.expense += bucket.expense;
+      totals.held += bucket.held;
+      totals.income += bucket.income;
     }
-    return { expense, held, income };
-  }, [dayMap]);
+    return { monthTotals: totals, counted: rows };
+  }, [dayMap, isCurrentMonth, today]);
   const monthSummary = moneySummaryParts(monthTotals, (value) => formatMoney(value, currency));
+  const later = laterNote(transactions.length - counted);
 
   const panelTransactions = useMemo(() => {
     if (!selectedDate) return [];
@@ -428,9 +433,13 @@ export function CalendarPage() {
                     </span>
                   ))}
                 </>
+              ) : counted > 0 ? (
+                // Only transfers, or spending that was reimbursed in full.
+                `本月支出 ${formatMoney(0, currency)} · 收入 ${formatMoney(0, currency)}`
               ) : (
-                "本月還沒有紀錄"
+                "本月還沒有收支紀錄"
               )}
+              {later ? <span className="block text-[11px]">{later}</span> : null}
             </p>
 
             <div className="mb-1 grid grid-cols-7 gap-1" aria-hidden>

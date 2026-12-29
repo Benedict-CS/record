@@ -89,7 +89,7 @@ export function ReviewSheet({
         ) : null}
 
         {empty ? (
-          <p className="py-6 text-center text-sm text-[var(--muted)]">這段時間沒有紀錄</p>
+          <p className="py-6 text-center text-sm text-[var(--muted)]">這段時間沒有收支紀錄</p>
         ) : (
           <>
             <div className="text-center">
