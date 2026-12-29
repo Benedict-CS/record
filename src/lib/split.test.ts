@@ -21,6 +21,15 @@ assert(
   parseSplits([{ name: "a", amount: 50, settled: true }])?.[0].settled === true,
   "preserves settled status",
 );
+assert(
+  JSON.stringify(parseSplits([
+    { name: "a", amount: 100.1 }, { name: "b", amount: 5 }, { name: " a", amount: 50.2 },
+    { name: "a", amount: 20, settled: true },
+  ])) === JSON.stringify([
+    { name: "a", amount: 150.3 }, { name: "b", amount: 5 }, { name: "a", amount: 20, settled: true },
+  ]),
+  "two open shares of one person become one; what was paid back stays apart",
+);
 assert(splitTotal(parseSplits([{ name: "a", amount: 40 }, { name: "b", amount: 60 }])) === 100, "sums shares");
 assert(
   splitSettledTotal(

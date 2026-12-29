@@ -944,7 +944,7 @@ export function TransactionList({
   }
 
   async function onSettleSplit(tx: Transaction, personName: string) {
-    const share = tx.splits?.find((s) => s.name === personName);
+    const share = tx.splits?.find((s) => s.name === personName && !s.settled);
     const ok = await confirm({
       title: `收到「${personName}」的錢了？`,
       message: `確認已收到 ${personName} 還我的 ${formatMoney(share?.amount ?? 0, currency)}。將從原支出中扣除。`,

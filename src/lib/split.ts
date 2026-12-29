@@ -26,6 +26,12 @@ export function parseSplits(value: unknown): SplitShare[] | null {
     const amount = roundMoney(Number((row as SplitShare).amount));
     if (!name || !(amount > 0)) continue;
     const settled = Boolean((row as SplitShare).settled);
+    // Shares are listed and settled by name, so one person has one open share.
+    const same = rows.find((item) => item.name === name && Boolean(item.settled) === settled);
+    if (same) {
+      same.amount = roundMoney(same.amount + amount);
+      continue;
+    }
     rows.push(settled ? { name, amount, settled: true } : { name, amount });
     if (rows.length >= SPLIT_MAX_PEOPLE) break;
   }
