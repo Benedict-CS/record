@@ -15,6 +15,11 @@ export function periodBalance(
   return summary.income - summary.selfPay;
 }
 
+/** The word for `periodBalance`, the same wherever a month, year or range shows it. */
+export function balanceLabel(balance: number): string {
+  return balance >= 0 ? "存下" : "透支";
+}
+
 /**
  * Goes behind every compared spending amount. The shown 支出 still contains
  * 待報銷, so without these words the difference would not match the two totals.

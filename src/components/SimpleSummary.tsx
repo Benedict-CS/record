@@ -1,5 +1,6 @@
 import { formatMoney, signedMoney, type MoneyCurrency } from "@/lib/format";
 import {
+  balanceLabel,
   periodBalance,
   periodSpend,
   reimbursedAmount,
@@ -35,16 +36,11 @@ export function SimpleSummary({
     });
   }
 
-  const isPositive = balance >= 0;
-  const balanceLabel = isPositive
-    ? `${periodLabel}存下`
-    : `${periodLabel}透支`;
-
   return (
     <div>
       <div className="mt-1 min-w-0">
         <p className="text-xs font-medium text-[var(--muted)]">
-          {balanceLabel}
+          {periodLabel}{balanceLabel(balance)}
         </p>
         <p
           className={`mt-0.5 text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${

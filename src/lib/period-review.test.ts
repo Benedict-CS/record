@@ -52,6 +52,9 @@ assert.equal(awaiting.spendDeltaNote, "（不含待報銷）", "440 is not 150 l
 const late = buildReview({ year: 2027, month: 2 }, [tx("2027-01-20", 5), ...rows.slice(1)], categories);
 assert.equal(late.spendDelta, null, "January was only half recorded");
 
+const onlyIncome = buildReview({ year: 2027, month: 2 }, [tx("2027-01-02", 5, { type: "income" }), ...rows.slice(1)], categories);
+assert.equal(onlyIncome.spendDelta, null, "January had no spending, so 多花 would compare with nothing (as on Home)");
+
 const first = buildReview({ year: 2027, month: 1 }, rows.slice(0, 1), categories);
 assert.equal(first.spendDelta, null, "nothing to compare with");
 assert.equal(first.quietDays, null);

@@ -1,4 +1,5 @@
 import {
+  balanceLabel,
   comparisonNote,
   laterNote,
   periodBalance,
@@ -27,6 +28,7 @@ const withIncome = { income: 50000, expense: 8035, selfPay: 7135, reimbursableRe
 assert(periodBalance(withIncome) === 50000 - 7135, "income reduces the shown balance");
 assert(reimbursedAmount(withIncome) === 900, "received reimbursable is not spend");
 
+assert(balanceLabel(5) === "存下" && balanceLabel(0) === "存下" && balanceLabel(-5) === "透支", "one word per direction");
 assert(comparisonNote({ excludesPending: false }) === "", "nothing left out, nothing to say");
 assert(comparisonNote({ excludesPending: true }) === "（不含待報銷）", "says what the difference leaves out");
 

@@ -67,8 +67,8 @@ export function buildReview(period: ReviewPeriod, transactions: Transaction[], c
     spend: periodSpend(summary),
     income: summary.income,
     balance: periodBalance(summary),
-    /** Same measure as 與上期比較 on the report; null without a complete earlier period. */
-    spendDelta: fullPrevious ? comparison.expenseDelta : null,
+    /** Same measure as 與上期比較 on the report; null without a complete earlier period that has spending. */
+    spendDelta: fullPrevious && comparison.previousExpense > 0 ? comparison.expenseDelta : null,
     spendDeltaNote: comparisonNote(comparison),
     top: categoryBreakdown(current, categories, "expense").filter((row) => row.amount > 0).slice(0, 3),
     /** Days without spending; unknown when recording only started this month. */

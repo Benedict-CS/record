@@ -8,6 +8,7 @@ import { formatMoney, signedMoney } from "@/lib/format";
 import { useCategories, useHoldings, useStockTrades, useTransactionsBetween } from "@/lib/hooks/useLedgerData";
 import { buildReview, reviewBounds, reviewLabel, type ReviewPeriod } from "@/lib/period-review";
 import { summarizeStockPeriod } from "@/lib/stocks";
+import { balanceLabel } from "@/lib/summary-display";
 
 /** 月回顧／年回顧 card. Several periods show as tabs; the first one opens. */
 export function ReviewSheet({
@@ -107,7 +108,7 @@ export function ReviewSheet({
 
             <dl className="grid grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
               <Tile label="收入" value={formatMoney(review.income, currency)} />
-              <Tile label="收入減花費" value={signedMoney(review.balance, currency)} />
+              <Tile label={balanceLabel(review.balance)} value={signedMoney(review.balance, currency)} />
               {stock.buyCount > 0 ? (
                 <Tile label={`買股票 ${stock.buyCount} 次`} value={formatMoney(stock.buyAmount, currency)} />
               ) : null}
