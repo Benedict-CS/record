@@ -1,4 +1,5 @@
 import {
+  canCopyEntry,
   expenseDisplayAmount,
   findReimbursementHolding,
   reimbursementCredit,
@@ -35,6 +36,13 @@ function tx(
     target_holding_id: null,
     ...patch,
   };
+}
+
+for (const [type, note, copies] of [
+  ["expense", "晚餐", true], ["income", "薪水", true], ["hold", "押金", true],
+  ["income", "退回：押金", false], ["transfer", "繳卡費", false], ["invest", "0050", false],
+] as const) {
+  assert(canCopyEntry({ type, note }) === copies, `${type} ${note}`);
 }
 
 // Gym: pending shows full cash; after 銷帳 shows self-pay.

@@ -62,6 +62,16 @@ export function isHoldRefundIncome(
   return refundIds.has(tx.id) || tx.note.startsWith(HOLD_REFUND_NOTE_PREFIX);
 }
 
+/**
+ * Copying makes sense for entries of their own. A card payment, a 定期定額 buy
+ * and a hold refund belong to something else, and a copied refund would never
+ * count as income.
+ */
+export function canCopyEntry(tx: Pick<Transaction, "type" | "note">): boolean {
+  if (tx.type === "transfer" || tx.type === "invest") return false;
+  return tx.type !== "income" || !tx.note.startsWith(HOLD_REFUND_NOTE_PREFIX);
+}
+
 export function isReimbursementPending(
   tx: Pick<
     Transaction,

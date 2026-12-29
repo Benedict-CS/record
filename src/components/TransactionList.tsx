@@ -37,6 +37,7 @@ import {
   todayLocal,
 } from "@/lib/format";
 import {
+  canCopyEntry,
   expenseDisplayAmount,
   findReimbursementHolding,
   HOLD_REFUND_NOTE_PREFIX,
@@ -698,7 +699,7 @@ const TransactionRow = memo(function TransactionRow({
                     改回我欠別人
                   </button>
                 ) : null}
-                {tx.type === "invest" ? null : (
+                {canCopyEntry(tx) ? (
                   <button
                     type="button"
                     role="menuitem"
@@ -708,7 +709,7 @@ const TransactionRow = memo(function TransactionRow({
                     <IconCopyToday className="h-4 w-4 text-[var(--muted)]" />
                     複製到今天
                   </button>
-                )}
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -866,7 +867,6 @@ export function TransactionList({
   }
 
   async function onDuplicate(tx: Transaction) {
-    if (tx.type === "invest") return;
     try {
       const copy = await duplicateTransaction(tx.id, todayLocal());
       if (!copy) return;

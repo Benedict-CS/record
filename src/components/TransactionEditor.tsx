@@ -39,6 +39,7 @@ import { preferredCategoryId, rememberCategory } from "@/lib/last-category";
 import { compressReceiptFile } from "@/lib/receipt";
 import { recordHasAdvancedValue } from "@/lib/advanced-fields";
 import {
+  canCopyEntry,
   findReimbursementHolding,
   HOLD_REFUND_NOTE_PREFIX,
 } from "@/lib/reimbursement";
@@ -549,7 +550,7 @@ export function TransactionEditor({
   }
 
   async function onDuplicate() {
-    if (transaction.type === "invest" || blockedByEdits()) return;
+    if (blockedByEdits()) return;
     setDuplicating(true);
     try {
       const copy = await duplicateTransaction(transaction.id, todayLocal());
@@ -1313,7 +1314,7 @@ export function TransactionEditor({
             </div>
 
             <div className="flex items-center gap-2 pt-1">
-              {!isReleasedHold && !isTransfer ? (
+              {!isReleasedHold && canCopyEntry(transaction) ? (
                 <button
                   type="button"
                   disabled={duplicating || saving || deleting}
