@@ -121,7 +121,8 @@ export function useLatestBookedYear(): number | null | undefined {
     return () => subscription.unsubscribe();
   }, [bookId]);
 
-  if (!bookId) return null;
+  // The ledger itself is still being looked up: not read yet, rather than empty.
+  if (!bookId) return undefined;
   return year;
 }
 
