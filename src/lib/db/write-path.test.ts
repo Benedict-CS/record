@@ -351,6 +351,38 @@ const cases: Record<string, () => Promise<void>> = {
     assert.deepEqual([income.amount, income.category_id], [1300, "pay"]);
   },
 
+  "months paid from a bank deleted since stay as they are when the rule gets a new bank": async () => {
+    const bank = await setup(100000);
+    const next = await createHolding(BOOK, { name: "郵局", kind: "savings", amount: 5000 });
+    const fund = await createHolding(BOOK, { name: "基金", kind: "fund", amount: 0 });
+    const cash = rule({ amount: 1000, holdingId: bank.id });
+    const invest = rule({
+      name: "0050", kind: "invest", amount: 300, holdingId: bank.id, targetHoldingId: fund.id,
+    });
+    const rent = await createRecurringRule(BOOK, cash);
+    const buys = await createRecurringRule(BOOK, invest);
+    await postDueRecurring(BOOK, "2026-03-10");
+    await softDeleteHolding(bank.id);
+    await postDueRecurring(BOOK, "2026-04-10");
+    assert.match((await db.recurring_rules.get(rent.id))!.last_error!, /請編輯改選存款/);
+
+    // What the message asks for. January to March were paid by the old bank.
+    await updateRecurringRule(rent.id, { ...cash, holdingId: next.id, amount: 1100, name: "租金" });
+    await updateRecurringRule(buys.id, { ...invest, holdingId: next.id, name: "定期" });
+    assert.deepEqual([await amountOf(next.id), await amountOf(fund.id)], [5000, 900]);
+    await postDueRecurring(BOOK, "2026-04-10");
+    assert.deepEqual([await amountOf(next.id), await amountOf(fund.id)], [5000 - 1100 - 300, 1200]);
+    const rows = (await db.transactions.toArray()).sort((a, b) => a.date.localeCompare(b.date));
+    assert.deepEqual(
+      rows.filter((row) => row.type === "expense").map((row) => [row.amount, row.note, row.holding_id]),
+      [...Array(3).fill([1000, "租金", bank.id]), [1100, "租金", next.id]],
+    );
+    assert.deepEqual(
+      rows.filter((row) => row.type === "invest").map((row) => [row.note, row.holding_id]),
+      [...Array(3).fill(["定期", bank.id]), ["定期", next.id]],
+    );
+  },
+
   "months cut off by an end date come back when it is moved again": async () => {
     const bank = await setup(10000);
     const today = "2026-04-10";

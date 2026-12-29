@@ -615,6 +615,16 @@ async function alignPeriod(rule: RecurringRule, period: string, previous?: Recur
   }
 }
 
+/**
+ * The bank or fund of a posted entry was deleted. Its money can no longer move,
+ * and charging the bank chosen since would take it out of there once more.
+ */
+async function moneyIsSettled(row: Transaction): Promise<boolean> {
+  const ids = [row.holding_id, row.target_holding_id].filter((id) => id != null);
+  const holdings = await db.holdings.bulkGet(ids);
+  return holdings.some((holding) => !holding || holding.deleted_at);
+}
+
 async function dropGeneratedHold(id: string) {
   const row = await db.transactions.get(id);
   if (!row || row.deleted_at) return;
@@ -629,6 +639,10 @@ async function alignInvest(rule: RecurringRule, id: string, date: string) {
   await db.transaction("rw", db.transactions, db.holdings, db.accounts, db.stock_trades, async () => {
     const existing = await db.transactions.get(id);
     if (existing?.deleted_at) return;
+    if (existing && (await moneyIsSettled(existing))) {
+      if (existing.type === "invest") await updateTransaction(id, { date, note: rule.name });
+      return;
+    }
     if (existing && existing.type !== "invest") {
       await softDeleteTransaction(id);
     }
@@ -737,6 +751,8 @@ async function alignCashRow(
         await writeGenerated(rule, input);
         return;
       }
+      const settled = await moneyIsSettled(existing);
+      if (settled && existing.type !== input.type) return;
       if (
         existing.type === "invest" &&
         existing.holding_id &&
@@ -756,12 +772,13 @@ async function alignCashRow(
         value: Transaction[K],
       ): Transaction[K] =>
         before && (existing[key] ?? null) !== (before[key] ?? null) ? existing[key] : value;
-      const amount = pick("amount", input.amount);
+      const amount = settled ? existing.amount : pick("amount", input.amount);
       // The bank belongs to the account: both follow the rule, or neither does.
       const paidAsWritten =
-        !before ||
-        (existing.account_id === before.account_id &&
-          (existing.holding_id ?? null) === (before.holding_id ?? null));
+        !settled &&
+        (!before ||
+          (existing.account_id === before.account_id &&
+            (existing.holding_id ?? null) === (before.holding_id ?? null)));
       const limit =
         before && (existing.reimbursable_amount ?? null) !== before.reimbursable_amount
           ? existing.reimbursable_amount
