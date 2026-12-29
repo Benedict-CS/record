@@ -301,3 +301,11 @@
 ## 2026-12-29 — dividend notices of 台股 ETFs
 
 - The exchange announces an ETF's amount only shortly before the ex date, and the notice waited for an amount, so it would not have appeared for ETFs. It now shows the ex date first (「每股金額還沒公布」), then the estimate, and after the ex date the day the money arrives.
+
+## 2026-12-29 — review of 總資產, dividend notices and backups
+
+- 總資產 and the month-end file could be too high: cash of a 定期定額 without shares yet was guessed from the stored stock amount, which another device may have written with fewer trades or at another rate. It is now never more than what was paid in and not turned into shares.
+- An automatic price or rate write pulls first, so a page that stayed open no longer undoes an entry made on another device.
+- Recording one dividend ends only its own notice (the nearest pay date), not a newer one of the same ETF. A date the exchange moved no longer shows twice, and when one source is down the app asks again after 30 minutes.
+- 確認實扣 of a US purchase no longer replaces the daily broker rate.
+- The weekly backup also covers accounts that have only deposits or stocks. Restored books and accounts no longer carry a column the cloud lacks. If the safety copy before a restore cannot be saved, an older one is not kept in its place.
