@@ -6,6 +6,8 @@ import { runWeeklyBackup } from "./weekly";
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-1111-4111-8111-111111111111";
+const SAVER = "cccccccc-1111-4111-8111-111111111111";
+const VISITOR = "dddddddd-1111-4111-8111-111111111111";
 const at = "2026-12-20T00:00:00.000Z";
 const row = (id: string, user_id: string, extra = {}) => ({ id, user_id, updated_at: at, deleted_at: null, ...extra });
 
@@ -44,7 +46,9 @@ async function main() {
   };
   const stamp = Date.parse(at);
   const tables = {
-    books: [row("book", A), row("book-b", B)],
+    books: [row("book", A), row("book-b", B), row("book-c", SAVER), row("book-d", VISITOR)],
+    // Only deposits, no expense yet: still something to lose.
+    holdings: [row("deposit", SAVER)],
     transactions: [
       ...Array.from({ length: 1500 }, (_, i) => row(`t${i}`, A, { date: "2026-12-01" })),
       row("photo", A, { date: "2026-12-02", receipt_path: `${A}/${stamp}/photo.jpg` }),
@@ -56,7 +60,9 @@ async function main() {
   // Sunday evening UTC is Monday in Taipei.
   const now = new Date("2026-12-27T20:00:00.000Z");
   const result = await runWeeklyBackup({ admin: fake(tables), store }, now);
-  assert.deepEqual(result, { users: 2, rows: 1506, photos: 1, missedPhotos: 1 });
+  assert.deepEqual(result, { users: 3, rows: 1508, photos: 1, missedPhotos: 1 });
+  assert.equal(parseBackup(files.get("record/user-cccccccc/backup-2026-12-28.json")!).rows.holdings.length, 1);
+  assert.ok(![...files.keys()].some((key) => key.includes("dddddddd")), "an account without entries needs no file");
   assert.equal([...files.keys()].filter((key) => key.startsWith(folder)).length, 12);
 
   // The file goes through the app's own restore; accounts are not mixed.

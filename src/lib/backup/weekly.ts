@@ -14,6 +14,9 @@ export const KEEP_COUNT = 12;
 const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
 const PAGE_SIZE = 1000;
 
+/** What a person enters. Books, accounts and categories exist from the first sign-in. */
+const ENTERED_TABLES = ["transactions", "holdings", "stock_trades", "recurring_rules", "budgets", "templates"] as const;
+
 type Row = Record<string, unknown> & { id: string; user_id: string };
 
 async function readTable(admin: SupabaseClient, table: string): Promise<Row[]> {
@@ -80,8 +83,8 @@ export async function runWeeklyBackup(
   // Everything is read before anything is written: a failed read saves nothing.
   const tables: Record<string, Row[]> = {};
   for (const table of BACKUP_TABLES) tables[table] = await readTable(admin, table);
-  const users = [...new Set(tables.transactions.map((row) => row.user_id))];
-  if (!users.length) throw new Error("no transactions, nothing saved");
+  const users = [...new Set(ENTERED_TABLES.flatMap((table) => tables[table].map((row) => row.user_id)))];
+  if (!users.length) throw new Error("no entries, nothing saved");
 
   let rows = 0;
   let photos = 0;

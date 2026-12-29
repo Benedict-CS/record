@@ -288,7 +288,9 @@ export function planRestore(
 
   const prepare = (row: BackupRow, restamp: boolean): BackupRow => ({
     ...row,
-    note: normaliseNote(row.note),
+    // Only where there is one: the cloud refuses a column it does not know, and
+    // every upload of the restored books and accounts would need a second try.
+    ...("note" in row ? { note: normaliseNote(row.note) } : {}),
     user_id: context.ownerId,
     deleted_at: typeof row.deleted_at === "string" ? row.deleted_at : null,
     updated_at: restamp ? context.now : row.updated_at,

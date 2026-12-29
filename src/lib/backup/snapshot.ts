@@ -27,6 +27,9 @@ function snapshotDb(): SnapshotDB {
 }
 
 export async function saveRestoreSnapshot(json: string, ownerId: string | null): Promise<void> {
+  // The older copy goes first. If this one does not fit on the device, 復原上一次還原
+  // must not bring back a state from before an earlier restore.
+  await clearRestoreSnapshot();
   await snapshotDb().snapshots.put({
     id: "latest",
     created_at: new Date().toISOString(),
