@@ -151,11 +151,38 @@ export async function pullBeforeAutoWrites(
   });
   if (!needed) return;
   keys.forEach((key) => autoWriteAsked.add(key));
+  // Joining a sync already under way is enough: it started with a pull, and
+  // runSync() would queue a second round after it.
+  await atMost(inFlight ?? runSync(), timeoutMs);
+}
+
+/**
+ * For rows whose marker says they were written, but which this device lacks.
+ * Tables are read separately, so a marker (and the bank balance that goes with
+ * it) can arrive one sync before the row. Writing the row again then would
+ * take the money from the bank twice. Reads everything once more, once per key
+ * and session unless `again`; true when the rows still missing after that are
+ * really gone.
+ */
+export async function confirmMissingRows(
+  missingKeys: readonly string[],
+  { again = false, timeoutMs = 20_000 }: { again?: boolean; timeoutMs?: number } = {},
+): Promise<boolean> {
+  const ownerId = getOwnerId();
+  if (!ownerId || !isSupabaseConfigured()) return true;
+  const keys = missingKeys.map((key) => `${ownerId}:${key}`);
+  if (!navigator.onLine || (!again && keys.every((key) => autoWriteAsked.has(key)))) return false;
+  keys.forEach((key) => autoWriteAsked.add(key));
+  const startedAt = Date.now();
+  await atMost(runSync({ forceFull: true }), timeoutMs);
+  const state = await db.sync_state.get(syncStateKey(ownerId));
+  return Boolean(state?.last_full_pull_at && Date.parse(state.last_full_pull_at) >= startedAt);
+}
+
+async function atMost(work: Promise<unknown>, timeoutMs: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    // Joining a sync already under way is enough: it started with a pull, and
-    // runSync() would queue a second round after it.
-    inFlight ?? runSync(),
+    work,
     new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
     }),

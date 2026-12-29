@@ -22,7 +22,7 @@ import {
   recurringRowExists,
   recurringTransactionId,
 } from "@/lib/recurring";
-import { pullBeforeAutoWrites } from "@/lib/sync/engine";
+import { confirmMissingRows, pullBeforeAutoWrites } from "@/lib/sync/engine";
 import { withTabLock } from "@/lib/sync/tab-lock";
 import type { RecurringRule, Transaction } from "@/lib/types";
 
@@ -248,11 +248,54 @@ async function dueRecurringKeys(
     );
 }
 
+/** True when this month's entries of the rule are due and marked as written. */
+function markedThisMonth(rule: RecurringRule, today: string) {
+  const period = today.slice(0, 7);
+  const [year, month] = period.split("-").map(Number);
+  return (
+    rule.kind === "expense" &&
+    rule.last_posted === period &&
+    period >= rule.start_month &&
+    (!rule.end_month || period <= rule.end_month) &&
+    today >= dueDate(year, month, rule.day_of_month)
+  );
+}
+
+function entriesOf(rule: RecurringRule, period: string) {
+  return db.transactions.bulkGet([
+    recurringTransactionId(rule.id, period),
+    recurringTransactionId(`${rule.id}:hold`, period),
+  ]);
+}
+
+/** Rules marked as posted this month whose entry is not here, not even as deleted. */
+async function rulesWithoutEntry(bookId: string, today: string): Promise<string[]> {
+  const rules = await db.recurring_rules.where("book_id").equals(bookId).toArray();
+  const missing: string[] = [];
+  for (const rule of rules) {
+    if (rule.deleted_at || !markedThisMonth(rule, today)) continue;
+    const [mainRow, holdRow] = await entriesOf(rule, today.slice(0, 7));
+    if (
+      recurringExpenseRowsMissing({
+        amount: rule.amount,
+        heldAmount: rule.held_amount,
+        mainRowExists: Boolean(mainRow),
+        holdRowExists: Boolean(holdRow),
+      })
+    ) {
+      missing.push(rule.id);
+    }
+  }
+  return missing;
+}
+
 const bookPostingChains = new Map<string, Promise<unknown>>();
 
 async function runPostDueRecurring(
   bookId: string,
   today: string,
+  /** Rules whose missing entry is confirmed: the cloud does not have it either. */
+  confirmedMissing: ReadonlySet<string>,
   ruleId?: string,
 ): Promise<number> {
   const rules = (await db.recurring_rules.where("book_id").equals(bookId).toArray())
@@ -271,37 +314,28 @@ async function runPostDueRecurring(
     // Automatic runs treat tombstones as present, so a user-deleted entry stays
     // deleted; a manual retry of this rule (ruleId) may restore the current period.
     const currentPeriod = today.slice(0, 7);
-    if (
-      rule.kind === "expense" &&
-      rule.last_posted === currentPeriod &&
-      currentPeriod >= rule.start_month &&
-      (!rule.end_month || currentPeriod <= rule.end_month)
-    ) {
-      const [year, month] = currentPeriod.split("-").map(Number);
-      if (today >= dueDate(year, month, rule.day_of_month)) {
-        const restoreDeleted = ruleId === rule.id;
-        const mainId = recurringTransactionId(rule.id, currentPeriod);
-        const holdId = recurringTransactionId(`${rule.id}:hold`, currentPeriod);
-        const [mainRow, holdRow] = await db.transactions.bulkGet([mainId, holdId]);
-        if (
-          recurringExpenseRowsMissing({
-            amount: rule.amount,
-            heldAmount: rule.held_amount,
-            mainRowExists: recurringRowExists({
-              exists: Boolean(mainRow),
-              deleted: Boolean(mainRow?.deleted_at),
-              restoreDeleted,
-            }),
-            holdRowExists: recurringRowExists({
-              exists: Boolean(holdRow),
-              deleted: Boolean(holdRow?.deleted_at),
-              restoreDeleted,
-            }),
-          }) &&
-          !periods.includes(currentPeriod)
-        ) {
-          periods.push(currentPeriod);
-        }
+    if (markedThisMonth(rule, today)) {
+      const restoreDeleted = ruleId === rule.id;
+      const mayWrite = confirmedMissing.has(rule.id);
+      const [mainRow, holdRow] = await entriesOf(rule, currentPeriod);
+      if (
+        recurringExpenseRowsMissing({
+          amount: rule.amount,
+          heldAmount: rule.held_amount,
+          mainRowExists: recurringRowExists({
+            exists: Boolean(mainRow) || !mayWrite,
+            deleted: Boolean(mainRow?.deleted_at),
+            restoreDeleted,
+          }),
+          holdRowExists: recurringRowExists({
+            exists: Boolean(holdRow) || !mayWrite,
+            deleted: Boolean(holdRow?.deleted_at),
+            restoreDeleted,
+          }),
+        }) &&
+        !periods.includes(currentPeriod)
+      ) {
+        periods.push(currentPeriod);
       }
     }
     for (const period of periods) {
@@ -351,9 +385,15 @@ export function postDueRecurring(
     // Every page can start a run. Refresh old local balances first, so a phone
     // that slept for days does not post rent on last week's bank balance.
     .then(async () => pullBeforeAutoWrites(await dueRecurringKeys(bookId, today)))
-    .then(() =>
+    .then(async () => {
+      const missing = await rulesWithoutEntry(bookId, today);
+      if (!missing.length) return [];
+      const keys = missing.map((id) => `missing:${id}:${today.slice(0, 7)}`);
+      return (await confirmMissingRows(keys, { again: Boolean(ruleId) })) ? missing : [];
+    })
+    .then((missing) =>
       withTabLock(`record-recurring-post:${bookId}`, () =>
-        runPostDueRecurring(bookId, today, ruleId),
+        runPostDueRecurring(bookId, today, new Set(missing), ruleId),
       ),
     );
   bookPostingChains.set(bookId, run);

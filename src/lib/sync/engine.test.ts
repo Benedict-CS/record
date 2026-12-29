@@ -4,6 +4,9 @@ import {
 } from "./test-cloud";
 import { getSyncStatus, runSync, startSyncListeners, waitForSyncIdle } from "./engine";
 import { createStockTrade, resyncStockHoldings, updateStockMarketPrice } from "@/lib/db/stock-trades";
+import { setOwnerId } from "@/lib/db/owner";
+import { postDueRecurring } from "@/lib/db/recurring-post";
+import { recurringTransactionId } from "@/lib/recurring";
 
 const T = uuid(4);
 const pending = { sync_status: "pending" };
@@ -307,6 +310,55 @@ const scenarios: Record<string, () => Promise<void>> = {
     await resyncStockHoldings(BOOK);
     const stored = local("holdings").get(STOCK);
     assert(stored?.shares === 50 && stored.amount === 50 * 95, `50 shares x 95, got ${stored?.shares} / ${stored?.amount}`);
+  },
+
+  async "a monthly entry that arrives after its marker is not taken from the bank twice"() {
+    const [bank, account, rent] = [uuid(20), uuid(21), uuid(40)];
+    const entry = recurringTransactionId(rent, "2026-12");
+    const old = ago(48 * HOUR);
+    const rule = (at: string, last_posted: string | null) =>
+      row(rent, at, {
+        name: "房租", kind: "expense", amount: 1000, day_of_month: 1, start_month: "2026-12",
+        end_month: null, account_id: account, category_id: uuid(2), holding_id: bank,
+        target_holding_id: null, reimbursable_amount: null, held_amount: null, held_name: null,
+        last_posted, last_error: null, sort_order: 0,
+      });
+    const balance = (at: string, amount: number) => row(bank, at, { name: "活存", kind: "savings", amount });
+    const begin = async () => {
+      resetCloud();
+      seedCloud();
+      cloud.tables.accounts.set(account, row(account, old, { name: "銀行", type: "bank", sort_order: 1 }));
+      cloud.tables.holdings.set(bank, balance(old, 5000));
+      cloud.tables.recurring_rules.set(rent, rule(old, null));
+      newDevice();
+      await sync();
+      pulledAgo(HOUR);
+      // Another device posts the rent and uploads while this one is reading: the
+      // entries were read just before, the balance and the marker just after.
+      cloud.after = (request) => {
+        if (request !== "GET transactions") return;
+        cloud.after = null;
+        const at = ago(0);
+        cloud.tables.holdings.set(bank, balance(at, 4000));
+        cloud.tables.transactions.set(entry, tx(entry, at, { amount: 1000, account_id: account, holding_id: bank }));
+        cloud.tables.recurring_rules.set(rent, rule(at, "2026-12"));
+      };
+      await sync();
+      assert(!local("transactions").has(entry), "the entry itself has not arrived yet");
+    };
+
+    setOwnerId(USER);
+    await begin();
+    await postDueRecurring(BOOK, "2026-12-29");
+    await sync();
+    assert(local("transactions").has(entry), "the entry is here now");
+    assert(local("holdings").get(bank)!.amount === 4000, `bank ${local("holdings").get(bank)!.amount}`);
+    assert(cloud.tables.holdings.get(bank)!.amount === 4000, "the cloud's balance is untouched");
+
+    await begin();
+    network.onLine = false;
+    await postDueRecurring(BOOK, "2026-12-29");
+    assert(local("holdings").get(bank)!.amount === 4000, "offline it waits for the entry");
   },
 
   async "an unchanged ledger costs one incremental pull and no writes"() {
