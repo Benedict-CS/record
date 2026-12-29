@@ -71,6 +71,7 @@ function bookAssets(book: Book, rows: MoneyRows, prices: Prices, today: string):
   const { cash, stock, pending, card } = assetParts({
     holdings: inBook(rows.holdings),
     trades: inBook(rows.trades),
+    contributions: inBook(rows.contributions),
     quotes: prices.quotes,
     storedRate,
     rate: prices.usdTwd ?? storedRate,
@@ -106,7 +107,7 @@ export async function recordMonthEnd(now = new Date(), injected?: MonthEndDeps):
     const read: { user: string; rows: MoneyRows }[] = [];
     for (const user of missing) {
       try {
-        read.push({ user, rows: await readMoneyRows(admin, user, { cards: true }) });
+        read.push({ user, rows: await readMoneyRows(admin, user, { cards: true, contributions: true }) });
       } catch (error) {
         console.warn("[month-end] read failed", (error as Error).message);
         result.failed += 1;

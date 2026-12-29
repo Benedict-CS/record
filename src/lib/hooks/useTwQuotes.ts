@@ -13,7 +13,7 @@ import {
   marketToday,
   shouldRefetchQuotes,
 } from "@/lib/quotes/market-close";
-import { runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
+import { pullBeforeAutoWrites, runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
 import type { Holding } from "@/lib/types";
 
 
@@ -167,16 +167,22 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
 
   // Persist official closes only (intraday prices are shown, never stored),
   // and only when the stored price differs: about one write per stock per day.
+  // Yesterday's close, remembered on this device, must not replace the newer one
+  // another device has stored.
   useEffect(() => {
     if (byCode.size === 0) return;
+    const newest = { TW: latestTwCloseDate(), US: latestUsCloseDate() };
     const stale = stocks.filter((h) => {
       const quote = byCode.get(String(h.ticker).toUpperCase());
-      return quote && !quote.live && Math.abs((h.market_price ?? 0) - quote.close) >= 0.005;
+      return quote && !quote.live && quote.date >= newest[h.market === "US" ? "US" : "TW"] &&
+        Math.abs((h.market_price ?? 0) - quote.close) >= 0.005;
     });
     if (stale.length === 0) return;
     void (async () => {
-      // Price writes touch the whole holding row: only after the first pull.
+      // A price write saves the whole holding row, so on a page that stayed open
+      // it would undo a trade or an edit made on another device: pull first.
       await whenInitialSyncSettled();
+      await pullBeforeAutoWrites(stale.map((h) => `price:${h.id}:${byCode.get(String(h.ticker).toUpperCase())?.date}`));
       for (const holding of stale) {
         const quote = byCode.get(String(holding.ticker).toUpperCase());
         if (quote) await updateStockMarketPrice(holding.id, quote.close).catch(() => {});
@@ -201,9 +207,13 @@ export function useTwQuotes(holdings: readonly Holding[]): Map<string, StockQuot
     // Put the rate on the book if this device's copy lacks it (no network).
     const applyRate = async (rate: number) => {
       await whenInitialSyncSettled();
-      if (cancelled) return;
-      const book = await db.books.get(usBookId);
-      if (!book || Math.abs((book.stock_usd_twd_rate ?? 0) - rate) < 0.005) return;
+      const isNew = async () => {
+        const book = await db.books.get(usBookId);
+        return Boolean(book) && Math.abs((book?.stock_usd_twd_rate ?? 0) - rate) >= 0.005;
+      };
+      if (cancelled || !(await isNew())) return;
+      await pullBeforeAutoWrites([`fx:${usBookId}:${rate}`]);
+      if (cancelled || !(await isNew())) return;
       await updateStockUsdTwdRate(usBookId, rate);
       void runSync();
     };

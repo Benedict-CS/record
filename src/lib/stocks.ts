@@ -1,6 +1,6 @@
 import { roundMoney } from "./calculator";
 import { TAIWAN_HOLIDAYS } from "./taiwan-business-day";
-import type { Holding, StockMarket, StockTrade, StockTradeAction } from "./types";
+import type { Holding, StockMarket, StockTrade, StockTradeAction, Transaction } from "./types";
 
 export const TAIWAN_ONE_DOLLAR_FEE_LIMIT = 5012;
 
@@ -448,6 +448,29 @@ export function recomputeStockPosition(
     pendingBuyAmount,
     pendingSellAmount,
   };
+}
+
+/**
+ * 定期定額 paid into one stock and not turned into recorded shares yet, counted
+ * from the rows. `unpricedContribution` above is only a guess from the stored
+ * amount, which can also be too high because another device wrote it with fewer
+ * trades or at another exchange rate: never count more than this.
+ */
+export function openContributions(
+  holdingId: string,
+  trades: readonly StockTrade[],
+  contributions: readonly Pick<Transaction, "id" | "type" | "amount" | "target_holding_id" | "deleted_at">[],
+): number {
+  const filled = new Map<string, number>();
+  for (const trade of trades) {
+    if (trade.deleted_at || !trade.source_tx_id) continue;
+    filled.set(trade.source_tx_id, (filled.get(trade.source_tx_id) ?? 0) + trade.total_amount);
+  }
+  return roundMoney(
+    contributions
+      .filter((row) => !row.deleted_at && row.type === "invest" && row.target_holding_id === holdingId)
+      .reduce((sum, row) => sum + Math.max(0, row.amount - (filled.get(row.id) ?? 0)), 0),
+  );
 }
 
 /**

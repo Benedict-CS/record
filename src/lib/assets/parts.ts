@@ -1,6 +1,11 @@
 import { roundMoney } from "@/lib/calculator";
 import { heldMarketValue } from "@/lib/stock-trade-draft";
-import { pendingStockCashNet, summarizeStockPortfolio, withQuotePrices } from "@/lib/stocks";
+import {
+  openContributions,
+  pendingStockCashNet,
+  summarizeStockPortfolio,
+  withQuotePrices,
+} from "@/lib/stocks";
 import type { Holding, StockTrade } from "@/lib/types";
 
 /** What one ledger owns, in its own currency. The total is always made of these four. */
@@ -23,6 +28,8 @@ export function assetTotal(parts: AssetParts): number {
 export function assetParts(input: {
   holdings: readonly Holding[];
   trades: readonly StockTrade[];
+  /** 定期定額 rows paid into stocks. */
+  contributions: Parameters<typeof openContributions>[2];
   /** Latest prices by ticker; a stock without one keeps its stored price. */
   quotes: ReadonlyMap<string, { close: number }>;
   /** USD/TWD the stored amounts were written at, and the one to value at now. */
@@ -38,9 +45,16 @@ export function assetParts(input: {
   const stored = summarizeStockPortfolio(stocks, input.trades, input.storedRate);
   const now = summarizeStockPortfolio(withQuotePrices(stocks, input.quotes), input.trades, input.rate);
   // Taken from the stored price: against a new, lower price the stored amount
-  // would look like extra money and hide the drop.
+  // would look like extra money and hide the drop. Never more than was paid in.
   const unfilled = roundMoney(
-    stored.positions.reduce((sum, position) => sum + position.unpricedContribution, 0),
+    stored.positions.reduce(
+      (sum, position) =>
+        sum + Math.min(
+          position.unpricedContribution,
+          openContributions(position.holding.id, input.trades, input.contributions),
+        ),
+      0,
+    ),
   );
   const held = now.positions.reduce((sum, position) => sum + heldMarketValue(position), 0);
   return {

@@ -122,6 +122,23 @@ async function main() {
     assert.ok(!files.get(`assets/${A}/2026-12.json`)!.includes("活存"), "totals only, no names");
   }
 
+  // --- 定期定額 paid in and not filled in counts; an amount that is only out of date does not
+  {
+    const kept = fakeStore();
+    const { admin } = fakeAdmin({
+      ...tables,
+      // 2 x 600 x 30 = 36,000 of shares: 5,000 paid in, the other 700 left over from another day's rate.
+      holdings: tables.holdings.map((row) => (row.id === "voo" ? { ...row, amount: "41700" } : row)),
+      transactions: [
+        ...tables.transactions,
+        live("dca", A, { book_id: "bk", type: "invest", amount: "5000", account_id: null, transfer_account_id: null, target_holding_id: "voo", date: "2026-12-06" }),
+      ],
+    });
+    await recordMonthEnd(night, { admin, store: kept.store, prices });
+    assert.equal(file(kept.files, A).books[0].stock, 45_300);
+    assert.equal(file(kept.files, A).books[0].card, 1_200, "not a card row");
+  }
+
   // --- the next morning: already there, so no account is read and no price is asked
   {
     const { admin, asked } = fakeAdmin(tables);

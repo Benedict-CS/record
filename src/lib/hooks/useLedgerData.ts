@@ -204,13 +204,17 @@ export function useYearTransactions(year: number, enabled = true) {
 }
 
 /** Live 定期定額 (invest) rows, newest first. Indexed read, not a whole-book scan. */
-export function useInvestTransactions() {
+export function useInvestTransactionsQuery() {
   const { bookId } = useBook();
-  return useLiveList<Transaction>(
+  return useLiveQueryList<Transaction>(
     () => (bookId ? listInvestTransactions(bookId) : Promise.resolve([])),
     [bookId],
     bookId,
   );
+}
+
+export function useInvestTransactions() {
+  return useInvestTransactionsQuery().items;
 }
 
 export function useTransactionsBetween(

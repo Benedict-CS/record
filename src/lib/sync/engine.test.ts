@@ -3,6 +3,7 @@ import {
   pulledAgo, resetCloud, row, seedCloud, tx, switchDevice, uuid,
 } from "./test-cloud";
 import { getSyncStatus, runSync, startSyncListeners, waitForSyncIdle } from "./engine";
+import { createStockTrade, resyncStockHoldings, updateStockMarketPrice } from "@/lib/db/stock-trades";
 
 const T = uuid(4);
 const pending = { sync_status: "pending" };
@@ -272,6 +273,40 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sync();
     assert(cloud.tables.transactions.get(T)!.tag === null, "the cloud keeps the cleared tag");
     assert(local("transactions").get(T)!.tag === null, "and this device takes it");
+  },
+
+  async "a price saved by a page that missed a sale does not turn the sold shares into cash"() {
+    resetCloud();
+    seedCloud();
+    const [STOCK, BANK, BUY] = [uuid(50), uuid(52), uuid(60)];
+    const old = ago(48 * HOUR);
+    cloud.tables.holdings.set(BANK, row(BANK, old, { name: "活存", kind: "savings", amount: 1000 }));
+    cloud.tables.holdings.set(STOCK, row(STOCK, old, {
+      name: "0050", ticker: "0050", kind: "stock", market: "TW", shares: 100, cost_basis: 9001,
+      native_cost_basis: 9001, market_price: 90, realized_pnl: 0, amount: 9000,
+    }));
+    cloud.tables.stock_trades.set(BUY, row(BUY, old, {
+      holding_id: STOCK, bank_holding_id: BANK, action: "buy", trade_date: "2026-12-01",
+      settlement_status: "settled", shares: 100, price: 90, fee: 1, tax: 0, total_amount: 9001, source_tx_id: null,
+    }));
+    const pc = newDevice();
+    await sync();
+    const phone = newDevice();
+    await sync();
+    await createStockTrade(BOOK, {
+      holding_id: STOCK, bank_holding_id: BANK, action: "sell", trade_date: "2026-12-29", shares: 50, price: 95,
+    });
+    await sync();
+    switchDevice(pc);
+    pulledAgo(10 * MINUTE);
+    await updateStockMarketPrice(STOCK, 95);
+    await sync();
+    switchDevice(phone);
+    pulledAgo(10 * MINUTE);
+    await sync();
+    await resyncStockHoldings(BOOK);
+    const stored = local("holdings").get(STOCK);
+    assert(stored?.shares === 50 && stored.amount === 50 * 95, `50 shares x 95, got ${stored?.shares} / ${stored?.amount}`);
   },
 
   async "an unchanged ledger costs one incremental pull and no writes"() {

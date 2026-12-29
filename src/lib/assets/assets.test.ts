@@ -12,7 +12,7 @@ import {
 } from "./history";
 import { assetParts, assetTotal } from "./parts";
 import { summarizeStockPortfolio } from "@/lib/stocks";
-import type { Holding, StockTrade } from "@/lib/types";
+import type { Holding, StockTrade, Transaction } from "@/lib/types";
 
 const holding = (id: string, extra: Partial<Holding>) =>
   ({ id, book_id: "bk", name: id, kind: "savings", amount: 0, deleted_at: null, sort_order: 0, ...extra }) as Holding;
@@ -23,7 +23,12 @@ const trade = (id: string, holding_id: string, extra: Partial<StockTrade>) =>
     updated_at: "2026-12-01T00:00:00.000Z", deleted_at: null, ...extra,
   }) as StockTrade;
 const none = new Map<string, { close: number }>();
-const base = { trades: [] as StockTrade[], quotes: none, storedRate: 0, rate: 0, cardDebt: 0 };
+/** One month of 定期定額 paid into a stock. */
+const paidIn = (id: string, target: string, amount: number) =>
+  ({ id, type: "invest", target_holding_id: target, amount, deleted_at: null }) as Transaction;
+const base = {
+  trades: [] as StockTrade[], contributions: [] as Transaction[], quotes: none, storedRate: 0, rate: 0, cardDebt: 0,
+};
 
 // --- the four parts
 {
@@ -57,10 +62,28 @@ assert.equal(assetParts({ ...base, holdings: [voo({})], trades: [vooBuy], stored
 {
   const parts = assetParts({
     ...base, holdings: [voo({ amount: 36_000 + 5_000 })], trades: [vooBuy], storedRate: 30, rate: 30,
+    contributions: [paidIn("m1", "voo", 5_000), paidIn("m2", "other", 9_000)],
     quotes: new Map([["VOO", { close: 500 }]]),
   });
   assert.equal(parts.unfilled, 5_000);
   assert.equal(parts.stock, 35_000, "30,000 of shares + 5,000 waiting");
+}
+
+// A stored amount can be too high without any such cash: another device wrote it
+// before it knew of a sale, or at yesterday's exchange rate. That is not money.
+{
+  const sold = trade("s", "voo", { action: "sell", trade_date: "2026-12-02", shares: 1, price: 600, native_amount: 600, native_fee: 0, native_tax: 0, total_amount: 18_000 });
+  const stale = assetParts({ ...base, holdings: [voo({})], trades: [vooBuy, sold], storedRate: 30, rate: 30 });
+  assert.deepEqual([stale.stock, stale.unfilled], [18_000, 0], "one share left, not one share and 18,000 of cash");
+  const oldRate = assetParts({ ...base, holdings: [voo({ amount: 2 * 600 * 31 })], trades: [vooBuy], storedRate: 30.5, rate: 30.5 });
+  assert.deepEqual([oldRate.stock, oldRate.unfilled], [36_600, 0]);
+  // A month already turned into recorded shares is not waiting any more.
+  const filled = { ...vooBuy, source_tx_id: "m1" };
+  const parts = assetParts({
+    ...base, holdings: [voo({ amount: 45_000 })], trades: [filled], storedRate: 30, rate: 30,
+    contributions: [paidIn("m1", "voo", 30_000), paidIn("m2", "voo", 5_000)],
+  });
+  assert.deepEqual([parts.stock, parts.unfilled], [41_000, 5_000]);
 }
 
 // 台股 is worth what selling it would bring, exactly like the 存款 page.

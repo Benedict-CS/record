@@ -23,6 +23,8 @@ export interface MoneyRows {
   accounts: Account[];
   /** Every row that touches a credit card; empty unless asked for. */
   cardTransactions: Transaction[];
+  /** 定期定額 paid into a stock or fund; empty unless asked for. */
+  contributions: Transaction[];
 }
 
 /**
@@ -33,9 +35,9 @@ export interface MoneyRows {
 export async function readMoneyRows(
   admin: SupabaseClient,
   userId: string,
-  options: { cards: boolean },
+  options: { cards: boolean; contributions?: boolean },
 ): Promise<MoneyRows> {
-  const [books, holdings, trades, accounts] = await Promise.all([
+  const [books, holdings, trades, accounts, contributions] = await Promise.all([
     rowsOf<Row>(
       admin
         .from("books")
@@ -48,6 +50,18 @@ export async function readMoneyRows(
       admin.from("stock_trades").select("*").eq("user_id", userId).is("deleted_at", null).order("id").range(from, to),
     ),
     rowsOf<Row>(admin.from("accounts").select("*").eq("user_id", userId).eq("type", "credit").is("deleted_at", null)),
+    options.contributions
+      ? allRowsOf<Row>((from, to) =>
+          admin
+            .from("transactions")
+            .select("id, book_id, type, amount, target_holding_id, deleted_at")
+            .eq("user_id", userId)
+            .eq("type", "invest")
+            .is("deleted_at", null)
+            .order("id")
+            .range(from, to),
+        )
+      : [],
   ]);
   let cardRows: Row[] = [];
   if (options.cards && accounts.length > 0) {
@@ -74,5 +88,6 @@ export async function readMoneyRows(
     ]),
     accounts: withNumbers(accounts, ["opening_balance", "card_unbilled_amount"]),
     cardTransactions: withNumbers(cardRows, ["amount"]),
+    contributions: withNumbers(contributions, ["amount"]),
   };
 }

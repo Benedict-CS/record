@@ -13,6 +13,7 @@ import { useAssetHistory } from "@/lib/hooks/useAssetHistory";
 import {
   useCreditCardSummaryQuery,
   useHoldingsQuery,
+  useInvestTransactionsQuery,
   useStockTradesQuery,
 } from "@/lib/hooks/useLedgerData";
 import { useTodayLocal } from "@/lib/hooks/useTodayLocal";
@@ -72,6 +73,7 @@ export function AssetCard({ quotes }: { quotes: ReadonlyMap<string, { close: num
   const { book, bookId } = useBook();
   const holdings = useHoldingsQuery();
   const trades = useStockTradesQuery();
+  const contributions = useInvestTransactionsQuery();
   const cards = useCreditCardSummaryQuery();
   const history = useAssetHistory();
   const today = useTodayLocal();
@@ -81,12 +83,15 @@ export function AssetCard({ quotes }: { quotes: ReadonlyMap<string, { close: num
   const rate = book?.stock_usd_twd_rate ?? 0;
   const cardDebt = cards.summary.totalDebt;
   const parts = useMemo(
-    () => assetParts({ holdings: holdings.items, trades: trades.items, quotes, storedRate: rate, rate, cardDebt }),
-    [holdings.items, trades.items, quotes, rate, cardDebt],
+    () => assetParts({
+      holdings: holdings.items, trades: trades.items, contributions: contributions.items,
+      quotes, storedRate: rate, rate, cardDebt,
+    }),
+    [holdings.items, trades.items, contributions.items, quotes, rate, cardDebt],
   );
   const monthEnds = useMemo(() => assetPoints(history ?? [], bookId ?? ""), [history, bookId]);
 
-  if (holdings.loading || trades.loading || cards.loading) {
+  if (holdings.loading || trades.loading || contributions.loading || cards.loading) {
     return <Skeleton className="h-[93px] w-full rounded-2xl sm:h-[97px]" />;
   }
   // Nothing kept in 存款 and no card, now or before: a $0 total would only be noise.

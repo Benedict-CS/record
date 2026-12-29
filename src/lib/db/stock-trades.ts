@@ -10,6 +10,7 @@ import {
   defaultSettlementDate,
   dueStockSettlements,
   findOversoldSell,
+  openContributions,
   recomputeStockPosition,
   roundPrice,
   roundStockPrice,
@@ -275,7 +276,7 @@ export async function createStockTrade(
       }
     }
     const unpricedBefore = existingTrades.length > 0
-      ? before.unpricedContribution
+      ? await unfilledCash(current, existingTrades, book?.stock_usd_twd_rate ?? 0)
       : await contributionsWithoutTrades(current);
 
     if (trade.bank_holding_id && !trade.source_tx_id && affectsAvailableCash(trade)) {
@@ -300,13 +301,30 @@ export async function createStockTrade(
  * the first trade would wipe out every contribution it does not fill in.
  */
 async function contributionsWithoutTrades(holding: Holding): Promise<number> {
+  return Math.min(Math.max(0, holding.amount), await openContributionsOf(holding.id, []));
+}
+
+async function openContributionsOf(holdingId: string, trades: readonly StockTrade[]): Promise<number> {
   const rows = await db.transactions
     .where("type")
     .equals("invest")
-    .filter((row) => !row.deleted_at && row.target_holding_id === holding.id)
+    .filter((row) => !row.deleted_at && row.target_holding_id === holdingId)
     .toArray();
-  const paidIn = rows.reduce((sum, row) => sum + row.amount, 0);
-  return roundMoney(Math.min(Math.max(0, holding.amount), paidIn));
+  return openContributions(holdingId, trades, rows);
+}
+
+/**
+ * Cash in a stock with trades whose shares are not filled in yet, to carry over
+ * a rewrite of its amount. A stored amount that is too high for another reason
+ * must not be taken for cash, or it would stay in the total for good.
+ */
+async function unfilledCash(
+  holding: Holding,
+  trades: readonly StockTrade[],
+  usdTwdRate: number,
+): Promise<number> {
+  const guess = recomputeStockPosition(holding, trades, usdTwdRate).unpricedContribution;
+  return guess > 0 ? Math.min(guess, await openContributionsOf(holding.id, trades)) : 0;
 }
 
 /** Settle a pending T+2 trade, moving the bank holding balance now. */
@@ -440,7 +458,7 @@ export async function confirmUsStockTrade(
     const rowsBefore = await db.stock_trades.where("holding_id").equals(trade.holding_id).filter((row) => !row.deleted_at).toArray();
     // Measured before total_amount changes, or the estimate gap reads as unpriced cash.
     const unpricedBefore = holdingBefore
-      ? recomputeStockPosition(holdingBefore, rowsBefore, bookBefore?.stock_usd_twd_rate ?? 0).unpricedContribution
+      ? await unfilledCash(holdingBefore, rowsBefore, bookBefore?.stock_usd_twd_rate ?? 0)
       : 0;
     const nativeAmount = Math.max(0, trade.native_amount ?? trade.shares * trade.price);
     const nativeFee = Math.max(0, trade.native_fee ?? trade.fee);
@@ -469,7 +487,7 @@ export async function confirmUsStockTrade(
  * is a no-op (and no sync traffic) once everything matches.
  */
 export async function resyncStockHoldings(bookId: string): Promise<number> {
-  return db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+  return db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     const book = await db.books.get(bookId);
     const rate = book?.stock_usd_twd_rate ?? 0;
     const stocks = await db.holdings
@@ -488,7 +506,9 @@ export async function resyncStockHoldings(bookId: string): Promise<number> {
         // holdings.shares keeps 4 decimals in Postgres (trades keep 5): 0.93075 is stored as 0.9308.
         Math.abs((holding.shares ?? 0) - pos.shares) < 0.0001;
       if (same) continue;
-      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: pos.unpricedContribution });
+      await syncStockHoldingFromTrades(holding.id, {
+        unpricedContributionHint: await unfilledCash(holding, rows, rate),
+      });
       changed += 1;
     }
     return changed;
@@ -503,20 +523,24 @@ export async function updateStockMarketPrice(
   if (!Number.isFinite(safePrice) || safePrice <= 0) {
     throw new Error("請輸入大於 0 的股價");
   }
-  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     const holding = await db.holdings.get(holdingId);
     if (!holding) return;
+    // Another device may have stored this close since the caller looked.
+    if (Math.abs((holding.market_price ?? 0) - safePrice) < 0.005) return;
     const trades = await db.stock_trades.where("holding_id").equals(holdingId).filter((row) => !row.deleted_at).toArray();
     const book = await db.books.get(holding.book_id);
-    const before = recomputeStockPosition(holding, trades, book?.stock_usd_twd_rate ?? 0);
-    await syncStockHoldingFromTrades(holdingId, { latestPriceHint: safePrice, unpricedContributionHint: before.unpricedContribution });
+    await syncStockHoldingFromTrades(holdingId, {
+      latestPriceHint: safePrice,
+      unpricedContributionHint: await unfilledCash(holding, trades, book?.stock_usd_twd_rate ?? 0),
+    });
   });
 }
 
 /** Persist a shared US reference rate and refresh every US holding's TWD market value. */
 export async function updateStockUsdTwdRate(bookId: string, rate: number): Promise<void> {
   if (!Number.isFinite(rate) || rate <= 0) throw new Error("請輸入有效的 USD/TWD 匯率");
-  await db.transaction("rw", db.books, db.holdings, db.stock_trades, async () => {
+  await db.transaction("rw", db.books, db.holdings, db.stock_trades, db.transactions, async () => {
     const book = await db.books.get(bookId);
     if (!book || book.deleted_at) throw new Error("找不到目前帳本");
     await db.books.update(bookId, {
@@ -528,8 +552,9 @@ export async function updateStockUsdTwdRate(bookId: string, rate: number): Promi
       .toArray();
     for (const holding of usHoldings) {
       const trades = await db.stock_trades.where("holding_id").equals(holding.id).filter((row) => !row.deleted_at).toArray();
-      const before = recomputeStockPosition(holding, trades, book.stock_usd_twd_rate ?? 0);
-      await syncStockHoldingFromTrades(holding.id, { unpricedContributionHint: before.unpricedContribution });
+      await syncStockHoldingFromTrades(holding.id, {
+        unpricedContributionHint: await unfilledCash(holding, trades, book.stock_usd_twd_rate ?? 0),
+      });
     }
   });
 }
@@ -561,7 +586,7 @@ export async function updateStockTradeFeeAndPrice(
     const existingHolding = await db.holdings.get(existing.holding_id);
     const existingBook = existingHolding ? await db.books.get(existingHolding.book_id) : undefined;
     const oldTrades = await db.stock_trades.where("holding_id").equals(existing.holding_id).filter((row) => !row.deleted_at).toArray();
-    const unpricedContribution = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
+    const unpricedContribution = existingHolding ? await unfilledCash(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0) : 0;
     const shares =
       patch.shares !== undefined ? roundShares(patch.shares) : existing.shares;
     const price =
@@ -660,13 +685,13 @@ function nextTradeAmountWouldExceedSource(sourceAmount: number, tradeAmount: num
 }
 
 export async function softDeleteStockTrade(tradeId: string): Promise<void> {
-  await db.transaction("rw", db.books, db.stock_trades, db.holdings, async () => {
+  await db.transaction("rw", db.books, db.stock_trades, db.holdings, db.transactions, async () => {
     const existing = await db.stock_trades.get(tradeId);
     if (!existing || existing.deleted_at) return;
     const existingHolding = await db.holdings.get(existing.holding_id);
     const existingBook = existingHolding ? await db.books.get(existingHolding.book_id) : undefined;
     const oldTrades = await db.stock_trades.where("holding_id").equals(existing.holding_id).filter((row) => !row.deleted_at).toArray();
-    const priorUnpriced = existingHolding ? recomputeStockPosition(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0).unpricedContribution : 0;
+    const priorUnpriced = existingHolding ? await unfilledCash(existingHolding, oldTrades, existingBook?.stock_usd_twd_rate ?? 0) : 0;
     // Deleting a DCA fill-in turns its shares back into unpriced contribution.
     const unpricedContribution = existing.source_tx_id ? priorUnpriced + existing.total_amount : priorUnpriced;
     if (existing.action === "buy") {
