@@ -171,6 +171,9 @@ export function BudgetsPage() {
     () => monthSummary(countedTransactions),
     [countedTransactions],
   );
+  // As in the summary of the same period: a month shows every deposit dated in
+  // it (扣住), a year only what has not come back yet (仍扣住).
+  const heldShown = scope === "year" ? summary.heldOutstanding : summary.held;
   const breakdown = useMemo(
     () => categoryBreakdown(countedTransactions, categories, "expense"),
     [countedTransactions, categories],
@@ -464,11 +467,11 @@ export function BudgetsPage() {
                 </span>
               ) : null}
             </p>
-            {summary.held > 0 ? (
+            {heldShown > 0 ? (
               <p className="mt-1 text-xs text-[var(--muted)]">
-                另有暫時扣住{" "}
+                {scope === "year" ? "另外仍扣住" : "另外扣住"}{" "}
                 <span className="font-semibold tabular-nums text-blue-600">
-                  {formatMoney(summary.held, currency)}
+                  {formatMoney(heldShown, currency)}
                 </span>
                 ，不計入預算
               </p>
