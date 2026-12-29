@@ -1219,13 +1219,13 @@ export function TransactionList({
           <div className="space-y-3 pb-2 text-sm">
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
               <p className="font-semibold text-[var(--ink)]">{movementDetail.title}</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">{movementDetail.date} · {movementNote(movementDetail)}</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">{formatDayHeading(movementDetail.date)} · {movementNote(movementDetail)}</p>
               <p className="mt-3 text-lg font-semibold tabular-nums text-[var(--ink)]">{signedMoney(movementDetail.amount, currency, movementDetail.direction === "out" ? "out" : "in")}</p>
             </div>
             <dl className="grid grid-cols-2 gap-y-2 text-xs">
               <dt className="text-[var(--muted)]">標的</dt><dd className="text-right text-[var(--ink)]">{movementDetail.stockName}</dd>
-              <dt className="text-[var(--muted)]">交割日</dt><dd className="text-right text-[var(--ink)]">{movementDetail.date}</dd>
-              <dt className="text-[var(--muted)]">資金來源</dt><dd className="text-right text-[var(--ink)]">{movementDetail.bankName}</dd>
+              <dt className="text-[var(--muted)]">交割日</dt><dd className="text-right text-[var(--ink)]">{formatDayHeading(movementDetail.date)}</dd>
+              <dt className="text-[var(--muted)]">{movementDetail.direction === "out" ? "扣款帳戶" : "入帳帳戶"}</dt><dd className="text-right text-[var(--ink)]">{movementDetail.bankName}</dd>
             </dl>
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[var(--muted)]">交易明細</p>
