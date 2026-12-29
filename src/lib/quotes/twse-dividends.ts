@@ -12,6 +12,8 @@ export interface ExDividendEvent {
   cashDividend: number;
   /** 收益分配發放日 (ISO), known for 台股 ETFs. */
   payDate?: string;
+  /** From 櫃買中心, whose list drops a dividend about a week after the ex date. */
+  otc?: true;
 }
 
 /** 0050, 006208, 00878, 00679B… */
@@ -42,8 +44,29 @@ export function parseTwseEtfDividends(body: unknown, codes: readonly string[], f
   });
 }
 
-export function parseTwseExDividends(rows: unknown, codes: readonly string[]): ExDividendEvent[] {
-  if (!Array.isArray(rows)) return [];
+/** 櫃買中心「上櫃股票除權除息預告表」: its stocks and ETFs in one small table (no key). */
+export const TPEX_EX_DIVIDEND_URL = "https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost";
+
+/** Null = not the expected table, which is not "no dividends". */
+export function parseTpexExDividends(rows: unknown, codes: readonly string[]): ExDividendEvent[] | null {
+  if (!Array.isArray(rows)) return null;
+  const wanted = new Set(codes);
+  return rows.flatMap((row) => {
+    const record = (row ?? {}) as Record<string, unknown>;
+    const text = (key: string) => String(record[key] ?? "").trim();
+    const code = text("SecuritiesCompanyCode").toUpperCase();
+    const exDate = rocDateToIso(text("ExRrightsExDividendDate"));
+    const cash = text("CashDividend");
+    const amount = Number(cash.replace(/,/g, ""));
+    // 尚未公告: the amount follows. Zero is a stock-only distribution (除權), nothing to collect.
+    if (!wanted.has(code) || !exDate || !(amount > 0 || cash === "尚未公告")) return [];
+    return [{ code, name: text("CompanyName"), exDate, cashDividend: amount > 0 ? amount : 0, otc: true as const }];
+  });
+}
+
+/** Null = not the expected table, which is not "no dividends". */
+export function parseTwseExDividends(rows: unknown, codes: readonly string[]): ExDividendEvent[] | null {
+  if (!Array.isArray(rows)) return null;
   const wanted = new Set(codes);
   const events: ExDividendEvent[] = [];
   for (const row of rows) {
@@ -89,8 +112,9 @@ export function recordedExDates(
 
 /**
  * What a device keeps of the notices it knows when a new answer arrives. The
- * list for 台股 stocks drops a dividend after its ex date, so those stay. Every
- * other list still has it: a date missing there was moved or cancelled.
+ * lists for 上市 stocks and for everything 上櫃 drop a dividend after its ex date,
+ * so those stay. Every other list still has it: a date missing there was moved or
+ * cancelled.
  */
 export function keepKnownEvents(
   known: readonly ExDividendEvent[],
@@ -100,7 +124,8 @@ export function keepKnownEvents(
 ): ExDividendEvent[] {
   const key = (event: ExDividendEvent) => `${event.code}_${event.exDate}`;
   const kept = known.filter(
-    (event) => !answer.complete || (market === "TW" && !isTwEtfCode(event.code) && event.exDate <= today),
+    (event) => !answer.complete ||
+      (market === "TW" && (event.otc || !isTwEtfCode(event.code)) && event.exDate <= today),
   );
   return [...new Map([...kept, ...answer.events].map((event) => [key(event), event])).values()]
     .sort((a, b) => a.exDate.localeCompare(b.exDate));

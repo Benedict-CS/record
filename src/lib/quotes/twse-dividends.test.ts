@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  isTwEtfCode, keepKnownEvents, parseTwseEtfDividends, parseTwseExDividends, recordedExDates, sharesEntitled,
+  isTwEtfCode, keepKnownEvents, parseTpexExDividends, parseTwseEtfDividends, parseTwseExDividends, recordedExDates, sharesEntitled,
   TW_PAY_DELAY_DAYS, twseEtfDividendUrl, type ExDividendEvent,
 } from "./twse-dividends";
 
@@ -11,12 +11,30 @@ const rows = [
   { Date: "1160120", Code: "2330", Name: "台積電", Exdividend: "息", CashDividend: "5.000000" },
   { Date: "1160122", Code: "9999", Name: "只除權", Exdividend: "權", CashDividend: "" },
 ];
-const events = parseTwseExDividends(rows, ["0050", "0056", "9999"]);
+const events = parseTwseExDividends(rows, ["0050", "0056", "9999"])!;
 assert.deepEqual(events.map((e) => [e.code, e.exDate, e.cashDividend]), [
   ["0050", "2027-01-21", 1],
   ["0056", "2027-01-16", 0.866],
 ]);
-assert.deepEqual(parseTwseExDividends(null, ["0050"]), []);
+assert.equal(parseTwseExDividends({}, ["0050"]), null, "another shape is a failure, not 「no dividends」");
+
+// Shape of the real 上櫃除權除息預告表.
+{
+  const row = (day: string, code: string, kind: string, cash: string) =>
+    ({ ExRrightsExDividendDate: day, SecuritiesCompanyCode: code, CompanyName: "名稱", ExRrightsExDividend: kind, CashDividend: cash });
+  const table = [
+    row("1160105", "5483", "除息", "2.80000000"),
+    row("1160104", "00950B", "除息", "尚未公告"),
+    row("1160104", "3265", "除權", "0.00000000"),
+    row("1160106", "6561", "除息", "6.80000000"),
+  ];
+  assert.deepEqual(parseTpexExDividends(table, ["5483", "00950B", "3265"]), [
+    { code: "5483", name: "名稱", exDate: "2027-01-05", cashDividend: 2.8, otc: true },
+    { code: "00950B", name: "名稱", exDate: "2027-01-04", cashDividend: 0, otc: true },
+  ]);
+  assert.deepEqual(parseTpexExDividends([], ["5483"]), []);
+  assert.equal(parseTpexExDividends({ message: "x" }, ["5483"]), null);
+}
 
 // Shape of the real 「ETF 分配收益」 answer (the amount is null until it is announced).
 {
@@ -87,6 +105,13 @@ assert.equal(sharesEntitled(trades, "h", "2027-01-21"), 50);
   // Part of the answer is missing: nothing known is dropped.
   assert.equal(dates("TW", { complete: false, events: [] }).length, 4);
   assert.equal(dates("US", { complete: true, events: [] }).length, 0);
+  // 櫃買中心 drops its ETFs from the list too, weeks before the money arrives.
+  const otc = [{ ...event("00679B", "2026-12-21"), otc: true as const }, { ...event("00679B", "2027-02-20"), otc: true as const }];
+  assert.deepEqual(
+    keepKnownEvents(otc, { complete: true, events: [] }, "TW", today).map((row) => row.exDate),
+    ["2026-12-21"],
+    "a date still to come that is gone was cancelled",
+  );
 }
 
 console.log("twse dividend tests passed");

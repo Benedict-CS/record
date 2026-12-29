@@ -33,7 +33,7 @@ const KEEP_DAYS = 75;
 interface Store {
   fetchedAt: number;
   codes: string;
-  /** Past events are kept here: TWSE drops them from the list after the ex date. */
+  /** Past events are kept here: the exchanges drop most of them after the ex date. */
   events: ExDividendEvent[];
 }
 
@@ -107,7 +107,7 @@ const codesOf = (holdings: Holding[], market: Market) =>
   )].sort().join(",");
 
 /**
- * Home card: ex-dividend notices. 台股 (TWSE) show the expected cash and yield
+ * Home card: ex-dividend notices. 台股 show the expected cash and yield
  * before the ex date (an ETF's amount follows later); 美股 appear from the ex
  * date on. Then it asks to record the dividend once paid, until its 股利 trade exists.
  */

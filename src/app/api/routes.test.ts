@@ -12,6 +12,7 @@ import { GET as fx } from "./fx/usdtwd/route";
 import { GET as tw } from "./quotes/tw/route";
 import { GET as us } from "./quotes/us/route";
 import { GET as stockCode, POST as stockTrades } from "./stock-app/route";
+import { latestTwCloseDate } from "@/lib/quotes/market-close";
 import { makeStockAppCode, readStockAppCode } from "@/lib/stock-app-code";
 
 let calls: string[] = [];
@@ -228,11 +229,31 @@ async function main() {
   assert.match(cache(response), /s-maxage=/);
   assert.equal(calls.length, 1);
 
-  stub((url) => url.includes("openapi")
+  stub((url) => url.includes("openapi.twse")
     ? Response.json([{ Date: "1151216", Code: "0050", Name: "x", ClosingPrice: "86.50", Change: "1.5" }])
     : new Response("<html>blocked</html>", { status: 403 }));
   response = await tw(get("/api/quotes/tw?codes=0050"));
   assert.equal((await response.json()).quotes[0].close, 86.5);
+
+  // --- 上櫃: 櫃買中心 is asked only for what 證交所 does not list, and has its own copy to fall back to
+  const otcTable = { tables: [{ date: "115/12/16", fields: ["代號", "名稱", "收盤 ", "漲跌"], data: [["6488", "環球晶", "578.00", "+4.00"]] }] };
+  stub((url) => (url.includes("tpex") ? Response.json(otcTable) : new Response(csv(["0050"]))));
+  response = await tw(get("/api/quotes/tw?codes=0050,6488"));
+  assert.deepEqual((await response.json()).quotes.map((q: { code: string; close: number }) => [q.code, q.close]), [["0050", 86.5], ["6488", 578]]);
+  assert.equal(calls.length, 2);
+  assert.notEqual(cache(response), "public, s-maxage=300", "a complete answer");
+  stub((url) => {
+    if (url.includes("www.tpex.org.tw/openapi")) return Response.json([{ Date: "1151216", SecuritiesCompanyCode: "6488", CompanyName: "x", Close: "578.00", Change: "+4.00" }]);
+    return url.includes("tpex") ? new Response("<html>", { status: 503 }) : url.includes("openapi") ? Response.json([]) : new Response(csv(["0050"]));
+  });
+  response = await tw(get("/api/quotes/tw?codes=0050,6488"));
+  assert.equal((await response.json()).quotes[1].close, 578);
+  // One exchange is still at an earlier day: asked again soon, whatever the other one has.
+  const todayRoc = (iso: string) => `${Number(iso.slice(0, 4)) - 1911}${iso.slice(5, 7)}${iso.slice(8, 10)}`;
+  const newest = latestTwCloseDate();
+  stub((url) => (url.includes("tpex") ? Response.json(otcTable) : new Response(csv(["0050"]).replaceAll("1151216", todayRoc(newest)))));
+  response = await tw(get("/api/quotes/tw?codes=0050,6488"));
+  assert.equal(cache(response), "public, s-maxage=600");
 
   // A code TWSE does not know: short shared cache, so it cannot hammer the source.
   stub((url) => (url.includes("openapi") ? Response.json([]) : new Response(csv(["0050"]))));
@@ -284,7 +305,7 @@ async function main() {
   assert.equal((await response.json()).events.length, 1);
   assert.equal(cache(response), "public, s-maxage=1800");
 
-  // --- 台股股利: ETFs and stocks have a table each, only the one needed is asked
+  // --- 台股股利: ETFs and stocks have a table each, only the one needed is asked; 櫃買中心 has one for both
   const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
   const roc = (iso: string) => [Number(iso.slice(0, 4)) - 1911, iso.slice(5, 7), iso.slice(8, 10)];
   const [year, month, day] = roc(soon);
@@ -293,18 +314,24 @@ async function main() {
     data: [["0050", "元大台灣50", `${year}年${month}月${day}日`, "", "", null], ["0050", "元大台灣50", "110年01月22日", "", "", "3.05"]],
   };
   const stockTable = [{ Date: `${year}${month}${day}`, Code: "2330", Name: "台積電", Exdividend: "息", CashDividend: "5.000000" }];
-  const tables = (broken = "") => stub((url) => broken && url.includes(broken)
+  const otcDividends = [
+    { ExRrightsExDividendDate: `${year}${month}${day}`, SecuritiesCompanyCode: "00679B", CompanyName: "元大美債20年", ExRrightsExDividend: "除息", CashDividend: "0.30000000" },
+  ];
+  const tables = (...broken: string[]) => stub((url) => broken.some((part) => url.includes(part))
     ? new Response("<html>", { status: 200 })
-    : Response.json(url.includes("etfDiv") ? etfTable : stockTable));
+    : Response.json(url.includes("tpex") ? otcDividends : url.includes("etfDiv") ? etfTable : stockTable));
   tables();
   response = await dividends(get("/api/dividends/tw?codes=0050"));
   assert.deepEqual((await response.json()).events, [{ code: "0050", name: "元大台灣50", exDate: soon, cashDividend: 0 }]);
   assert.match(cache(response), /s-maxage=21600/);
-  assert.deepEqual(calls.map((url) => url.includes("etfDiv")), [true]);
+  assert.deepEqual(calls.map((url) => /tpex|etfDiv/.exec(url)?.[0]).sort(), ["etfDiv", "tpex"]);
   tables();
   response = await dividends(get("/api/dividends/tw?codes=0050,2330"));
   assert.deepEqual((await response.json()).events.map((e: { code: string }) => e.code).sort(), ["0050", "2330"]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
+  tables();
+  response = await dividends(get("/api/dividends/tw?codes=00679B"));
+  assert.deepEqual((await response.json()).events, [{ code: "00679B", name: "元大美債20年", exDate: soon, cashDividend: 0.3, otc: true }]);
   // One table fails: the other still counts, for a shorter time. Nothing read: an error.
   tables("etfDiv");
   response = await dividends(get("/api/dividends/tw?codes=0050,2330"));
@@ -312,6 +339,7 @@ async function main() {
   assert.deepEqual(partly.events.map((e: { code: string }) => e.code), ["2330"]);
   assert.equal(partly.complete, false, "the app must know that something is missing");
   assert.equal(cache(response), "public, s-maxage=1800");
+  tables("etfDiv", "tpex");
   response = await dividends(get("/api/dividends/tw?codes=0050"));
   assert.equal(response.status, 502);
   assert.equal(cache(response), "");

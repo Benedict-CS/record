@@ -1,4 +1,4 @@
-import { fetchTwCloses, newestQuoteDate } from "@/lib/quotes/latest";
+import { fetchTwCloses, oldestQuoteDate } from "@/lib/quotes/latest";
 import {
   closeCacheControl,
   isCloseOverdue,
@@ -32,7 +32,7 @@ async function fetchTwLive(codes: string[]) {
 }
 
 /**
- * GET /api/quotes/tw?codes=0050,0056 → latest TWSE closing quotes.
+ * GET /api/quotes/tw?codes=0050,6488 → latest closing quotes, 上市 and 上櫃.
  * CDN-cached (see closeCacheControl); no Supabase access, no secrets.
  */
 export async function GET(request: Request) {
@@ -65,7 +65,8 @@ export async function GET(request: Request) {
   }
   const cache = closeCacheControl({
     complete: quotes.length === codes.length,
-    overdue: isCloseOverdue(newestQuoteDate(quotes), "TW"),
+    // The two exchanges do not publish at the same time.
+    overdue: isCloseOverdue(oldestQuoteDate(quotes), "TW"),
   });
   return Response.json(
     { quotes, source: "TWSE", fetchedAt: new Date().toISOString() },

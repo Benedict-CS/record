@@ -10,6 +10,13 @@ export const TWSE_DAY_ALL_URL = "https://openapi.twse.com.tw/v1/exchangeReport/S
  */
 export const TWSE_DAY_ALL_CSV_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=csv";
 
+/**
+ * 櫃買中心 daily closes, for what 證交所 does not list: 上櫃 stocks (6488) and
+ * most bond ETFs (00679B). Its website and its OpenAPI copy, latest day.
+ */
+export const TPEX_DAY_ALL_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?type=EW&response=json";
+export const TPEX_OPENAPI_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes";
+
 const LINE_BREAK = /\r?\n/;
 
 /**
@@ -39,6 +46,29 @@ export function parseTwseCsv(text: string): Record<string, string>[] {
     });
   }
   return rows;
+}
+
+/** Either answer of 櫃買中心 in the row shape parseTwseRows reads. */
+export function parseTpexDayAll(body: unknown): Record<string, unknown>[] {
+  if (Array.isArray(body)) {
+    return body.map((row) => ({
+      Date: row?.Date,
+      Code: row?.SecuritiesCompanyCode,
+      Name: row?.CompanyName,
+      ClosingPrice: row?.Close,
+      Change: row?.Change,
+    }));
+  }
+  const table = (body as { tables?: { date?: unknown; fields?: unknown; data?: unknown }[] } | null)?.tables?.[0];
+  if (!table || !Array.isArray(table.fields) || !Array.isArray(table.data)) return [];
+  const titles = table.fields.map((field) => String(field).trim());
+  const [code, name, close, change] = ["代號", "名稱", "收盤", "漲跌"].map((title) => titles.indexOf(title));
+  if (code < 0 || close < 0) return [];
+  // "115/12/29"
+  const date = String(table.date ?? "").replace(/\D/g, "");
+  return table.data
+    .filter((row): row is unknown[] => Array.isArray(row))
+    .map((row) => ({ Date: date, Code: row[code], Name: row[name], ClosingPrice: row[close], Change: row[change] }));
 }
 
 export interface TwQuote {

@@ -11,6 +11,7 @@ import {
   latestTwCloseDate,
   latestUsCloseDate,
   marketToday,
+  newestPerStock,
   shouldRefetchQuotes,
 } from "@/lib/quotes/market-close";
 import { pullBeforeAutoWrites, runSync, whenInitialSyncSettled } from "@/lib/sync/engine";
@@ -110,15 +111,12 @@ function useMarketQuotes(
           if (next.length === 0) lastFailure.set(requestKey, Date.now());
           else lastFailure.delete(requestKey);
           if (cancelled) return;
-          const previous = sameCodes ? current?.quotes ?? [] : [];
-          const newest = (list: StockQuote[]) => list.reduce((max, q) => (q.date > max ? q.date : max), "");
-          // Older than the price we already show: not news yet.
-          if (next.length === 0 || newest(next) < newest(previous)) {
+          if (next.length === 0) {
             if (current && sameCodes) writeStored(storageKey, { ...current, fetchedAt: Date.now() });
             return;
           }
-          // A code with no trade yet this session keeps its previous price.
-          const merged = [...next, ...previous.filter((old) => !next.some((q) => q.code === old.code))];
+          // A code with no trade yet this session, or an older answer, keeps its previous price.
+          const merged = newestPerStock(sameCodes ? current?.quotes ?? [] : [], next);
           writeStored(storageKey, { fetchedAt: Date.now(), codes, quotes: merged });
           setQuotes(merged);
         })
@@ -149,7 +147,7 @@ function tickerCodes(stocks: readonly Holding[]) {
 }
 
 /**
- * Latest closes for the book's stocks: TWSE for 台股, Finnhub for US (VOO).
+ * Latest closes for the book's stocks: 證交所 and 櫃買中心 for 台股, Finnhub for US (VOO).
  * Also writes each close into the holding's market_price when it changed
  * (about one write per stock per trading day), so 現值／未實現 follow the
  * market everywhere. Keys of the returned map are upper-case tickers.

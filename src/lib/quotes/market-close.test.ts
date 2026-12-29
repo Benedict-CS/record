@@ -1,4 +1,17 @@
 import assert from "node:assert/strict";
+import { newestPerStock } from "./market-close";
+
+// 證交所 has today's close, 櫃買中心 still yesterday's: today's last trade stays until its close is out.
+{
+  const quote = (code: string, date: string, close: number, live?: true) => ({ code, date, close, ...(live ? { live } : {}) });
+  const session = [quote("0050", "2026-12-29", 101, true), quote("6488", "2026-12-29", 580, true)];
+  const early = newestPerStock(session, [quote("0050", "2026-12-29", 100.5), quote("6488", "2026-12-28", 551)]);
+  assert.deepEqual(early, [quote("0050", "2026-12-29", 100.5), quote("6488", "2026-12-29", 580, true)]);
+  const evening = newestPerStock(early, [quote("0050", "2026-12-29", 100.5), quote("6488", "2026-12-29", 578)]);
+  assert.deepEqual(evening.map((q) => [q.close, q.live]), [[100.5, undefined], [578, undefined]]);
+  // A stock without a new price keeps the one it has; a new stock is added.
+  assert.deepEqual(newestPerStock(evening, [quote("0056", "2026-12-29", 44)]).map((q) => q.code), ["0050", "6488", "0056"]);
+}
 import {
   closeCacheControl,
   isCloseOverdue,

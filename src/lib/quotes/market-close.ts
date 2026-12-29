@@ -87,6 +87,23 @@ export function closeCacheControl(input: { complete: boolean; overdue: boolean }
   return "public, s-maxage=1800, stale-while-revalidate=3600";
 }
 
+/**
+ * Per stock the newer price; on the same day the new answer, because the official
+ * close replaces the last trade. The two 台股 exchanges publish at different times,
+ * so an answer with today's close of one can still hold yesterday's of the other.
+ */
+export function newestPerStock<T extends { code: string; date: string }>(
+  previous: readonly T[],
+  next: readonly T[],
+): T[] {
+  const newest = new Map(previous.map((quote) => [quote.code, quote]));
+  for (const quote of next) {
+    const known = newest.get(quote.code);
+    if (!known || quote.date >= known.date) newest.set(quote.code, quote);
+  }
+  return [...newest.values()];
+}
+
 /** Intraday answers are shared for a minute, complete or not. */
 export const LIVE_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidate=60";
 

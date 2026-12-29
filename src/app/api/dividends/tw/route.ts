@@ -2,8 +2,10 @@ import { marketToday } from "@/lib/quotes/market-close";
 import { normaliseTwCodes } from "@/lib/quotes/twse";
 import {
   isTwEtfCode,
+  parseTpexExDividends,
   parseTwseEtfDividends,
   parseTwseExDividends,
+  TPEX_EX_DIVIDEND_URL,
   TWSE_EX_DIVIDEND_URL,
   twseEtfDividendUrl,
   type ExDividendEvent,
@@ -34,9 +36,10 @@ async function readEvents(url: string, parse: (body: unknown) => ExDividendEvent
 }
 
 /**
- * GET /api/dividends/tw?codes=0050,2330 → ex-dividend dates and cash per share
- * from TWSE: announced ones for stocks, announced and recent ones with their
- * pay date for ETFs (one table each, only the one needed is asked).
+ * GET /api/dividends/tw?codes=0050,2330 → ex-dividend dates and cash per share.
+ * 證交所: announced ones for stocks, announced and recent ones with their pay date
+ * for ETFs (one table each, only the one needed is asked). 櫃買中心: one small table
+ * for both, always asked, because a code does not tell where it trades.
  * Announcements change at most daily, so the CDN shares one answer for 6 hours.
  */
 export async function GET(request: Request) {
@@ -52,6 +55,7 @@ export async function GET(request: Request) {
   const stocks = codes.filter((code) => !isTwEtfCode(code));
   const from = daysFrom(marketToday("TW"), -PAST_DAYS);
   const found = await Promise.all([
+    readEvents(TPEX_EX_DIVIDEND_URL, (body) => parseTpexExDividends(body, codes)),
     ...(stocks.length ? [readEvents(TWSE_EX_DIVIDEND_URL, (body) => parseTwseExDividends(body, stocks))] : []),
     ...(etfs.length
       ? [readEvents(twseEtfDividendUrl(from, daysFrom(from, 2 * PAST_DAYS)), (body) => parseTwseEtfDividends(body, etfs, from))]
@@ -62,7 +66,7 @@ export async function GET(request: Request) {
   }
   const complete = found.every((events) => events !== null);
   return Response.json(
-    { events: found.flatMap((events) => events ?? []), complete, source: "TWSE", fetchedAt: new Date().toISOString() },
+    { events: found.flatMap((events) => events ?? []), complete, source: "TWSE+TPEx", fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": complete ? "public, s-maxage=21600, stale-while-revalidate=43200" : "public, s-maxage=1800" } },
   );
 }

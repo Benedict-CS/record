@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { normaliseTwCodes, parseTwseCsv, parseTwseLive, parseTwseRows, rocDateToIso } from "./twse";
+import { normaliseTwCodes, parseTpexDayAll, parseTwseCsv, parseTwseLive, parseTwseRows, rocDateToIso } from "./twse";
 
 assert.equal(rocDateToIso("1151215"), "2026-12-15");
 assert.equal(rocDateToIso("991231"), "2010-12-31");
@@ -43,6 +43,45 @@ console.log("twse quote tests passed");
   ]);
   assert.deepEqual(parseTwseCsv("not a csv"), []);
   console.log("twse csv tests passed");
+}
+
+// 櫃買中心: the website's table and its OpenAPI copy (12/29 close, shapes of the real answers).
+{
+  const table = {
+    date: "20261229",
+    stat: "ok",
+    tables: [{
+      title: "上櫃股票每日收盤行情(不含定價)",
+      date: "115/12/29",
+      fields: ["代號", "名稱", "收盤 ", "漲跌", "開盤 ", "最高 ", "最低"],
+      data: [
+        ["00679B", "元大美債20年", "26.08", "-0.17", "26.21", "26.24", "26.07"],
+        ["5274", "信驊", "9,995.00", "+390.00", "9,700.00", "10,150.00", "9,700.00"],
+        ["6488", "環球晶", "578.00", "除息", "551.00", "578.00", "548.00"],
+        ["2947", "沒有成交", "----", "---", "----", "----", "----"],
+      ],
+    }],
+  };
+  const codes = ["00679B", "5274", "6488", "2947"];
+  const wanted = [
+    ["00679B", "2026-12-29", 26.08, -0.17],
+    ["5274", "2026-12-29", 9995, 390],
+    // No change against yesterday is given on an ex-dividend day.
+    ["6488", "2026-12-29", 578, 0],
+  ];
+  const read = (body: unknown) => parseTwseRows(parseTpexDayAll(body), codes).map((q) => [q.code, q.date, q.close, q.change]);
+  assert.deepEqual(read(table), wanted);
+  assert.deepEqual(
+    read(table.tables[0].data.map(([code, name, close, change]) => ({
+      Date: "1151229", SecuritiesCompanyCode: code, CompanyName: name, Close: close.replace(",", ""), Change: change,
+    }))),
+    wanted,
+  );
+  // A holiday, an error page, another shape: nothing, never a wrong price.
+  for (const body of [{ stat: "ok", tables: [{ date: "115/12/27", fields: table.tables[0].fields, data: [] }] }, { tables: [] }, { tables: [{ fields: ["x"], data: [["6488"]] }] }, [null], null, "x"]) {
+    assert.deepEqual(read(body), []);
+  }
+  console.log("tpex quote tests passed");
 }
 
 // Live answers (getStockInfo.jsp).
