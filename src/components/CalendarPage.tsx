@@ -102,9 +102,6 @@ export function CalendarPage() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const { user } = useAuth();
   const rentReserveTwd = useMonthlyRentReserveTwd(user);
-  // 0050, VOO and the money set aside for them and the rent are planned in New
-  // Taiwan dollars. In another currency's ledger the amounts would read as RM.
-  const hasPlan = currency === "TWD";
   /** Row to open from /calendar?date=…&tx=…, once its month has loaded. */
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
 

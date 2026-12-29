@@ -163,7 +163,7 @@ const allowanceDec = calculateMonthlyAllowance({
 assert(allowanceDec !== null, "dec allowance not null");
 assert(allowanceDec.remainingMonths === 1, "remaining months is 1");
 assert(allowanceDec.remainingMonthly === 20000, "remaining is 20000");
-assert(allowanceDec.text.includes("本月可花 $20,000/月"), "shows 本月可花 for December");
+assert(allowanceDec.text.endsWith("本月可花 $20,000"), "shows 本月可花 for December");
 
 // 9. Monthly allowance calculation when over budget
 const allowanceOver = calculateMonthlyAllowance({

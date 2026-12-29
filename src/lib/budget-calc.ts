@@ -277,14 +277,15 @@ export function calculateMonthlyAllowance(params: {
 
   if (remainingBudget > 0) {
     const remainingMonthly = Math.round(remainingBudget / remainingMonths);
-    const monthLabel =
-      remainingMonths === 1 ? "本月可花" : `今年剩 ${remainingMonths} 個月，平均可花`;
+    const left = formatMoney(remainingMonthly, currency);
+    const pace =
+      remainingMonths === 1 ? `本月可花 ${left}` : `今年剩 ${remainingMonths} 個月，平均可花 ${left}/月`;
     return {
       baseMonthly,
       remainingMonths,
       remainingBudget,
       remainingMonthly,
-      text: `折合每月約 ${formatMoney(baseMonthly, currency)} · ${monthLabel} ${formatMoney(remainingMonthly, currency)}/月`,
+      text: `折合每月約 ${formatMoney(baseMonthly, currency)} · ${pace}`,
     };
   }
 
