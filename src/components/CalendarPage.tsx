@@ -91,6 +91,9 @@ function buildCalendarCells(year: number, month: number) {
 export function CalendarPage() {
   const { book, bookId } = useBook();
   const currency = book?.currency;
+  // 0050, VOO and the money set aside for them and the rent are planned in New
+  // Taiwan dollars. In another currency's ledger the amounts would read as RM.
+  const hasPlan = currency === "TWD";
   const ready = useSeedReady();
   const today = todayLocal();
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
