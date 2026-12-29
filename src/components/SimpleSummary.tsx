@@ -23,7 +23,6 @@ export function SimpleSummary({
   const balance = periodBalance(summary);
   const reimbursed = reimbursedAmount(summary);
   const pending = summary.reimbursablePending;
-  const kept = Math.max(0, summary.selfPay - pending - summary.borrowedPending);
   const heldShown =
     heldMode === "outstanding" ? summary.heldOutstanding : summary.held;
   const showSplit = pending > 0 || summary.borrowedPending > 0 || heldShown > 0;
@@ -94,7 +93,7 @@ export function SimpleSummary({
           <span>
             自付：
             <strong className="font-semibold tabular-nums text-[var(--ink)]">
-              {formatMoney(kept, currency)}
+              {formatMoney(summary.ownPay, currency)}
             </strong>
           </span>
           {pending > 0 ? (

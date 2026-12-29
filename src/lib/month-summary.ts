@@ -18,8 +18,8 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
   let reimbursablePending = 0;
   let reimbursableReceived = 0;
   let borrowedPending = 0;
-  let borrowedPendingSpend = 0;
-  let splitSettled = 0;
+  let selfPay = 0;
+  let ownPay = 0;
   for (const tx of transactions) {
     const isPendingBorrowedExpense = isBorrowedPending(tx);
     if (tx.type === "income") {
@@ -27,26 +27,26 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
       income += tx.amount;
     }
     if (tx.type === "expense") {
+      // Net of received reimbursement and settled splits, same as categoryBreakdown.
+      const spent = expenseDisplayAmount(tx);
+      selfPay += spent;
+      ownPay += Math.max(
+        0,
+        spent -
+          (tx.reimbursement_status === "pending" ? (tx.reimbursable_amount ?? 0) : 0) -
+          (isPendingBorrowedExpense ? borrowedAmount(tx) : 0),
+      );
       if (isPendingBorrowedExpense) {
         // It is a real personal expense/liability, but not a cash outflow yet.
         borrowedPending += borrowedAmount(tx);
-        // Net of received reimbursement / settled splits, same as categoryBreakdown.
-        borrowedPendingSpend += expenseDisplayAmount(tx);
       } else {
         expense += tx.amount;
       }
       if (tx.reimbursable_amount != null && tx.reimbursable_amount > 0) {
         if (tx.reimbursement_status === "pending") {
           reimbursablePending += tx.reimbursable_amount;
-        } else if (tx.reimbursement_status === "received" && !isPendingBorrowedExpense) {
+        } else if (tx.reimbursement_status === "received") {
           reimbursableReceived += tx.reimbursable_amount;
-        }
-      }
-      if (tx.splits?.length && !isPendingBorrowedExpense) {
-        for (const share of tx.splits) {
-          if (share.settled && share.amount > 0) {
-            splitSettled += share.amount;
-          }
         }
       }
     }
@@ -62,20 +62,19 @@ export function monthSummary(transactions: Transaction[]): PeriodSummary {
   const roundedHeldOutstanding = roundMoney(heldOutstanding);
   const roundedReimbPending = roundMoney(reimbursablePending);
   const roundedBorrowedPending = roundMoney(borrowedPending);
-  const selfPay = roundMoney(
-    Math.max(0, roundedExpense - reimbursableReceived - splitSettled) + borrowedPendingSpend,
-  );
+  const roundedSelfPay = roundMoney(selfPay);
   return {
     income: roundedIncome,
     expense: roundedExpense,
     held: roundedHeld,
     heldOutstanding: roundedHeldOutstanding,
-    outflow: roundMoney(selfPay + roundedHeld),
+    outflow: roundMoney(roundedSelfPay + roundedHeld),
     // Net uses full cash expense so salary/補助 income is not double-counted.
     net: roundMoney(roundedIncome - roundedExpense),
     reimbursablePending: roundedReimbPending,
     reimbursableReceived: roundMoney(reimbursableReceived),
     borrowedPending: roundedBorrowedPending,
-    selfPay,
+    selfPay: roundedSelfPay,
+    ownPay: roundMoney(ownPay),
   };
 }

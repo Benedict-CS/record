@@ -254,6 +254,11 @@ export interface PeriodSummary {
    * and subtracts received reimbursements and repaid split shares.
    */
   selfPay: number;
+  /**
+   *「自付」: `selfPay` without 待報銷 and 我欠別人. Taken off entry by entry, so
+   * one that is both (someone paid it first, the company refunds it) counts once.
+   */
+  ownPay: number;
 }
 
 export interface SummaryComparison {

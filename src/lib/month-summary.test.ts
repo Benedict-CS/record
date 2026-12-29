@@ -271,6 +271,14 @@ const withBorrowed = [
 assert(monthSummary(withBorrowed).expense === 650, "pending borrowed is not a cash expense until repaid");
 assert(monthSummary(withBorrowed).selfPay === 1450, "pending borrowed still counts as personal spending");
 assert(monthSummary(withBorrowed).borrowedPending === 800, "pending amount owed is summarized separately");
+assert(monthSummary(withBorrowed).ownPay === 650, "自付 leaves out what I still owe");
+// Someone paid 1000 first and the company refunds it: that is not taken off my own 5000 as well.
+const own = tx({ type: "expense", amount: 5000, date: "2026-08-12" });
+const both = { type: "expense", amount: 1000, date: "2026-08-13", borrowed_from: "哥哥", borrowed_amount: 1000, borrowed_settled: false, reimbursable_amount: 1000 } as const;
+assert(monthSummary([own, tx({ ...both, reimbursement_status: "pending" })]).ownPay === 5000, "待報銷 and 我欠別人 on one entry count once");
+const refunded = monthSummary([own, tx({ ...both, reimbursement_status: "received" })]);
+assert(refunded.ownPay === 5000, "a received refund does not lower 自付 twice");
+assert(refunded.selfPay === 5000 && refunded.reimbursableReceived === 1000, "已報銷 also counts an entry someone else paid first");
 assert(
   compareSummaries(monthSummary(withBorrowed), monthSummary([
     tx({ type: "expense", amount: 300, date: "2026-07-10" }),
@@ -360,7 +368,7 @@ assert(recoveredSummary.selfPay === 700, "selfPay nets received reimbursement an
 assert(recoveredSummary.selfPay === recoveredBreakdownTotal, "selfPay matches categoryBreakdown total");
 assert(recoveredSummary.expense === 300, "pending borrowed still excluded from cash expense");
 assert(recoveredSummary.borrowedPending === 1000, "amount owed to lender unchanged");
-assert(recoveredSummary.reimbursableReceived === 0, "borrowed received reimbursement not double-subtracted via reimbursableReceived");
+assert(recoveredSummary.reimbursableReceived === 400, "已報銷 shows it too; selfPay above proves it is not taken off twice");
 assert(recoveredSummary.outflow === 700, "outflow follows netted selfPay");
 
 console.log("month-summary tests passed");
