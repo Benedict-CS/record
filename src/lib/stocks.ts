@@ -48,6 +48,16 @@ export function isEtfTicker(tickerOrName: string): boolean {
   return /^00\d{2,4}[A-Za-z]?/.test(trimmed);
 }
 
+/**
+ * Tax on a sale: 0.3% for a stock, 0.1% for an ETF. Bond ETFs are free until the
+ * end of 2036 (code ending in B; actively managed ones, D, from 2027), but not
+ * leveraged and inverse ones (L, R).
+ */
+export function taiwanSellTaxRate(tickerOrName: string): number {
+  if (/^00\d{2,4}[BD](?![A-Za-z])/i.test(tickerOrName.trim())) return 0;
+  return isEtfTicker(tickerOrName) ? 0.001 : 0.003;
+}
+
 /** Common US-listed ETFs. 國泰 charges an ETF sale a flat fee, a stock sale a percentage. */
 const US_ETF_TICKERS = new Set((
   "VOO IVV SPY SPYM VTI VT QQQ QQQM VEA VWO VXUS VEU VUG VTV VYM VIG VB VO VGT VNQ " +
@@ -140,20 +150,20 @@ export const TW_SELL_FEE_DISCOUNT = 0.1;
  * 國泰-style value of a Taiwan holding after the estimated selling cost
  * (transaction tax + discounted fee, min 1), rounded down like the broker.
  */
-export function netTaiwanValue(grossValue: number, isEtf: boolean): number {
+export function netTaiwanValue(grossValue: number, taxRate: number): number {
   if (!Number.isFinite(grossValue) || grossValue <= 0) return 0;
-  const tax = estimateTaiwanStockTax(grossValue, isEtf);
+  const tax = estimateTaiwanStockTax(grossValue, taxRate);
   const fee = Math.max(1, Math.round(grossValue * 0.001425 * TW_SELL_FEE_DISCOUNT));
   return Math.max(0, Math.floor(grossValue - tax - fee));
 }
 
-/** Estimate Taiwan Securities Transaction Tax on sell orders (0.1% ETF, 0.3% stock). */
+/** Estimate Taiwan Securities Transaction Tax on sell orders (see taiwanSellTaxRate). */
 export function estimateTaiwanStockTax(
   grossAmount: number,
-  isEtf: boolean,
+  taxRate: number,
 ): number {
   if (!Number.isFinite(grossAmount) || grossAmount <= 0) return 0;
-  return Math.floor(grossAmount * (isEtf ? 0.001 : 0.003));
+  return Math.floor(grossAmount * taxRate);
 }
 
 /** Taiwan trade principal is recorded in whole TWD; drop fractional dollars before fees/tax. */
@@ -401,11 +411,11 @@ export function recomputeStockPosition(
   const marketValue = roundMoney(tradedMarketValue + unpricedContribution);
   // 國泰 values each buy lot still held on its own (tax + fee, min 1 per lot)
   // and adds them up: 12/17 0050 = 4,492 + 3 × 4,942 = 19,318.
-  const isEtf = isEtfTicker(holding.ticker || holding.name);
+  const taxRate = taiwanSellTaxRate(holding.ticker || holding.name);
   const netTraded = market === "TW" && shares > 0
     ? hasTrades && lots.length > 0
-      ? lots.reduce((sum, lot) => sum + netTaiwanValue(lot.shares * currentPrice, isEtf), 0)
-      : netTaiwanValue(tradedMarketValue, isEtf)
+      ? lots.reduce((sum, lot) => sum + netTaiwanValue(lot.shares * currentPrice, taxRate), 0)
+      : netTaiwanValue(tradedMarketValue, taxRate)
     : tradedMarketValue;
   const netMarketValue = roundMoney(netTraded + unpricedContribution);
   const netUnrealizedPnl = roundMoney(netTraded - costBasis);

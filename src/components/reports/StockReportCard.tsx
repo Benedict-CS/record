@@ -4,7 +4,7 @@ import { MINUS, formatMoney, signedMoney, type MoneyCurrency } from "@/lib/forma
 import { StockMarketSplit, marketSplitRows } from "@/components/StockMarketSplit";
 import type { TwQuote } from "@/lib/quotes/twse";
 import { pnlTone, signedPct } from "@/lib/stock-trade-draft";
-import { formatShares, formatStockPrice, isEtfTicker, netTaiwanValue, type StockPeriodSummary } from "@/lib/stocks";
+import { formatShares, formatStockPrice, netTaiwanValue, taiwanSellTaxRate, type StockPeriodSummary } from "@/lib/stocks";
 
 /** Soft, distinct allocation colours from the light palette (no lavender, no neon yellow). */
 const ALLOCATION_COLORS = [
@@ -55,7 +55,7 @@ export function StockReportCard({
         ? Math.round(gross)
         : Math.abs((row.holding.market_price ?? 0) - quote.close) < 0.005 && row.netHeldValue > 0
           ? row.netHeldValue
-          : netTaiwanValue(gross, isEtfTicker(row.holding.ticker || row.holding.name));
+          : netTaiwanValue(gross, taiwanSellTaxRate(row.holding.ticker || row.holding.name));
       return { id: row.holding.id, quote, value, pnl: value - row.costBasis, cost: row.costBasis };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);

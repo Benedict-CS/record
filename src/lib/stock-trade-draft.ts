@@ -4,8 +4,8 @@ import {
   computeTradeTotal,
   estimateTaiwanStockFee,
   estimateTaiwanStockTax,
+  taiwanSellTaxRate,
   estimateUsSellFee,
-  isEtfTicker,
   isUsEtf,
   roundPrice,
   roundShares,
@@ -118,7 +118,7 @@ export function computeTradeDraft(input: TradeDraftInput) {
       ? action === "buy" ? 0.1 : estimateUsSellFee(enteredShares * price, isUsEtf(holding))
       : estimateTaiwanStockFee(taiwanStockGrossAmount(enteredShares, price), { discount: 0.28, minFee: 1 });
   const taxEstimate = action === "sell" && !isUs
-    ? estimateTaiwanStockTax(taiwanStockGrossAmount(enteredShares, price), isEtfTicker(holding.ticker || holding.name))
+    ? estimateTaiwanStockTax(taiwanStockGrossAmount(enteredShares, price), taiwanSellTaxRate(holding.ticker || holding.name))
     : 0;
   const fee = input.fee === "" ? feeEstimate : Number(input.fee);
   const tax = isUs ? 0 : input.tax === "" ? taxEstimate : Number(input.tax);

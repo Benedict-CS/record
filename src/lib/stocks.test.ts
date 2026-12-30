@@ -17,6 +17,7 @@ import {
   awaitsTwdConfirmation,
   findOversoldSell,
   netTaiwanValue,
+  taiwanSellTaxRate,
   summarizeStockStatement,
   summarizeStockPeriod,
   taiwanStockGrossAmount,
@@ -52,8 +53,11 @@ assert.equal(estimateTaiwanStockFee(4639, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(5012, { discount: 0.28, minFee: 1 }), 1);
 assert.equal(estimateTaiwanStockFee(5013, { discount: 0.28, minFee: 1 }), 2);
 assert.equal(estimateTaiwanStockFee(100000), 142);
-assert.equal(estimateTaiwanStockTax(100000, true), 100);
-assert.equal(estimateTaiwanStockTax(100000, false), 300);
+assert.equal(estimateTaiwanStockTax(100000, 0.001), 100);
+assert.equal(estimateTaiwanStockTax(100000, 0.003), 300);
+for (const [ticker, rate] of [["2330", 0.003], ["0050", 0.001], ["00981A", 0.001], ["00679B", 0], ["00980D", 0], ["00680L", 0.001], ["00981 主動", 0.001]] as const) {
+  assert.equal(taiwanSellTaxRate(ticker), rate, ticker);
+}
 
 assert.equal(
   computeTradeTotal({ action: "buy", shares: 10, price: 200, fee: 1, tax: 0 }),
@@ -390,8 +394,8 @@ assert.equal(statement.taxes, 4);
   assert.equal(findOversoldSell([{ ...buy, trade_date: "2026-12-06" }, sell])?.id, "ob-sell"); // buy moved after sell
 }
 // 國泰 庫存 (12/16 close): value after estimated selling costs.
-assert.equal(netTaiwanValue(215 * 86.5, true), 18576); // tax 18, fee 3
-assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
+assert.equal(netTaiwanValue(215 * 86.5, 0.001), 18576); // tax 18, fee 3
+assert.equal(netTaiwanValue(100 * 44.17, 0.001), 4412); // tax 4, fee 1
 {
   const base = { ...trades[0], settlement_status: "settled" as const, fee: 0, tax: 0 };
   const etf = { ...stock, ticker: "0050", name: "元大台灣50", market_price: 86.5 };
@@ -422,7 +426,7 @@ assert.equal(netTaiwanValue(100 * 44.17, true), 4412); // tax 4, fee 1
   // 12/17 close 89.95 → 4,492 + 3 × 4,942 = 19,318; with 0056 4,526 → 23,844.
   const p50b = recomputeStockPosition({ ...stock, ticker: "0050", market_price: 89.95 }, lots);
   assert.equal(p50b.netMarketValue, 19318);
-  assert.equal(p50b.netMarketValue + netTaiwanValue(100 * 45.31, true), 23844);
+  assert.equal(p50b.netMarketValue + netTaiwanValue(100 * 45.31, 0.001), 23844);
 }
 // 年度／期間總結: realized and average buy price for the period.
 {
