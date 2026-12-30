@@ -15,6 +15,7 @@ import { TransactionEditor } from "@/components/TransactionEditor";
 import { isCreditCardPayment } from "@/lib/credit-card";
 import { groupTransactionsByDay } from "@/lib/db/crud";
 import {
+  isUnread,
   useAccounts,
   useCategories,
   useHoldings,
@@ -381,7 +382,7 @@ export function CalendarPage() {
 
   return (
     <AppShell title="日曆">
-      {!ready ? (
+      {!ready || isUnread(transactions) ? (
         <div className="space-y-4">
           <CalendarSkeleton />
           <ListSkeleton rows={3} />

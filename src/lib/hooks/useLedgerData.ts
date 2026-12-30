@@ -49,6 +49,16 @@ import type {
   Transaction,
 } from "@/lib/types";
 
+const NOT_READ: never[] = [];
+
+/**
+ * True while a list below was never read (first opening, book not known yet,
+ * or not asked for). Its totals would say $0 and「還沒有紀錄」without knowing.
+ */
+export function isUnread(items: readonly unknown[]) {
+  return items === NOT_READ;
+}
+
 function useLiveQueryList<T>(
   factory: () => Promise<T[]>,
   deps: unknown[],
@@ -61,10 +71,10 @@ function useLiveQueryList<T>(
     loading: boolean;
     key: string;
     scope: string;
-  }>({ items: [], loading: true, key, scope });
+  }>({ items: NOT_READ, loading: true, key, scope });
   if (state.key !== key || state.scope !== scope) {
     setState({
-      items: state.scope !== scope ? [] : state.items,
+      items: state.scope !== scope ? NOT_READ : state.items,
       loading: true,
       key,
       scope,
@@ -91,9 +101,7 @@ function useLiveQueryList<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  // A new key counts from this render on, not only from the next one.
-  const loading = state.loading || state.key !== key || state.scope !== scope;
-  return { items: state.items, loading };
+  return { items: state.items, loading: state.loading || isUnread(state.items) };
 }
 
 function useLiveList<T>(
@@ -142,7 +150,7 @@ export function useAccounts() {
 export function useAccountsQuery() {
   const { bookId } = useBook();
   return useLiveQueryList(
-    () => (bookId ? listAccounts(bookId) : Promise.resolve([])),
+    () => (bookId ? listAccounts(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -151,7 +159,7 @@ export function useAccountsQuery() {
 export function useCategories(kind?: CategoryKind) {
   const { bookId } = useBook();
   return useLiveList(
-    () => (bookId ? listCategories(bookId, kind) : Promise.resolve([])),
+    () => (bookId ? listCategories(bookId, kind) : Promise.resolve(NOT_READ)),
     [bookId, kind],
     bookId,
   );
@@ -167,7 +175,7 @@ export function useMonthTransactions(
     () =>
       enabled && bookId
         ? listTransactionsForMonth(bookId, year, month)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, year, month, enabled],
     bookId,
   );
@@ -179,7 +187,7 @@ export function useMonthTransactionsQuery(year: number, month: number) {
     () =>
       bookId
         ? listTransactionsForMonth(bookId, year, month)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, year, month],
     bookId,
   );
@@ -188,7 +196,7 @@ export function useMonthTransactionsQuery(year: number, month: number) {
 export function useOpenItems() {
   const { bookId } = useBook();
   return useLiveList(
-    () => (bookId ? listOpenItems(bookId) : Promise.resolve([])),
+    () => (bookId ? listOpenItems(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -200,7 +208,7 @@ export function useYearTransactions(year: number, enabled = true) {
     () =>
       enabled && bookId
         ? listTransactionsForYear(bookId, year)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, year, enabled],
     bookId,
   );
@@ -210,7 +218,7 @@ export function useYearTransactions(year: number, enabled = true) {
 export function useInvestTransactionsQuery() {
   const { bookId } = useBook();
   return useLiveQueryList<Transaction>(
-    () => (bookId ? listInvestTransactions(bookId) : Promise.resolve([])),
+    () => (bookId ? listInvestTransactions(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -230,7 +238,7 @@ export function useTransactionsBetween(
     () =>
       enabled && bookId
         ? listTransactionsBetween(bookId, start, endExclusive)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, start, endExclusive, enabled],
     bookId,
   );
@@ -241,7 +249,7 @@ export function useBudgetsThroughYear(year: number) {
   const { bookId } = useBook();
   return useLiveList(
     () =>
-      bookId ? listBudgetsThroughYear(bookId, year) : Promise.resolve([]),
+      bookId ? listBudgetsThroughYear(bookId, year) : Promise.resolve(NOT_READ),
     [bookId, year],
     bookId,
   );
@@ -257,7 +265,7 @@ export function useSearchTransactions(
     () =>
       bookId
         ? searchTransactions(bookId, query, filters)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, query, filterKey],
     bookId,
   );
@@ -266,7 +274,7 @@ export function useSearchTransactions(
 export function useTemplates() {
   const { bookId } = useBook();
   return useLiveList<Template>(
-    () => (bookId ? listTemplates(bookId) : Promise.resolve([])),
+    () => (bookId ? listTemplates(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -279,7 +287,7 @@ export function useHoldings() {
 export function useHoldingsQuery() {
   const { bookId } = useBook();
   return useLiveQueryList<Holding>(
-    () => (bookId ? listHoldings(bookId) : Promise.resolve([])),
+    () => (bookId ? listHoldings(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -288,7 +296,7 @@ export function useHoldingsQuery() {
 export function useRecurringRules() {
   const { bookId } = useBook();
   return useLiveList<RecurringRule>(
-    () => (bookId ? listRecurringRules(bookId) : Promise.resolve([])),
+    () => (bookId ? listRecurringRules(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -301,7 +309,7 @@ export function useAccountBalances() {
 export function useAccountBalancesQuery() {
   const { bookId } = useBook();
   return useLiveQueryList<AccountBalance>(
-    () => (bookId ? accountBalances(bookId) : Promise.resolve([])),
+    () => (bookId ? accountBalances(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -321,7 +329,7 @@ export function useCreditCardSummaryQuery() {
   const { bookId } = useBook();
   const accountsQuery = useAccountsQuery();
   const creditTxQuery = useLiveQueryList<Transaction>(
-    () => (bookId ? listCreditCardTransactions(bookId) : Promise.resolve([])),
+    () => (bookId ? listCreditCardTransactions(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );
@@ -360,7 +368,7 @@ export function useAccountTransactions(accountId: string | null) {
     () =>
       bookId && accountId
         ? listTransactionsForAccount(bookId, accountId)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, accountId],
     bookId,
   );
@@ -402,7 +410,7 @@ export function useDateTransactionsQuery(date: string) {
     () =>
       bookId && date
         ? listTransactionsForDate(bookId, date)
-        : Promise.resolve([]),
+        : Promise.resolve(NOT_READ),
     [bookId, date],
     bookId,
   );
@@ -436,7 +444,7 @@ export function useStockTrades() {
 export function useStockTradesQuery() {
   const { bookId } = useBook();
   return useLiveQueryList<StockTrade>(
-    () => (bookId ? listStockTrades(bookId) : Promise.resolve([])),
+    () => (bookId ? listStockTrades(bookId) : Promise.resolve(NOT_READ)),
     [bookId],
     bookId,
   );

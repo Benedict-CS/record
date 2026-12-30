@@ -25,6 +25,7 @@ import { formatDayHeading, formatMoney, formatMonthDay } from "@/lib/format";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import { INVESTMENT_START_MONTH } from "@/lib/taiwan-business-day";
 import {
+  isUnread,
   useAccounts,
   useCategories,
   useCreditCardSummary,
@@ -76,10 +77,7 @@ export function HomePage() {
     year,
     month,
   );
-  // Until the first month is read, the page would show $0 and「還沒有紀錄」.
-  const [openedBook, setOpenedBook] = useState<string | null>(null);
-  if (ready && bookId && !txLoading && openedBook !== bookId) setOpenedBook(bookId);
-  const opened = ready && openedBook !== null && openedBook === bookId;
+  const opened = ready && !isUnread(transactions);
   const endYear = useLedgerEndYear();
 
   // /?y=2025&m=12 opens that month (year report). Done before the empty-month jump.

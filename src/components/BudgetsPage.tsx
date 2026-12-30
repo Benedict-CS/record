@@ -31,6 +31,7 @@ import { formatMoney, shiftYearMonth, throughToday, todayLocal } from "@/lib/for
 import { parseAmountText } from "@/lib/parse-amount";
 import { clampLedgerPeriod } from "@/lib/period-jump";
 import {
+  isUnread,
   useBudgetsThroughYear,
   useCategories,
   useLedgerEndYear,
@@ -387,7 +388,7 @@ export function BudgetsPage() {
 
   return (
     <AppShell title="預算" backHref="/more">
-      {!ready ? (
+      {!ready || isUnread(rawCategories) || isUnread(budgets) ? (
         <div className="space-y-4">
           <CardSkeleton lines={1} />
           <ListSkeleton rows={4} />

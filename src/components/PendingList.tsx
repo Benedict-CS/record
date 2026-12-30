@@ -16,6 +16,7 @@ import {
 import { borrowedAmount } from "@/lib/borrowed";
 import { formatDayHeading, formatMoney, todayLocal } from "@/lib/format";
 import {
+  isUnread,
   useAccounts,
   useCategories,
   useHoldings,
@@ -210,6 +211,10 @@ function OpenItemList() {
         : `已還給「${person}」`,
       { variant: "success" },
     );
+  }
+
+  if (isUnread(items)) {
+    return <p className="text-sm text-[var(--muted)]">載入本機資料…</p>;
   }
 
   if (groups.length === 0) {

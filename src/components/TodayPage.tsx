@@ -9,6 +9,7 @@ import { TransactionList } from "@/components/TransactionList";
 import { monthSummary } from "@/lib/db/crud";
 import { formatDayHeading, formatMoney, signedMoney } from "@/lib/format";
 import {
+  isUnread,
   useAccounts,
   useCategories,
   useDateTransactions,
@@ -31,7 +32,7 @@ export function TodayPage() {
 
   return (
     <AppShell title="今天" backHref="/">
-      {!ready ? (
+      {!ready || isUnread(transactions) ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
       ) : (
         <div className="space-y-3">

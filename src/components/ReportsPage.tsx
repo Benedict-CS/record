@@ -50,6 +50,7 @@ import {
   type TrendPoint,
 } from "@/lib/report-trend";
 import {
+  isUnread,
   useCategories,
   useHoldings,
   useLedgerEndYear,
@@ -119,6 +120,12 @@ export function ReportsPage() {
   const [detail, setDetail] = useState<
     (CategoryBreakdownItem & { kind: CategoryKind }) | null
   >(null);
+
+  // The charts mount once the entries are read; their code can come meanwhile.
+  useEffect(() => {
+    void import("@/components/TrendLineChart").catch(() => undefined);
+    void import("@/components/CategoryPieChart").catch(() => undefined);
+  }, []);
 
   const categories = useCategories();
   const holdings = useHoldings();
@@ -480,6 +487,10 @@ export function ReportsPage() {
             usdTwdRate={book?.stock_usd_twd_rate ?? 0}
           />
 
+          {isUnread(periodTransactions) ? (
+            <ListSkeleton rows={4} />
+          ) : (
+          <>
           <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-4">
             {scope === "all" ? (
               <div className="mb-3 text-center">
@@ -924,6 +935,8 @@ export function ReportsPage() {
               }
             />
           </section>
+          </>
+          )}
         </div>
       )}
 
