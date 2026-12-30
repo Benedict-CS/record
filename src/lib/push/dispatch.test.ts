@@ -90,6 +90,7 @@ async function main() {
   // --- an account writes its own push address: only push services are called
   for (const url of [
     "https://fcm.googleapis.com/fcm/send/abc",
+    "https://jmt17.google.com/fcm/send/abc",
     "https://web.push.apple.com/abc",
     "https://updates.push.services.mozilla.com/wpush/v2/abc",
     "https://wns2-sg2p.notify.windows.com/w/?token=abc",

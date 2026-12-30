@@ -75,7 +75,7 @@ function configureVapid() {
 
 /** Accounts write their push address themselves, so the server only calls real push services. */
 const PUSH_SERVICES =
-  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
+  /^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.google\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
 export const isPushAddress = (endpoint: string) => PUSH_SERVICES.test(endpoint);
 
 function resolveDeps(deps?: CronDeps): CronDeps | "no-admin" | "no-vapid" {
