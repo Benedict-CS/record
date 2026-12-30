@@ -43,10 +43,9 @@ export async function listStockTrades(bookId: string): Promise<StockTrade[]> {
   const rows = await db.stock_trades
     .where("[book_id+trade_date]")
     .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
-    .filter((row) => !row.deleted_at)
-    .reverse()
     .toArray();
-  return rows.sort(
+  // Filtered here: Dexie's filter() would walk the trades row by row.
+  return rows.filter((row) => !row.deleted_at).reverse().sort(
     (a, b) =>
       b.trade_date.localeCompare(a.trade_date) ||
       b.updated_at.localeCompare(a.updated_at),

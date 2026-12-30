@@ -22,6 +22,7 @@ import {
 import { db } from "@/lib/db/schema";
 import { seedBookContents } from "@/lib/db/seed";
 import { isIsoDate, todayLocal } from "@/lib/format";
+import { LEDGER_START_YEAR } from "@/lib/period-jump";
 import { parseSplits } from "@/lib/split";
 import {
   hasDiscount,
@@ -211,11 +212,53 @@ async function commitHoldingSpend(input: {
   return nextLink.holdingId;
 }
 
+/**
+ * Matching rows of an index range, in index order. Dexie's own filter() walks a
+ * cursor row by row, which takes a phone with years of entries about ten times
+ * as long as reading the range at once.
+ */
+async function rowsWhere(
+  range: { toArray(): PromiseLike<Transaction[]> },
+  keep: (row: Transaction) => boolean,
+): Promise<Transaction[]> {
+  return (await range.toArray()).filter(keep);
+}
+
 /** Whole-book slice of the [book_id+date] index, ordered by date ascending. */
 function bookTransactions(bookId: string) {
   return db.transactions
     .where("[book_id+date]")
     .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]);
+}
+
+/**
+ * The matching rows of a book in the same order, from `start` up to `end`. One
+ * read per year: a single one with all years would keep the screen from
+ * reacting while it is unpacked.
+ */
+export async function bookRowsWhere(
+  bookId: string,
+  keep: (row: Transaction) => boolean,
+  start?: string,
+  end?: string,
+): Promise<Transaction[]> {
+  const bounds: unknown[] = [start ?? Dexie.minKey];
+  for (let year = LEDGER_START_YEAR + 1; year <= new Date().getFullYear(); year += 1) {
+    const newYear = `${year}-01-01`;
+    if ((start ?? "") < newYear && (end ?? "\uffff") > newYear) bounds.push(newYear);
+  }
+  bounds.push(end ?? Dexie.maxKey);
+  const parts = await Promise.all(
+    bounds.slice(1).map((next, index) =>
+      rowsWhere(
+        db.transactions
+          .where("[book_id+date]")
+          .between([bookId, bounds[index]], [bookId, next], true, false),
+        keep,
+      ),
+    ),
+  );
+  return parts.flat();
 }
 
 /** Same order bookTransactions() yields: date ascending, then id (index tie-break). */
@@ -238,32 +281,28 @@ async function transactionsTouchingAccounts(
 ): Promise<Transaction[]> {
   if (accountIds.length === 0) return [];
   const idSet = new Set(accountIds);
-  const [direct, transfersIn] = await Promise.all([
-    db.transactions
-      .where("account_id")
-      .anyOf([...accountIds])
-      .filter(
+  const [transfersIn, ...direct] = await Promise.all([
+    rowsWhere(
+      db.transactions.where("type").equals("transfer"),
+      (row) =>
+        row.book_id === bookId &&
+        !row.deleted_at &&
+        typeof row.date === "string" &&
+        !!row.transfer_account_id &&
+        idSet.has(row.transfer_account_id) &&
+        !idSet.has(row.account_id),
+    ),
+    ...[...idSet].map((id) =>
+      rowsWhere(
+        db.transactions.where("account_id").equals(id),
         (row) =>
           row.book_id === bookId &&
           !row.deleted_at &&
           typeof row.date === "string",
-      )
-      .toArray(),
-    db.transactions
-      .where("type")
-      .equals("transfer")
-      .filter(
-        (row) =>
-          row.book_id === bookId &&
-          !row.deleted_at &&
-          typeof row.date === "string" &&
-          !!row.transfer_account_id &&
-          idSet.has(row.transfer_account_id) &&
-          !idSet.has(row.account_id),
-      )
-      .toArray(),
+      ),
+    ),
   ]);
-  return [...direct, ...transfersIn].sort(compareBookIndexOrder);
+  return [...direct.flat(), ...transfersIn].sort(compareBookIndexOrder);
 }
 
 function monthRange(year: number, month: number) {
@@ -376,13 +415,7 @@ export async function listTransactionsForMonth(
 ): Promise<Transaction[]> {
   const { start, end } = monthRange(year, month);
 
-  const rows = await db.transactions
-    .where("[book_id+date]")
-    .between([bookId, start], [bookId, end], true, false)
-    .filter((row) => !row.deleted_at)
-    .reverse()
-    .toArray();
-
+  const rows = await listTransactionsBetween(bookId, start, end);
   const categories = await listCategories(bookId);
   const names = new Map(categories.map((row) => [row.id, row.name]));
   const nameOf = (categoryId: string | null) =>
@@ -439,13 +472,8 @@ export async function listTransactionsBetween(
   start: string,
   endExclusive: string,
 ): Promise<Transaction[]> {
-  const rows = await db.transactions
-    .where("[book_id+date]")
-    .between([bookId, start], [bookId, endExclusive], true, false)
-    .filter((row) => !row.deleted_at)
-    .reverse()
-    .toArray();
-  return rows;
+  const rows = await bookRowsWhere(bookId, (row) => !row.deleted_at, start, endExclusive);
+  return rows.reverse();
 }
 
 export async function listTransactionsForDate(
@@ -2026,9 +2054,7 @@ export async function accountBalances(
 ): Promise<AccountBalance[]> {
   const [accounts, transactions] = await Promise.all([
     listAccounts(bookId),
-    bookTransactions(bookId)
-      .filter((row) => !row.deleted_at)
-      .toArray(),
+    bookRowsWhere(bookId, (row) => !row.deleted_at),
   ]);
 
   const deltas = new Map<string, number>();
@@ -2059,9 +2085,10 @@ export async function accountBalances(
 
 /** Pending 核銷 and unreleased 扣住, oldest first. Not limited to one month. */
 export async function listOpenItems(bookId: string): Promise<Transaction[]> {
-  const rows = await bookTransactions(bookId)
-    .filter((row) => !row.deleted_at && isOpenItem(row))
-    .toArray();
+  const rows = await bookRowsWhere(
+    bookId,
+    (row) => !row.deleted_at && isOpenItem(row),
+  );
   return rows.sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||

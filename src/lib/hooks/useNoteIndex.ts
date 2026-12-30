@@ -11,7 +11,7 @@
  */
 import Dexie, { type ObservabilitySet } from "dexie";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/db/schema";
+import { bookRowsWhere } from "@/lib/db/crud";
 import { getOwnerId, sameOwner } from "@/lib/db/owner";
 import {
   buildNoteIndex,
@@ -37,17 +37,14 @@ async function loadNoteIndex(
   bookId: string,
   ownerId: string | null,
 ): Promise<NoteIndex> {
-  const rows = await db.transactions
-    .where("[book_id+date]")
-    .between([bookId, ""], [bookId, "￿"])
-    .filter(
-      (row) =>
-        !row.deleted_at &&
-        row.type !== "transfer" &&
-        Boolean(row.note?.trim()) &&
-        sameOwner(row.user_id, ownerId),
-    )
-    .toArray();
+  const rows = await bookRowsWhere(
+    bookId,
+    (row) =>
+      !row.deleted_at &&
+      row.type !== "transfer" &&
+      Boolean(row.note?.trim()) &&
+      sameOwner(row.user_id, ownerId),
+  );
   return buildNoteIndex(rows, { skipPrefix: HOLD_REFUND_NOTE_PREFIX });
 }
 
