@@ -6,6 +6,7 @@ import { useBook } from "@/components/BookProvider";
 import { COMPOUNDING_OPTIONS, HOLDING_KINDS } from "@/lib/holding-kinds";
 import { formatMoney, todayLocal } from "@/lib/format";
 import { monthlyInterest, yearlyInterest } from "@/lib/interest";
+import { parseAmountText } from "@/lib/parse-amount";
 import type { Holding, HoldingKind, InterestCompounding } from "@/lib/types";
 
 export type HoldingFormValues = {
@@ -22,9 +23,9 @@ export type HoldingFormValues = {
   note: string;
 };
 
-/** Accepts pasted amounts such as "1,234,567"; empty counts as 0. */
+/** Accepts "1,234,567" and full-width digits; empty counts as 0. */
 function parseNumber(input: string) {
-  return Number(input.replace(/[,，\s]/g, "") || 0);
+  return input.trim() ? parseAmountText(input) : 0;
 }
 
 export function HoldingFormSheet({

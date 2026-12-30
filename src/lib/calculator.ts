@@ -209,11 +209,14 @@ export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** The cloud refuses a larger amount, and the entry would never sync. */
+const MAX_AMOUNT = 999_999_999_999.99;
+
 /** Non-negative amount suitable for a transaction (or null if invalid). Zero is allowed (e.g. treated meals). */
 export function toAmountValue(expression: string): number | null {
   const src = expression.replace(/\s/g, "");
   if (!src || endsWithOperator(src)) return null;
   const result = evaluateExpression(src);
-  if (result === null || !Number.isFinite(result) || result < 0) return null;
+  if (result === null || !Number.isFinite(result) || result < 0 || result > MAX_AMOUNT) return null;
   return roundMoney(result);
 }

@@ -93,6 +93,8 @@ assert(toAmountValue("0") === 0, "zero is a valid amount");
 assert(toAmountValue("10+") === null, "incomplete expression");
 assert(toAmountValue("50-80") === null, "a negative result cannot be saved");
 assert(toAmountValue("0.1+0.2") === 0.3, "binary cents round to 0.30");
+assert(toAmountValue("999999999999.99") === 999999999999.99, "the largest amount the cloud can keep");
+assert(toAmountValue("9999999999999") === null, "a larger one cannot be saved");
 assert(toAmountValue("10/3") === 3.33, "division rounds to cents");
 
 // One minus sign in the whole app, also where a negative amount goes through formatMoney.
