@@ -11,8 +11,6 @@ import {
 } from "react";
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import {
-  accountNameError,
-  normalizeAccountName,
   signInAccountError,
   toAuthEmail,
 } from "@/lib/account-name";
@@ -37,10 +35,6 @@ type AuthContextValue = {
     account: string,
     password: string,
   ) => Promise<{ error?: string }>;
-  signUpWithPassword: (
-    account: string,
-    password: string,
-  ) => Promise<{ error?: string; needsEmailConfirm?: boolean }>;
   setPassword: (password: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<{ error?: string }>;
@@ -162,32 +156,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const signUpWithPassword = useCallback(
-    async (account: string, password: string) => {
-      if (!isSupabaseConfigured()) {
-        return { error: "尚未設定 Supabase 環境變數" };
-      }
-      const problem = accountNameError(account);
-      if (problem) return { error: problem };
-      const username = normalizeAccountName(account);
-      const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback`;
-      const { data, error } = await supabase.auth.signUp({
-        email: toAuthEmail(username),
-        password,
-        options: {
-          emailRedirectTo: redirectTo,
-          data: { username },
-        },
-      });
-      if (error) return { error: formatAuthError(error.message) };
-      // When "Confirm email" is on, session may be null until the user clicks
-      // the confirmation link. When it is off, session is present immediately.
-      return { needsEmailConfirm: !data.session };
-    },
-    [],
-  );
-
   const setPassword = useCallback(async (password: string) => {
     if (!isSupabaseConfigured()) {
       return { error: "尚未設定 Supabase 環境變數" };
@@ -272,7 +240,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       configured,
       signInWithPassword,
-      signUpWithPassword,
       setPassword,
       signOut,
       deleteAccount,
@@ -282,7 +249,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       configured,
       signInWithPassword,
-      signUpWithPassword,
       setPassword,
       signOut,
       deleteAccount,

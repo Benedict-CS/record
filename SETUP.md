@@ -129,7 +129,8 @@
 2. 點上方或左側的 **Providers**。
 3. 找到 **Email**，確認為 **Enabled**（啟用）。
 4. 若有關閉 Email，請打開並 **Save**。App 畫面上填的是帳號名稱（例如 `benedict`），底層仍用 Email provider。
-5. **Confirm email 必須關閉。** 帳號名稱沒有信箱可收驗證信，開著的話註冊完無法登入。
+5. **Confirm email 必須關閉。** 帳號名稱沒有信箱可收驗證信，開著的話新帳號無法登入。
+6. **Allow new users to sign up** 建好自己的帳號後關閉；要加人見 `AUTH.md`。
 
 ### 3.2 設定 Site URL 與 Redirect URLs
 

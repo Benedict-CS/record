@@ -335,6 +335,7 @@
 - New Year was rehearsed with a fake clock (12/31 23:59 to 1/1 09:00): year review, monthly entries, carried budgets are right. A review card closed after midnight no longer hides the new month's.
 - 複製到今天 tapped twice makes one copy. A card payment cannot be moved to a future date (the bank had paid while the bill stayed open).
 - Amounts above what the cloud can keep are refused. A balance may be typed with full-width digits.
+- Registration is closed (Supabase setting and sign-in page). `AUTH.md` says how to add someone.
 - Selling a bond ETF (code ending in B, or D for actively managed ones) is estimated without tax: free until the end of 2036.
 - CSV: notes starting with = + - @ are not run as formulas; new last columns transfer_account and splits.
 - Notifications are only sent to the push services of Google, Apple, Mozilla and Microsoft (`isPushAddress`).

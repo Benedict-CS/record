@@ -13,9 +13,6 @@ export function formatAuthError(message: string | undefined | null): string {
   if (lower.includes("email not confirmed")) {
     return "請先到信箱點驗證連結";
   }
-  if (lower.includes("user already registered")) {
-    return "這個帳號已經有人用了，請改用登入";
-  }
   if (
     lower.includes("auth session missing") ||
     lower.includes("session missing")

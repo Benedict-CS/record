@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
           <h2 className="text-sm font-medium">帳號裡有什麼</h2>
           <p className="mt-1.5 text-[var(--muted)]">
-            註冊時你給一個帳號名稱和密碼。畫面上沒有信箱；名稱在登入系統裡會存成一組內部用的位址，不是你的
+            帳號只有一個名稱和密碼，目前不開放註冊。畫面上沒有信箱；名稱在登入系統裡會存成一組內部用的位址，不是你的
             Email，也寄不了信。密碼由 Supabase 保存，記帳本看不到明文。
           </p>
           <p className="mt-1.5 text-[var(--muted)]">

@@ -8,24 +8,19 @@ import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 
-type Mode = "signin" | "signup";
-
 export function LoginPage() {
   const {
     user,
     loading,
     configured,
     signInWithPassword,
-    signUpWithPassword,
   } = useAuth();
   const router = useRouter();
   const { show } = useToast();
   const accountId = useId();
   const passwordId = useId();
-  const [mode, setMode] = useState<Mode>("signin");
   const [account, setAccount] = useState("");
   const [password, setPasswordField] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,16 +33,10 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    setMessage(null);
     setError(null);
     setSubmitting(true);
 
-    const trimmed = account.trim();
-    const result =
-      mode === "signin"
-        ? await signInWithPassword(trimmed, password)
-        : await signUpWithPassword(trimmed, password);
-
+    const result = await signInWithPassword(account.trim(), password);
     setSubmitting(false);
 
     if (result.error) {
@@ -55,21 +44,7 @@ export function LoginPage() {
       return;
     }
 
-    if (
-      mode === "signup" &&
-      "needsEmailConfirm" in result &&
-      result.needsEmailConfirm
-    ) {
-      setMessage(
-        "註冊還沒完成。帳號沒有信箱可收驗證信，請在 Supabase 關掉 Confirm email 後再註冊一次。",
-      );
-      show("請先關掉信箱驗證", { variant: "info" });
-      return;
-    }
-
-    show(mode === "signin" ? "登入成功" : "註冊並登入成功", {
-      variant: "success",
-    });
+    show("登入成功", { variant: "success" });
   }
 
   return (
@@ -95,43 +70,6 @@ export function LoginPage() {
           </p>
         ) : (
           <form onSubmit={onSubmit} className="space-y-3">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("signin");
-                  setError(null);
-                  setMessage(null);
-                }}
-                aria-pressed={mode === "signin"}
-                className={[
-                  "min-h-11 flex-1 rounded-xl px-3 text-sm font-medium",
-                  mode === "signin"
-                    ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                    : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
-                ].join(" ")}
-              >
-                登入
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("signup");
-                  setError(null);
-                  setMessage(null);
-                }}
-                aria-pressed={mode === "signup"}
-                className={[
-                  "min-h-11 flex-1 rounded-xl px-3 text-sm font-medium",
-                  mode === "signup"
-                    ? "bg-white text-[#1E293B] border-2 border-[#1E293B]/70 shadow-2xs font-bold"
-                    : "bg-white/80 text-[#556377] border border-[#E2E8F0] hover:text-[#1E293B]",
-                ].join(" ")}
-              >
-                註冊
-              </button>
-            </div>
-
             <p className="text-sm text-[var(--muted)]">
               用帳號和密碼登入，不用 Email。登入後，離線記下的資料會在上線時同步。
             </p>
@@ -171,9 +109,7 @@ export function LoginPage() {
                 type="password"
                 required
                 minLength={6}
-                autoComplete={
-                  mode === "signin" ? "current-password" : "new-password"
-                }
+                autoComplete="current-password"
                 enterKeyHint="done"
                 value={password}
                 onChange={(event) => setPasswordField(event.target.value)}
@@ -186,24 +122,13 @@ export function LoginPage() {
                 {error}
               </p>
             ) : null}
-            {message ? (
-              <p className="text-sm text-emerald-700" role="status">
-                {message}
-              </p>
-            ) : null}
 
             <button
               type="submit"
               disabled={submitting}
               className="min-h-12 w-full rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F7A5F] font-semibold shadow-2xs hover:bg-[#D1FAE5] active:scale-[0.99] px-4 text-sm transition disabled:opacity-60"
             >
-              {submitting
-                ? mode === "signin"
-                  ? "登入中…"
-                  : "註冊中…"
-                : mode === "signin"
-                  ? "登入"
-                  : "註冊"}
+              {submitting ? "登入中…" : "登入"}
             </button>
           </form>
         )}

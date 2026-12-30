@@ -1,4 +1,4 @@
-# 登入／註冊／同步流程說明
+# 登入／同步流程說明
 
 本文件記錄 **Record（記帳本）** 目前的帳號與同步行為。  
 認證走 **帳號名稱 + 密碼**（例如 `benedict`）。底層仍是 Supabase Email provider，名稱會存成 `名稱@users.record`，畫面上不出現這組信箱。與 Google 無關。
@@ -13,8 +13,8 @@
 | 功能 | 有沒有 | 說明 |
 |------|--------|------|
 | 不登入也能記帳 | ✅ | 資料存在該裝置瀏覽器 IndexedDB |
-| 登入（Sign in）帳號 + 密碼 | ✅ | 登入頁「登入」分頁。舊 Email 在改名完成前仍可登 |
-| 註冊（Sign up）帳號 + 密碼 | ✅ | 登入頁「註冊」分頁。帳號是名稱，不是 Email |
+| 登入（Sign in）帳號 + 密碼 | ✅ | 登入頁。舊 Email 在改名完成前仍可登 |
+| 註冊（Sign up） | ❌ 2026-12-30 起關閉 | Supabase 的 Allow new users to sign up 已關，登入頁也沒有註冊。要加人見下方 |
 | 已登入時設定／更新密碼 | ✅ | 登入頁下方表單（給先前用 magic link 的人補密碼） |
 | 登出 | ✅ | 登出後仍可離線記帳，不再雲端同步 |
 | 刪除帳號 | ✅ | `/delete-account`。需先在 Supabase 執行 `016_delete_own_account.sql`。刪雲端帳號與這台該帳號的紀錄；其他裝置的本機副本不會遠端清除 |
@@ -52,22 +52,11 @@
 
 ## 其他人要用怎麼辦？
 
-可以。流程是 **自己在 App 註冊一組帳號名稱 + 密碼**。
+2026-12-30 起不開放註冊，免得陌生人用掉免費空間。要加人時由管理者建立帳號：
 
-前提（Supabase Dashboard）：
-
-1. **Authentication → Sign In / Providers**  
-   - **Email** = Enabled  
-2. **Authentication → Sign In / Providers**（或一般設定）  
-   - **Allow new users to sign up** = 開啟  
-3. **Confirm email 必須關閉。** 帳號沒有信箱可收驗證信。
-
-對方操作：
-
-1. 打開 https://record.benedicttiong.site/login  
-2. 點 **註冊**  
-3. 輸入自己的帳號名稱 + 密碼（至少 6 碼）→ 送出，例如 `alex`  
-4. 之後用同一組 **登入**  
+1. Supabase → **Authentication → Users → Add user → Create new user**
+2. Email 填 `名稱@users.record`（例如 `alex@users.record`），設一組密碼（至少 6 碼），勾選 **Auto Confirm User**
+3. 對方打開 https://record.benedicttiong.site/login ，用名稱和密碼登入
 
 每位使用者的雲端資料受 RLS 隔離（只能看到自己的列）；**不會**自動看到你本機／你帳號的帳本內容。
 
@@ -75,26 +64,14 @@
 
 ---
 
-## 流程圖：註冊（Sign up）
-
-```text
-使用者開啟 /login
-    → 點「註冊」
-    → 輸入帳號名稱 + 密碼（例如 benedict）
-    → App 轉成 benedict@users.record，呼叫 supabase.auth.signUp()
-         ├─ Confirm email 關閉：立刻有 session → 已登入 → 開始可同步
-         └─ Confirm email 開啟：沒有信箱可點，註冊完無法登入。請關掉再註冊
-```
-
 ## 流程圖：登入（Sign in）
 
 ```text
 使用者開啟 /login
-    → 點「登入」
     → 輸入帳號名稱 + 密碼（改名完成前，舊 Email 也還能登）
     → App 呼叫 supabase.auth.signInWithPassword()
          ├─ 成功：寫入 session（cookie）→ 觸發 runSync()
-         └─ 失敗：顯示錯誤（密碼錯、未註冊等）
+         └─ 失敗：顯示錯誤（帳號或密碼不對等）
 ```
 
 ## 流程圖：已登入者補設密碼
@@ -154,7 +131,7 @@
 
 | 畫面 | 內容 |
 |------|------|
-| `/login` | 未登入：帳號名稱 + 密碼的登入／註冊；已登入會直接進帳本。從刪除頁過來的登入會回到 `/delete-account` |
+| `/login` | 未登入：帳號名稱 + 密碼的登入；已登入會直接進帳本。從刪除頁過來的登入會回到 `/delete-account` |
 | `/more` →「登入同步」 | 捷徑進 `/login`；已登入會顯示「已登入」。備份在更多 →「備份」 |
 | `/more` →「待處理」 | 還沒銷帳的核銷、還沒退回的扣住（不佔首頁列表） |
 | `/settings` | 已登入可更新密碼、登出，或前往刪除帳號 |
@@ -169,7 +146,7 @@
 | 設定 | 建議 |
 |------|------|
 | Email provider | Enabled |
-| Allow new users to sign up | 開（若允許別人註冊）／關（僅你自己） |
+| Allow new users to sign up | **關**（2026-12-30） |
 | Confirm email | **必須關**。帳號名稱沒有信箱可收驗證信 |
 | Google 等第三方 | 關 |
 | Site URL | `https://record.benedicttiong.site` |
