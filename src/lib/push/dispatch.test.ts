@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { cronAuthorized, cronStatus } from "./cron-auth";
-import { BACKUP_TAG, DIGEST_TAG, EVENING_TAG, runBackupAlert, runDigestCron, runReminderCron, type CronDeps } from "./dispatch";
+import { BACKUP_TAG, DIGEST_TAG, EVENING_TAG, isPushAddress, runBackupAlert, runDigestCron, runReminderCron, type CronDeps } from "./dispatch";
 
 type Row = Record<string, unknown>;
 
@@ -86,6 +86,21 @@ async function main() {
   assert.equal(cronStatus({ failed: 1 }), 500);
   assert.equal(cronStatus({ failed: 0, reason: "no-admin" }), 503);
   assert.equal(cronStatus({ failed: 0, reason: "timeout" }), 500);
+
+  // --- an account writes its own push address: only push services are called
+  for (const url of [
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://web.push.apple.com/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://wns2-sg2p.notify.windows.com/w/?token=abc",
+  ]) assert.equal(isPushAddress(url), true, url);
+  for (const url of [
+    "https://example.com/hook",
+    "http://fcm.googleapis.com/abc",
+    "https://fcm.googleapis.com.example.com/abc",
+    "https://fcm.googleapis.com@example.com/abc",
+    "https://example.com/#.push.apple.com/",
+  ]) assert.equal(isPushAddress(url), false, url);
 
   // --- evening reminder: only the picked hour, not when something was recorded
   {

@@ -73,6 +73,11 @@ function configureVapid() {
   return true;
 }
 
+/** Accounts write their push address themselves, so the server only calls real push services. */
+const PUSH_SERVICES =
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
+export const isPushAddress = (endpoint: string) => PUSH_SERVICES.test(endpoint);
+
 function resolveDeps(deps?: CronDeps): CronDeps | "no-admin" | "no-vapid" {
   if (deps) return deps;
   const admin = createAdminClient();
@@ -80,12 +85,14 @@ function resolveDeps(deps?: CronDeps): CronDeps | "no-admin" | "no-vapid" {
   if (!configureVapid()) return "no-vapid";
   return {
     admin,
-    send: (device, payload, options) =>
-      webPush.sendNotification(
+    send: async (device, payload, options) => {
+      if (!isPushAddress(device.endpoint)) throw new Error("not a push service");
+      return webPush.sendNotification(
         { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
         payload,
         options,
-      ),
+      );
+    },
   };
 }
 
