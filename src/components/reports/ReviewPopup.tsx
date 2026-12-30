@@ -8,7 +8,8 @@ import { whenInitialSyncSettled } from "@/lib/sync/engine";
 
 /** Home, first visit of a month: last month's review (January: the year's). */
 export function ReviewPopup({ today }: { today: string }) {
-  const [periods, setPeriods] = useState<ReviewPeriod[]>([]);
+  // With the month it was opened in: a card closed after midnight must not count as the next month's.
+  const [shown, setShown] = useState<{ monthKey: string; periods: ReviewPeriod[] } | null>(null);
   const monthKey = today.slice(0, 7);
 
   useEffect(() => {
@@ -20,22 +21,22 @@ export function ReviewPopup({ today }: { today: string }) {
     // Wait for the first sync, so the totals include entries from other devices.
     void whenInitialSyncSettled().then(() => {
       if (cancelled || document.querySelector('[role="dialog"]')) return;
-      setPeriods(due);
+      setShown({ monthKey, periods: due });
     });
     return () => {
       cancelled = true;
     };
   }, [monthKey]);
 
-  if (periods.length === 0) return null;
+  if (!shown) return null;
   return (
     <ReviewSheet
-      periods={periods}
+      periods={shown.periods}
       reportLink
       hideWhenEmpty
       onClose={() => {
-        safeStorage.set(REVIEW_SEEN_KEY, monthKey);
-        setPeriods([]);
+        safeStorage.set(REVIEW_SEEN_KEY, shown.monthKey);
+        setShown(null);
       }}
     />
   );
