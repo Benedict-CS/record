@@ -43,7 +43,11 @@ class Collection {
   async count() { return (await this.toArray()).length; }
   async modify(change: (row: Row) => void) {
     await tick();
-    this.rows().forEach(change);
+    for (const row of this.rows()) {
+      const next = structuredClone(row);
+      change(next);
+      this.table.change(row, next);
+    }
   }
 }
 
@@ -51,8 +55,14 @@ class MemoryTable {
   rows = new Map<string, Row>();
   constructor(private name = "") {}
   /** Stores a change of an existing row, with the "updating" hook of schema.ts. */
-  private change(row: Row, next: Row) {
-    const extra = TABLES.includes(this.name as never) ? editHook(this.name, next as object, row as object) : {};
+  change(row: Row, next: Row) {
+    // Like Dexie: the hook sees what differs, a missing field as undefined.
+    const changes = Object.fromEntries(
+      [...new Set([...Object.keys(row), ...Object.keys(next)])]
+        .filter((key) => JSON.stringify(row[key]) !== JSON.stringify(next[key]))
+        .map((key) => [key, next[key]]),
+    );
+    const extra = TABLES.includes(this.name as never) ? editHook(this.name, changes, row as object) : {};
     this.rows.set(row.id, structuredClone({ ...next, ...extra }));
   }
   where(index: string) {

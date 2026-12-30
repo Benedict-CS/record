@@ -19,6 +19,8 @@ export interface SyncMeta {
   deleted_at: string | null;
   client_id: string;
   sync_status: SyncStatus;
+  /** This device only, on an unsent balance or entry: see startVersion(). */
+  moved_from?: string | null;
 }
 
 export interface Book extends SyncMeta {
@@ -327,8 +329,6 @@ export interface Holding extends SyncMeta {
   /** Per-stock monthly buy schedule and target budget. */
   buy_schedule_days?: number[];
   monthly_budget?: number;
-  /** This device only, while a balance waits for its upload: see balanceStart(). */
-  moved_from?: string | null;
 }
 
 export type CloudHolding = Omit<Holding, "sync_status">;

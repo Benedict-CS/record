@@ -365,6 +365,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   async "a bank balance keeps what two devices recorded without knowing of each other"() {
     const bank = uuid(20);
     const account = uuid(21);
+    const other = uuid(22);
     const devices: Record<string, ReturnType<typeof newDevice>> = {};
     const onDevice = (name: string) => {
       switchDevice(devices[name]);
@@ -376,6 +377,7 @@ const scenarios: Record<string, () => Promise<void>> = {
       const old = ago(48 * HOUR);
       cloud.tables.accounts.set(account, row(account, old, { name: "銀行", type: "bank", sort_order: 1 }));
       cloud.tables.holdings.set(bank, row(bank, old, { name: "活存", kind: "savings", amount: 1000 }));
+      cloud.tables.holdings.set(other, row(other, old, { name: "另一個活存", kind: "savings", amount: 1000 }));
       for (const name of ["pc", "phone"]) {
         devices[name] = newDevice();
         onDevice(name);
@@ -387,7 +389,7 @@ const scenarios: Record<string, () => Promise<void>> = {
         type, amount, date: "2026-12-29", note: "", account_id: account, category_id: null, holding_id: bank,
       });
     const later = () => new Promise((resolve) => setTimeout(resolve, 5));
-    const settle = async (expected: number, label: string) => {
+    const settle = async (expected: number, label: string, elsewhere = 1000) => {
       for (const name of ["pc", "phone", "pc", "phone"]) {
         onDevice(name);
         pulledAgo(HOUR);
@@ -401,6 +403,14 @@ const scenarios: Record<string, () => Promise<void>> = {
       }
       const there = cloud.tables.holdings.get(bank)!;
       assert(there.amount === expected && !("moved_from" in there), `${label}: cloud ${there.amount}`);
+      const amounts = [cloud.tables.holdings.get(other)!.amount];
+      for (const name of ["pc", "phone"]) {
+        onDevice(name);
+        amounts.push(local("holdings").get(other)!.amount);
+      }
+      assert(amounts.every((amount) => amount === elsewhere), `${label}: other bank ${amounts}, expected ${elsewhere}`);
+      const sent = [...cloud.tables.transactions.values()];
+      assert(sent.every((entry) => !("moved_from" in entry)), `${label}: the entries carry no device field`);
     };
 
     for (const [first, second] of [["pc", "phone"], ["phone", "pc"]]) {
@@ -430,6 +440,31 @@ const scenarios: Record<string, () => Promise<void>> = {
     onDevice("phone"); await spend(40); await sync(); await later();
     onDevice("pc"); await updateHolding(bank, { amount: 700 }); await sync();
     await settle(700, "typed by hand");
+
+    // One entry corrected on both, and one of them moved it to another bank:
+    // the later version stays, and the other bank gets its money back.
+    for (const [first, second] of [["pc", "phone"], ["phone", "pc"]]) {
+      await begin();
+      onDevice("pc"); const shared = (await spend(100))!; await sync();
+      await settle(900, "one shared entry");
+      onDevice("pc"); await updateTransaction(shared.id, { holding_id: other }); await later();
+      onDevice("phone"); await updateTransaction(shared.id, { amount: 130 });
+      onDevice(first); await sync();
+      onDevice(second); await sync();
+      await settle(870, `moved, then corrected, ${first} first`);
+
+      onDevice("pc"); await updateTransaction(shared.id, { amount: 140 }); await later();
+      onDevice("phone"); await updateTransaction(shared.id, { holding_id: other });
+      onDevice(first); await sync();
+      onDevice(second); await sync();
+      await settle(1000, `corrected, then moved, ${first} first`, 870);
+
+      onDevice("pc"); await updateTransaction(shared.id, { holding_id: bank }); await later();
+      onDevice("phone"); await softDeleteTransaction(shared.id);
+      onDevice(first); await sync();
+      onDevice(second); await sync();
+      await settle(1000, `moved, then deleted, ${first} first`);
+    }
   },
 
   async "an unchanged ledger costs one incremental pull and no writes"() {

@@ -84,7 +84,7 @@ async function readOwnedRows(ownerId: string | null): Promise<Record<BackupTable
     SyncMeta[]
   >;
   // Only the next upload of this device needs it.
-  for (const row of rows.holdings as Array<{ moved_from?: unknown }>) delete row.moved_from;
+  for (const list of lists) for (const row of list) delete row.moved_from;
   return rows;
 }
 

@@ -1,5 +1,5 @@
 type Stamped = { updated_at?: string; sync_status?: string };
-type Balance = Stamped & { moved_from?: string | null };
+type Versioned = Stamped & { moved_from?: string | null };
 
 /**
  * An edit must never carry an earlier `updated_at` than the row it changes:
@@ -16,22 +16,31 @@ export function laterEditStamp(changes: Stamped, row: Stamped): string | undefin
   return new Date(current + 1).toISOString();
 }
 
+/** Rows that move a bank balance, and the balances themselves. */
+const VERSIONED = new Set(["holdings", "transactions", "stock_trades"]);
+
 /**
- * An unsent balance keeps the cloud version it started from, so that the sync
- * notices when another device moved it meanwhile (see sync/balance-merge.ts).
- * A balance typed by hand is saved with `moved_from: null`.
+ * An unsent balance or entry keeps the cloud version it started from, so that
+ * the sync notices when another device changed it meanwhile (see
+ * sync/balance-merge.ts). A balance typed by hand is saved with `moved_from: null`.
  */
-export function balanceStart(changes: Balance, row: Balance): Pick<Balance, "moved_from"> | undefined {
+export function startVersion(changes: Versioned, row: Versioned): Pick<Versioned, "moved_from"> | undefined {
   if (changes.sync_status === "synced") return { moved_from: undefined };
-  if (changes.sync_status !== "pending" || row.sync_status !== "synced") return undefined;
-  return changes.moved_from === undefined ? { moved_from: row.updated_at } : undefined;
+  // Written as a whole (a restore) while it still waits: it started where it did.
+  if (row.sync_status === "pending") {
+    return "moved_from" in changes && changes.moved_from === undefined
+      ? { moved_from: row.moved_from }
+      : undefined;
+  }
+  if (changes.sync_status !== "pending" || changes.moved_from === null) return undefined;
+  return { moved_from: row.updated_at };
 }
 
 /** The "updating" hook of every synced table: what to store besides the changes themselves. */
-export function editHook(table: string, changes: Balance, row: Balance): Partial<Balance> {
+export function editHook(table: string, changes: Versioned, row: Versioned): Partial<Versioned> {
   const updated_at = laterEditStamp(changes, row);
   return {
     ...(updated_at ? { updated_at } : {}),
-    ...(table === "holdings" ? balanceStart(changes, row) : {}),
+    ...(VERSIONED.has(table) ? startVersion(changes, row) : {}),
   };
 }

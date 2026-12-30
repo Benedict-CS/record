@@ -13,9 +13,9 @@ import type { CloudHolding, Holding, StockTrade, Transaction } from "@/lib/types
  * unsent balance is not uploaded over one that changed elsewhere: this device's
  * own movements are added to the cloud's number.
  *
- * `moved_from` (set by balanceStart in edit-stamp.ts) is the cloud version an
- * unsent balance started from. A number typed by hand or restored has none: it
- * replaces an older balance, as before.
+ * `moved_from` (set by startVersion in edit-stamp.ts) is the cloud version an
+ * unsent balance or entry started from. A number typed by hand or restored has
+ * none: it replaces an older balance, as before.
  */
 
 /** Kinds whose amount entries move. A stock's amount follows its trades. */
@@ -66,10 +66,12 @@ async function unsentBalances(): Promise<Holding[]> {
   return rows.filter((row) => !row.deleted_at && row.moved_from && MOVED_KINDS.has(row.kind));
 }
 
-/** The cloud holds a version of this balance that this device did not start from or write. */
-function changedElsewhere(theirs: CloudHolding | undefined, mine: Holding): theirs is CloudHolding {
+type Version = { updated_at: string; client_id: string; moved_from?: string | null };
+
+/** The cloud holds a version of this row that this device did not start from or write. */
+function changedElsewhere(theirs: Version | undefined, mine: Version): boolean {
   return Boolean(
-    theirs && !theirs.deleted_at &&
+    theirs &&
     theirs.client_id !== getClientId() &&
     Date.parse(theirs.updated_at) !== Date.parse(mine.moved_from ?? ""),
   );
@@ -88,7 +90,7 @@ export async function followPulled<T extends { id: string }>(
   merge: () => Promise<void>,
 ): Promise<void> {
   const waiting = (await unsentBalances()).filter((mine) =>
-    changedElsewhere(cloudHoldings.find((row) => row.id === mine.id), mine),
+    changedElsewhere(cloudHoldings.find((row) => row.id === mine.id && !row.deleted_at), mine),
   );
   if (!waiting.length || !pulled.length) return merge();
   const ids = pulled.map((row) => row.id);
@@ -120,10 +122,24 @@ async function cloudVersions<T extends { id: string }>(
   return found;
 }
 
+type Entry = Transaction | StockTrade;
+
+async function unsentEntries(userId: string) {
+  const [entries, trades] = await Promise.all([
+    db.transactions.where("sync_status").equals("pending").toArray(),
+    db.stock_trades.where("sync_status").equals("pending").toArray(),
+  ]);
+  return {
+    entries: entries.filter((row) => row.user_id === userId),
+    trades: trades.filter((row) => row.user_id === userId),
+  };
+}
+
 /**
  * Call before an upload. Returns false when everything in the cloud has to be
- * read first; `complete` says that was just done. One small request when a
- * moved balance waits, more only when another device changed it meanwhile.
+ * read first; `complete` says that was just done. One small request each when a
+ * moved balance or a corrected entry waits, more only when another device
+ * changed one of them meanwhile.
  */
 export async function joinBalances(
   supabase: SupabaseClient,
@@ -132,34 +148,43 @@ export async function joinBalances(
   takeCloudRow: (row: CloudHolding) => Promise<void>,
 ): Promise<boolean> {
   const mine = (await unsentBalances()).filter((row) => row.user_id === userId);
-  if (!mine.length) return true;
-  const found = await cloudVersions<CloudHolding>(supabase, "holdings", userId, mine.map((row) => row.id));
-  const elsewhere = mine
-    .filter((row) => changedElsewhere(found.get(row.id), row))
-    .map((row) => found.get(row.id) as CloudHolding);
-  if (!elsewhere.length) return true;
+  const asked = await unsentEntries(userId);
+  const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
+  const corrected = (row: Entry) => Boolean(row.moved_from);
+  const [found, entryCopies, tradeCopies] = await Promise.all([
+    cloudVersions<CloudHolding>(supabase, "holdings", userId, ids(mine)),
+    cloudVersions<Transaction>(supabase, "transactions", userId, ids(asked.entries.filter(corrected))),
+    cloudVersions<StockTrade>(supabase, "stock_trades", userId, ids(asked.trades.filter(corrected))),
+  ]);
+  const touched = new Set(
+    mine.filter((row) => changedElsewhere(found.get(row.id), row)).map((row) => row.id),
+  );
+  // An entry both devices corrected: only one version stays, so what the other
+  // one moved has to go back, also at a bank only the other device touched.
+  const collisions = [
+    ...asked.entries.map((row) => ({ row, copy: entryCopies.get(row.id), movesOf: entryMoves as (row?: Entry) => Moves })),
+    ...asked.trades.map((row) => ({ row, copy: tradeCopies.get(row.id), movesOf: tradeMoves as (row?: Entry) => Moves })),
+  ].filter(({ row, copy }) => corrected(row) && changedElsewhere(copy, row));
+  for (const { row, copy, movesOf } of collisions) {
+    for (const id of [...movesOf(row).keys(), ...movesOf(copy).keys()]) touched.add(id);
+  }
+  if (!touched.size) return true;
 
-  const unsent = async () => {
-    const [entries, trades] = await Promise.all([
-      db.transactions.where("sync_status").equals("pending").toArray(),
-      db.stock_trades.where("sync_status").equals("pending").toArray(),
-    ]);
-    return {
-      entries: entries.filter((row) => row.user_id === userId),
-      trades: trades.filter((row) => row.user_id === userId),
-    };
-  };
-  const asked = await unsent();
-  const known = new Set([...asked.entries, ...asked.trades].map((row) => row.id));
-  const [entryCopies, tradeCopies] = [
-    await cloudVersions<Transaction>(supabase, "transactions", userId, asked.entries.map((row) => row.id)),
-    await cloudVersions<StockTrade>(supabase, "stock_trades", userId, asked.trades.map((row) => row.id)),
-  ];
+  const known = new Set(ids([...asked.entries, ...asked.trades]));
+  const [moreHoldings, moreEntries, moreTrades] = await Promise.all([
+    cloudVersions<CloudHolding>(supabase, "holdings", userId, [...touched].filter((id) => !found.has(id))),
+    cloudVersions<Transaction>(supabase, "transactions", userId, ids(asked.entries.filter((row) => !corrected(row)))),
+    cloudVersions<StockTrade>(supabase, "stock_trades", userId, ids(asked.trades.filter((row) => !corrected(row)))),
+  ]);
+  for (const [id, row] of moreHoldings) found.set(id, row);
+  for (const [id, row] of moreEntries) entryCopies.set(id, row);
+  for (const [id, row] of moreTrades) tradeCopies.set(id, row);
+  const collided = new Set(collisions.map(({ row }) => row.id));
 
   const result = await db.transaction(
     "rw", db.holdings, db.transactions, db.stock_trades,
     async (): Promise<boolean | "again"> => {
-      const { entries, trades } = await unsent();
+      const { entries, trades } = await unsentEntries(userId);
       // Saved while the cloud was asked: ask again, this time with that entry.
       if ([...entries, ...trades].some((row) => !known.has(row.id))) return "again";
       const changes = [
@@ -172,14 +197,19 @@ export async function joinBalances(
           from: tradeMoves(tradeCopies.get(row.id)), to: tradeMoves(row),
         })),
       ];
-      for (const theirs of elsewhere) {
-        const local = await db.holdings.get(theirs.id);
-        if (!local || local.sync_status !== "pending" || local.deleted_at || !local.moved_from) continue;
+      for (const id of touched) {
+        const theirs = found.get(id);
+        const local = await db.holdings.get(id);
+        if (!theirs || theirs.deleted_at || !local || local.deleted_at || !MOVED_KINDS.has(local.kind)) continue;
+        const waits = local.sync_status === "pending";
+        if (waits && !local.moved_from) continue; // Typed by hand: it stays.
         let own = 0; // What the unsent entries still add to the cloud's number.
         let recent = 0; // The same, only entries saved later than that number.
         let overruled = 0; // Counted here, but a newer copy in the cloud wins.
         for (const { row, copy, from, to } of changes) {
-          const moved = (to.get(theirs.id) ?? 0) - (from.get(theirs.id) ?? 0);
+          // A balance that was sent already has this device's entries in it.
+          if (!waits && !collided.has(row.id)) continue;
+          const moved = (to.get(id) ?? 0) - (from.get(id) ?? 0);
           if (copy && isLater(copy.updated_at, row.updated_at)) {
             overruled += moved;
             continue;
@@ -191,12 +221,12 @@ export async function joinBalances(
         // Both numbers agree once each one's movements are known. If not, an
         // entry is still missing here, or the other balance was typed by hand
         // (from the bank's own figure, which has the earlier entries in it).
-        const agrees = centsOf(local.amount) - overruled === start + own;
+        const agrees = !waits || centsOf(local.amount) - overruled === start + own;
         if (!agrees && !complete) return false;
         const cents = Math.max(0, start + (agrees ? own : recent));
         const theirsIsNewer = isLater(theirs.updated_at, local.updated_at);
         // Nothing to add: the upload yields to the newer cloud row by itself.
-        if (theirsIsNewer && cents === start) continue;
+        if (cents === start && (theirsIsNewer || !waits)) continue;
         if (theirsIsNewer) {
           // Its name, rate and so on are newer too; only the balance needs both.
           await db.holdings.update(local.id, { sync_status: "synced" });

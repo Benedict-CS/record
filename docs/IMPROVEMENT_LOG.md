@@ -325,6 +325,7 @@
 ## 2026-12-30 — balances of two devices, receipts, signing out
 
 - A balance waiting for its upload remembers the cloud version it started from (`moved_from`, this device only). When another device changed it meanwhile, this device's own movements are added to the cloud's number (`src/lib/sync/balance-merge.ts`). A balance typed by hand or restored replaces it, as before.
+- The same for one entry corrected on both devices when one of them moved it to another bank: the later version stays, and the bank of the other version gets its money back. Checked with 2,440 random two-device runs per mode.
 - A receipt photo is stored together with its entry: a refused save leaves the old photo alone.
 - 登出 signs out this device only, and drops its push address, so card bills no longer appear there. Signing in again renews it. Offline with an expired token it says that it has not signed out.
 - Restore, undo and the reminder texts were read through: nothing to correct.
