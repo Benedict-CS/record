@@ -74,6 +74,10 @@ export function plainSyncFailure(error: {
 } | null): string | null {
   if (!error) return null;
   const message = error.message ?? "";
+  // Chrome, Safari and Firefox each word a lost connection in their own way.
+  if (/failed to fetch|load failed|networkerror/i.test(message)) {
+    return "這台已存好，現在連不上雲端，連上後會自動同步。";
+  }
   if (
     error.code === "PGRST204" ||
     error.code === "42703" ||

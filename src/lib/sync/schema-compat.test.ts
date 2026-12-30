@@ -56,6 +56,9 @@ const missing = preserveUnsyncedField({
 });
 assert(missing.value === "treat" && !missing.needsUpload, "a missing column keeps the local tag");
 
+for (const message of ["TypeError: Failed to fetch (example.supabase.co)", "TypeError: Load failed", "TypeError: NetworkError when attempting to fetch resource."]) {
+  assert(plainSyncFailure({ message })?.includes("連不上雲端"), message);
+}
 assert(
   plainSyncFailure({
     code: "PGRST204",

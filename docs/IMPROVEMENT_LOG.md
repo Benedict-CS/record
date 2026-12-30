@@ -335,6 +335,8 @@
 - New Year was rehearsed with a fake clock (12/31 23:59 to 1/1 09:00): year review, monthly entries, carried budgets are right. A review card closed after midnight no longer hides the new month's.
 - 複製到今天 tapped twice makes one copy. A card payment cannot be moved to a future date (the bank had paid while the bill stayed open).
 - Amounts above what the cloud can keep are refused. A balance may be typed with full-width digits.
+- Years of entries are read at once instead of row by row, and no page shows $0 before the entries are read. Invented ledger of 15,000 entries at 4x slower CPU: saving 2.8 → 0.7 s, opening the form 1.1 → 0.6 s, all-years report 1.8 → 0.6 s.
+- A lost connection during a sync is said in words instead of an English error.
 - Registration is closed (Supabase setting and sign-in page). `AUTH.md` says how to add someone.
 - Selling a bond ETF (code ending in B, or D for actively managed ones) is estimated without tax: free until the end of 2036.
 - CSV: notes starting with = + - @ are not run as formulas; new last columns transfer_account and splits.
