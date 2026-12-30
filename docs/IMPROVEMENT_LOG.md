@@ -329,3 +329,12 @@
 - A receipt photo is stored together with its entry: a refused save leaves the old photo alone.
 - 登出 signs out this device only, and drops its push address, so card bills no longer appear there. Signing in again renews it. Offline with an expired token it says that it has not signed out.
 - Restore, undo and the reminder texts were read through: nothing to correct.
+
+## 2026-12-30 — entry forms, export, push addresses
+
+- New Year was rehearsed with a fake clock (12/31 23:59 to 1/1 09:00): year review, monthly entries, carried budgets are right. A review card closed after midnight no longer hides the new month's.
+- 複製到今天 tapped twice makes one copy. A card payment cannot be moved to a future date (the bank had paid while the bill stayed open).
+- Amounts above what the cloud can keep are refused. A balance may be typed with full-width digits.
+- CSV: notes starting with = + - @ are not run as formulas; new last columns transfer_account and splits.
+- Notifications are only sent to the push services of Google, Apple, Mozilla and Microsoft (`isPushAddress`).
+- `src/lib/db/random-writes.test.ts` tries every kind of write in random order against sums made from the live rows.
