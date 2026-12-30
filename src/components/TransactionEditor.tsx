@@ -600,6 +600,15 @@ export function TransactionEditor({
       return;
     }
     if (
+      transferTargetAccount?.type === "credit" &&
+      date > todayLocal() &&
+      date !== transaction.date
+    ) {
+      // As in 繳信用卡費: the bank has paid already, but the bill would stay unpaid until then.
+      setError("繳款日期不能是未來；預約扣款請等扣款當天再記");
+      return;
+    }
+    if (
       isTransfer &&
       bankMove &&
       spendableHoldings.length > 0 &&
