@@ -2511,7 +2511,9 @@ export function dailyTrend(transactions: Transaction[]): DailyTrendPoint[] {
 }
 
 export function csvCell(value: string | number | null | undefined): string {
-  const text = value == null ? "" : String(value);
+  let text = value == null ? "" : String(value);
+  // Excel runs a cell starting with these as a formula, also inside quotes.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
 
@@ -2544,6 +2546,8 @@ export function transactionsToCsv(
     "discount_amount",
     "discount_source",
     "fee_amount",
+    "transfer_account",
+    "splits",
   ];
   const lines = transactions.map((tx) =>
     [
@@ -2566,6 +2570,8 @@ export function transactionsToCsv(
       csvCell(tx.discount_amount),
       csvCell(tx.discount_source),
       csvCell(tx.fee_amount),
+      csvCell(tx.transfer_account_id ? (accountMap[tx.transfer_account_id] ?? "") : ""),
+      csvCell(tx.splits?.map((row) => `${row.name} ${row.amount}${row.settled ? " 已收到" : ""}`).join("、")),
     ].join(","),
   );
   return [header.map(csvCell).join(","), ...lines].join("\n");

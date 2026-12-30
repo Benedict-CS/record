@@ -234,6 +234,16 @@ const csv = transactionsToCsv(
 );
 assert(csv.includes('"a,b"'), "notes with commas stay in one column");
 assert(csv.includes("hold_status"), "csv includes hold and reimbursement columns");
+for (const text of ["=1+1", "+886", "-20 元", "@me"]) {
+  assert(csvCell(text) === `"'${text}"`, `Excel must not run ${text} as a formula`);
+}
+assert(csvCell(-5) === '"-5"', "numbers stay numbers");
+const splitCsv = transactionsToCsv(
+  [tx({ type: "expense", amount: 300, date: "2026-01-01", splits: [{ name: "小明", amount: 100, settled: true }, { name: "小華", amount: 50, settled: false }] })],
+  [],
+  [],
+);
+assert(splitCsv.includes('"小明 100 已收到、小華 50"'), "csv shows why display_amount is below amount");
 
 // Transfer (e.g. credit card bill payment) appears in day buckets but never inflates expense/income totals.
 const withTransfer = [

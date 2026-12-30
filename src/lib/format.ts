@@ -105,7 +105,8 @@ export function downloadCsv(filename: string, csv: string) {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  // Revoke later: some mobile browsers start the download asynchronously.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** "2026-12-24" → "12/24"; empty string for null/invalid. */
