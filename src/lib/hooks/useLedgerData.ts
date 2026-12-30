@@ -91,7 +91,9 @@ function useLiveQueryList<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  return { items: state.items, loading: state.loading };
+  // A new key counts from this render on, not only from the next one.
+  const loading = state.loading || state.key !== key || state.scope !== scope;
+  return { items: state.items, loading };
 }
 
 function useLiveList<T>(

@@ -76,6 +76,10 @@ export function HomePage() {
     year,
     month,
   );
+  // Until the first month is read, the page would show $0 and「還沒有紀錄」.
+  const [openedBook, setOpenedBook] = useState<string | null>(null);
+  if (ready && bookId && !txLoading && openedBook !== bookId) setOpenedBook(bookId);
+  const opened = ready && openedBook !== null && openedBook === bookId;
   const endYear = useLedgerEndYear();
 
   // /?y=2025&m=12 opens that month (year report). Done before the empty-month jump.
@@ -258,11 +262,12 @@ export function HomePage() {
 
   return (
     <AppShell title={shellTitle}>
-      {!ready ? (
+      {!opened ? (
         <p className="text-sm text-[var(--muted)]">載入本機資料…</p>
-      ) : (
-        <div className="space-y-3">
-          <ReviewPopup today={today} />
+      ) : null}
+      {ready ? <ReviewPopup today={today} /> : null}
+      {ready ? (
+        <div className="space-y-3" hidden={!opened}>
           <MonthSummary
             year={year}
             month={month}
@@ -274,7 +279,8 @@ export function HomePage() {
           />
           {/* A card without a neighbour takes the full row instead of leaving half empty. */}
           <div className="grid grid-cols-1 gap-2 empty:hidden sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
-            <PendingHomeLink />
+            {/* Reads the whole book, so it waits for the month. */}
+            {opened ? <PendingHomeLink /> : null}
             {/* During the bill-check window the check card replaces the 卡費 pill. */}
             <CardStatementCheckCard
               statementDate={creditSummary.statementDate}
@@ -393,7 +399,7 @@ export function HomePage() {
             )}
           </section>
         </div>
-      )}
+      ) : null}
 
       <BottomSheet
         open={addOpen}
