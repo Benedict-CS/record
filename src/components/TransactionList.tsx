@@ -859,10 +859,11 @@ export function TransactionList({
   }
 
   async function onDuplicate(tx: Transaction) {
+    // Closed first: a second tap while saving would copy the entry again.
+    setMenuId(null);
     try {
       const copy = await duplicateTransaction(tx.id, todayLocal());
       if (!copy) return;
-      setMenuId(null);
       void runSync();
       show("已複製到今天", { variant: "success" });
     } catch (err) {
